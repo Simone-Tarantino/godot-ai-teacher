@@ -1,0 +1,208 @@
+# Godot AI Tutor
+
+Un plugin per l'editor di Godot 4.5 che ti insegna Godot mentre lo usi.
+
+Scrivi cosa vuoi imparare a fare, per esempio «un personaggio 2D che muovo con
+le frecce». Il plugin chiede a Claude (di Anthropic) un tutorial passo passo.
+Per ogni passo ti spiega cosa fare, evidenzia il controllo dell'editor su cui
+agire e controlla sul tuo progetto che il passo sia stato fatto davvero.
+
+## Cosa non fa
+
+Il lavoro lo fai sempre tu. Il plugin:
+
+- non crea né modifica scene, script o impostazioni del progetto;
+- non ha pulsanti che inseriscono il codice al posto tuo;
+- non chiude un passo se non lo hai fatto davvero (a meno che tu scelga
+  *Salta passo*, *Ho visto* o *L'ho fatto diversamente*);
+- non mostra la soluzione di un passo di codice se non la chiedi.
+
+L'unico file che scrive è l'avanzamento del tutorial, in
+`.godot_ai_tutor/progress.json` (insieme a un file `.gdignore` nella stessa
+cartella). Il file viene cancellato quando il tutorial finisce.
+
+## Requisiti
+
+- Godot 4.5.
+- Editor in inglese (*Editor → Editor Settings → Interface → Editor → Editor
+  Language*). I tutorial usano i nomi inglesi dell'interfaccia, e il plugin
+  cerca i controlli da evidenziare in base a quell'interfaccia. Con un'altra
+  lingua il pannello mostra un avviso e qualche evidenziazione può mancare.
+- Una API key di Anthropic. L'uso è a consumo: le richieste sono a tuo carico.
+
+## Installazione
+
+1. Copia la cartella `addons/godot_ai_tutor/` dentro la cartella `addons/` del
+   tuo progetto.
+2. In Godot apri *Project → Project Settings → Plugins* e abilita *Godot AI
+   Tutor*.
+3. Compare il pannello *Tutor*, nella colonna di destra dell'editor (slot in basso).
+
+Se la versione di Godot non è la 4.5, il pannello avvisa: «Plugin provato con
+Godot 4.5: alcune evidenziazioni potrebbero mancare.» Il plugin funziona
+comunque.
+
+## Dove mettere la API key
+
+Nel pannello *Tutor* premi *Impostazioni*. Nella finestra:
+
+- *API key Anthropic*: incolla la tua chiave e premi *Salva*;
+- *Modello*: `claude-opus-5-5` (predefinito), `claude-sonnet-5-5` oppure
+  `claude-haiku-5-5`;
+- *Livello*: *Parto da zero* (predefinito) oppure *So già programmare*. Serve a
+  calibrare le spiegazioni.
+
+La chiave è salvata nelle impostazioni dell'editor, sul tuo computer
+(chiave `godot_ai_tutor/api_key`). Non viene mai scritta nei file del progetto,
+quindi non finisce nel tuo repository. Non scrivere la chiave in script o in
+file del progetto.
+
+## Cosa viene inviato ad Anthropic
+
+Le richieste partono dal tuo computer verso `https://api.anthropic.com`, con la
+tua chiave. Cosa contengono dipende dall'azione:
+
+- **Creare il tutorial, preparare un passo, rivedere la scaletta.** La tua
+  richiesta, la scaletta e lo stato del progetto in forma leggera: l'albero
+  della scena aperta (nome, tipo e script di ogni nodo), le azioni di input che
+  hai definito (non quelle `ui_*`; solo il nome e quanti tasti hanno), l'elenco
+  dei percorsi di tutti i file del progetto, l'area di lavoro attiva, i nodi
+  selezionati e se hai già avviato il gioco. Di quei file non viene inviato il
+  contenuto.
+- **Verifica di un passo di codice, Suggerimento, *L'ho fatto diversamente*.**
+  Lo stato leggero più il testo di **tutti gli script `.gd`** del progetto,
+  interi. In *L'ho fatto diversamente* anche quello che scrivi nel campo.
+- **Mostra soluzione.** Lo stato precedente più il contenuto dei file di testo
+  del progetto, per dare una risposta che tocca più file. Sono inviati i file
+  con estensione `gd`, `tscn`, `tres`, `godot`, `cfg`, `gdshader`, `json`,
+  `txt`, `md` (quindi anche `project.godot`).
+  - Un file di testo sopra 200.000 byte non viene inviato.
+  - Quando il totale dei file inviati supererebbe 1.500.000 byte, i file
+    successivi (nell'ordine in cui il plugin li legge: cartelle prima, poi i
+    file di ogni cartella, in ordine alfabetico) non vengono inviati.
+  - Un file escluso è omesso per intero, mai tagliato. Il pannello ti dice
+    quali file non sono stati inviati e perché («troppo grande» o «oltre il
+    limite totale»).
+  - Immagini, audio, modelli 3D e altri file non di testo non vengono mai
+    inviati (nell'elenco dei percorsi compare solo il nome).
+- **Cartelle escluse.** `addons`, `.godot`, `.godot_ai_tutor` e `.git` non sono
+  né elencate né lette.
+
+Il limite dei 200.000 byte e del totale vale solo per *Mostra soluzione*. Gli
+script `.gd` inviati per verifica e suggerimenti non hanno un tetto di
+dimensione.
+
+**Consenso.** La prima volta che premi *Crea tutorial* compare una finestra:
+«Per generare i tutorial, il contenuto di questo progetto (scene, script,
+impostazioni) viene inviato ad Anthropic tramite la tua API key. Vuoi
+continuare?» Con *No, non inviare* (o chiudendo la finestra) non parte nulla.
+Con *Continua* la scelta è ricordata nelle impostazioni dell'editor
+(`godot_ai_tutor/consent`); per rivedere la finestra togli quella voce.
+
+Il plugin non stampa mai la chiave, gli header o il corpo delle richieste.
+Cosa Anthropic fa dei dati inviati è regolato dai suoi termini: leggili prima
+di usare un progetto con contenuti riservati.
+
+## Come funziona un tutorial
+
+1. Scrivi cosa vuoi imparare nel campo del pannello e premi *Crea tutorial*.
+   Compare la scaletta: i titoli dei passi. Il passo corrente è segnato •.
+2. Il passo corrente viene dettagliato: una spiegazione e, se possibile,
+   un'evidenziazione. L'editor si scurisce attorno al controllo da usare, con
+   un fumetto; i click fuori dal ritaglio sono bloccati. I pannelli del tutor
+   restano sempre usabili.
+3. Fai l'azione. I passi possono essere di tre tipi:
+   - **`action`**: un'azione sull'editor (creare un nodo, collegare uno
+     script, definire un'azione di input...). Il plugin lo controlla da solo,
+     circa ogni secondo, e quando è fatto il passo si chiude (✓) e arriva il
+     successivo. *Verifica* serve per controllare subito.
+   - **`code`**: scrivi tu uno script. Il passo dice cosa deve fare il codice,
+     in quale script e quali funzioni o concetti servono, senza il codice.
+     Quando hai finito e salvato, premi *Verifica*: Claude legge lo script e
+     dice se raggiunge lo scopo; se no, spiega cosa non va senza darti la
+     soluzione.
+   - **`observe`**: da guardare (per esempio il pannello Output). Ha solo *Ho
+     visto* e *Salta passo*. Il passo è segnato 👁.
+4. Pulsanti del passo:
+   - *Verifica*: controlla il passo ora.
+   - *Suggerimento*: tre livelli, uno per click. 1, un indizio sul concetto; 2,
+     la struttura da seguire a parole; 3, un frammento parziale, mai completo.
+     Dopo il terzo, un altro click ripete il terzo.
+   - *Mostra soluzione*: chiede conferma. Poi mostra quali file toccare e per
+     ciascuno cosa metterci e perché. Il testo non si può selezionare né
+     copiare: si ricopia a mano. Dopo averla scritta, *Verifica* chiude il
+     passo.
+   - *L'ho fatto diversamente*: descrivi cosa hai fatto e perché (facoltativo).
+     Claude giudica. Se l'obiettivo è raggiunto, il passo è segnato ≠ e la
+     scaletta può cambiare per seguire la tua strada. Se no, ti dice cosa manca
+     e il passo resta aperto.
+   - *Salta passo*: sempre disponibile; il passo è segnato ↷. La scaletta può
+     essere rivista se il passo saltato serviva ai successivi.
+5. *Nascondi evidenziazione* (nella barra in alto del pannello) toglie la
+   maschera; il passo resta con il solo testo. Anche il tasto `Esc` la toglie
+   (solo quella: l'`Esc` non fa altro nell'editor e non chiude le finestre di
+   dialogo).
+6. Se un controllo non si trova, il passo mostra «Evidenziazione non
+   disponibile per questo passo: segui il testo.» e basta: niente evidenziazione
+   piuttosto di una sbagliata.
+7. Se chiudi Godot a metà, alla riapertura il pannello mostra la stessa
+   scaletta e riprende dal passo corrente.
+8. Alla fine: «Tutorial completato! Puoi scrivere una nuova richiesta.» Se
+   premi *Crea tutorial* con un tutorial in corso, il plugin chiede prima se
+   sostituirlo.
+
+Se una richiesta fallisce (rete, chiave non valida, credito esaurito...) il
+pannello mostra l'errore in rosso con *Riprova*.
+
+## Limiti noti
+
+- **Il plugin non è ancora stato verificato a schermo**, né su macOS né su
+  Windows. I test automatici coprono solo la logica che non ha bisogno
+  dell'interfaccia. Le verifiche da fare a mano sono in
+  [`docs/manual-test.md`](docs/manual-test.md), compresa una sezione per
+  Windows.
+- **Voci di menu a parole.** Le singole voci dei menu (per esempio *Project →
+  Tools*) non vengono evidenziate: il tutorial le descrive a parole. Solo i
+  titoli dei menu *Scene* e *Project* hanno un'evidenziazione.
+- **macOS con la barra dei menu di sistema.** Se Godot usa il menu globale in
+  cima allo schermo, i titoli dei menu non sono dentro la finestra e le
+  evidenziazioni `menu.scene` e `menu.project` ripiegano sul solo testo.
+- **Bersagli fuori vista.** Un nodo o un file in un ramo chiuso dell'albero, o
+  una riga fuori dall'area visibile, non si può evidenziare: il passo mostra
+  solo il testo.
+- **Esplorazione «Cos'è questo?».** Il pannello ha già l'interruttore, ma
+  l'esplorazione non è ancora collegata: arriverà con il prossimo lavoro. Come
+  progettata, con l'interruttore attivo il click su un elemento dell'editor non
+  fa l'azione ma apre un fumetto che spiega cosa fa (subito, se l'elemento è
+  nel catalogo; chiedendo a Claude, se non lo è). Funzionerà solo nella finestra
+  principale dell'editor, non nelle finestre di dialogo.
+- **Id del catalogo tolti.** Nessuno: tutti gli id definiti sono ancora nel
+  catalogo (vedi `docs/manual-test.md`).
+- **Solo GDScript, solo Godot 4.** Non copre C#, visual scripting né Godot 3.
+- Il plugin parla italiano; i nomi dell'interfaccia di Godot restano in
+  inglese.
+
+## Per chi sviluppa
+
+I test automatici usano GUT 9.5.0, già incluso in `addons/gut/`. Serve solo a
+chi sviluppa il plugin, non a chi lo usa. Da macOS, dalla cartella del
+progetto:
+
+```sh
+GODOT="$(ls -d /Applications/Godot*.app | head -1)/Contents/MacOS/Godot"
+"$GODOT" --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://tests/unit -ginclude_subdirs -gexit
+```
+
+Il *doctor* controlla quali bersagli del catalogo vengono trovati nella tua
+versione di Godot. Dall'editor: *Project → Tools → Tutor: doctor* (scrive
+nell'Output una riga `[doctor] <id>: found|missing` per id). Senza
+interfaccia grafica:
+
+```sh
+GODOT_AI_TUTOR_DOCTOR=1 "$GODOT" --headless --path . -e
+```
+
+Il comando stampa il risultato ed esce. Per aprire l'editor con questo progetto:
+`"$GODOT" --path . -e`.
+
+Il progetto è nato da `docs/superpowers/specs/2026-12-11-godot-ai-tutor-design.md`.

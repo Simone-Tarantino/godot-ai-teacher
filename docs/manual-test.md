@@ -396,3 +396,92 @@ controllare che nell'Output non compaiano errori di script.
   Plugins* disattivare e riattivare il plugin più volte. Atteso: un solo
   pannello *Tutor*, una sola coppia di voci *Tutor: …* nel menu *Project →
   Tools*, nessuna maschera rimasta sull'editor, nessun errore nell'Output.
+
+## Windows
+
+Da fare su Windows con Godot 4.5.x, da una persona davanti allo schermo. Finora
+tutte le verifiche di questo file sono state fatte (o previste) solo su macOS:
+nulla di questa sezione risulta già verificato. Segnare ogni punto solo dopo
+averlo visto.
+
+Preparazione: Godot 4.5.x per Windows, il progetto scaricato (per esempio con
+`git clone`), un terminale PowerShell nella cartella del progetto. In tutti i
+comandi `<PERCORSO>\Godot.exe` va sostituito con il percorso dell'eseguibile di
+Godot (per esempio `C:\Godot\Godot_v4.5.1-stable_win64.exe`; per avere l'Output
+nel terminale usare la versione `_console.exe`).
+
+- [ ] **Versione.** Annotare la versione esatta di Godot
+  (`& "<PERCORSO>\Godot.exe" --version`) e la versione di Windows.
+- [ ] **Test automatici.** Eseguire, nella cartella del progetto:
+
+  ```powershell
+  & "<PERCORSO>\Godot.exe" --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://tests/unit -ginclude_subdirs -gexit
+  ```
+
+  Atteso: stessa conclusione che su macOS (nessun test fallito, codice di
+  uscita 0: `$LASTEXITCODE` subito dopo il comando). Annotare l'esito e
+  l'eventuale test che fallisce.
+- [ ] **Doctor senza interfaccia.** Eseguire:
+
+  ```powershell
+  $env:GODOT_AI_TUTOR_DOCTOR = "1"
+  & "<PERCORSO>\Godot.exe" --headless --path . -e
+  Remove-Item Env:GODOT_AI_TUTOR_DOCTOR
+  ```
+
+  Confrontare le righe `[doctor] <id>: ...` con la tabella della sezione
+  «Catalogo dei bersagli». Annotare ogni differenza.
+- [ ] **Doctor dall'editor.** Aprire il progetto (`& "<PERCORSO>\Godot.exe"
+  --path . -e`), aprire una scena 2D con un nodo selezionato, eseguire
+  *Project → Tools → Tutor: doctor* e leggere l'Output. Atteso: come nella
+  prima voce di «Da verificare a schermo» del catalogo. Su Windows il menu è
+  dentro la finestra: `menu.scene` e `menu.project` devono risultare `found` e
+  l'evidenziazione deve cadere sul titolo del menu *Scene* / *Project* (a
+  differenza di macOS, dove ripiegano sul testo).
+- [ ] **Ripetere ogni sezione di questo file su Windows**, annotando l'esito
+  separatamente da macOS:
+  - [ ] *Maschera*: finestre separate, Single Window Mode, HiDPI (al posto di
+    `Cmd` usare `Ctrl`); compilare «Esito» per Windows.
+  - [ ] *Catalogo dei bersagli*: tutti i punti di «Da verificare a schermo».
+  - [ ] *Percorso di riferimento*: tutta la sezione, con una API key vera
+    inserita solo dal pannello *Impostazioni*.
+  - [ ] *Errori e consenso*: tutta la sezione.
+- [ ] **Avanzamento salvato a ogni passo.** Il file
+  `.godot_ai_tutor/progress.json` viene riscritto a ogni passo: il plugin
+  scrive `progress.json.tmp` e lo rinomina su `progress.json`, e su Windows
+  rinominare sopra un file esistente può comportarsi diversamente che su
+  macOS. Nel progetto di prova, durante un tutorial: dopo il primo passo
+  chiuso aprire `progress.json` e annotare il passo corrente e la data di
+  modifica del file; chiudere il secondo passo e controllare che il file sia
+  cambiato (passo corrente avanzato e data di modifica più recente), che non
+  resti `progress.json.tmp` e che non compaiano errori nell'Output. Poi
+  chiudere Godot, riaprire il progetto e controllare che il pannello riprenda
+  dal secondo passo (non dal primo). Se il file non si aggiorna dal secondo
+  passo in poi, è un difetto: annotarlo.
+- [ ] **Nessun file toccato.** `git status` e `git status --ignored` nel
+  progetto di prova: l'unico file scritto dal plugin è
+  `.godot_ai_tutor/progress.json` (più `.gdignore` nella stessa cartella).
+  Controllare anche che le fini di riga di quei file non facciano comparire
+  modifiche spurie (`core.autocrlf`).
+- [ ] **Tasti e finestre.** `Esc` toglie l'evidenziazione senza chiudere le
+  finestre di dialogo; `Ctrl+C` sulla soluzione non copia nulla; il pulsante di
+  chiusura della barra del titolo di *Create New Node* con la maschera attiva
+  funziona e non lascia blocchi.
+
+### Differenze da annotare rispetto a macOS
+
+Per ogni punto sotto scrivere «uguale» o descrivere la differenza (con la
+riga dell'Output o il passo in cui si è visto):
+
+- Data, versione di Windows, versione di Godot, scala del monitor:
+- `menu.scene` / `menu.project` (atteso: `found` e evidenziabili):
+- Test automatici (esito, test falliti):
+- Doctor: id con esito diverso dalla tabella del catalogo:
+- Posizione del ritaglio e del fumetto (finestre separate, Single Window Mode,
+  HiDPI):
+- `progress.json` aggiornato a ogni passo, ripresa dopo la chiusura:
+- Altre differenze, errori nell'Output:
+
+Dove un resolver del catalogo (`addons/godot_ai_tutor/editor/target_catalog.gd`)
+dà un esito diverso su Windows, correggerlo in un lavoro a parte e ripetere
+questa sezione.
