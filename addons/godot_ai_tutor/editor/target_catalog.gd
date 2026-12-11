@@ -85,6 +85,24 @@ func identify(control: Control) -> String:
 	return best
 
 
+## Id del bersaglio non parametrico il cui controllo è proprio `control` (non
+## un suo antenato, a differenza di `identify`); "" se nessuno o più d'uno.
+func identify_exact(control: Control) -> String:
+	if not is_instance_valid(control):
+		return ""
+	var found := ""
+	for id in RESOLVERS:
+		if not TutorIds.TARGETS.has(id) or TutorIds.TARGETS[id].arg:
+			continue
+		var r := resolve(id, "")
+		if r.is_empty() or (r.rect as Rect2).has_area() or r.control != control:
+			continue
+		if found != "":
+			return ""
+		found = id
+	return found
+
+
 ## Una riga per id di `TutorIds.TARGETS`: `{"id", "arg", "found",
 ## "text_dependent", "in_dialog"}`. Per gli id con argomento si prova un
 ## argomento preso dallo stato attuale (nodo selezionato, prima proprietà

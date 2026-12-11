@@ -108,6 +108,10 @@ func get_bubble_text() -> String:
 	return _label.text if is_instance_valid(_label) else ""
 
 
+func get_bubble() -> PanelContainer:
+	return _bubble
+
+
 func get_deep_button() -> Button:
 	return _deep_button
 
@@ -122,17 +126,22 @@ func click_at(global_pos: Vector2) -> void:
 		close_bubble()
 		return
 	_target = c
-	_id = str(_catalog.identify(c)) if _catalog != null else ""
 	_info = describe_control(c)
+	_id = str(_catalog.identify_exact(c)) if _catalog != null else ""
 	_deep_button.visible = true
 	_deep_button.disabled = false
 	_bubble.visible = true
 	if TutorIds.TARGETS.has(_id):
 		_set_text(TutorIds.TARGETS[_id].desc)
-	else:
-		_id = ""
-		_set_text(MSG_NEEDS_CLAUDE)
-		_request(false)
+		return
+	# Non è un controllo del catalogo: Claude riceve anche il pannello del
+	# catalogo che lo contiene, se c'è (il più interno).
+	_id = ""
+	var panel := str(_catalog.identify(c)) if _catalog != null else ""
+	if TutorIds.TARGETS.has(panel):
+		_info["panel"] = {"id": panel, "desc": TutorIds.TARGETS[panel].desc}
+	_set_text(MSG_NEEDS_CLAUDE)
+	_request(false)
 	_update()
 
 
@@ -145,28 +154,26 @@ func close_bubble() -> void:
 		_interceptor.set_frame(Rect2())
 
 
-## Il controllo visibile più profondo che contiene `global_pos` (a parità di
-## profondità vince l'ultimo figlio); null se nessuno. Non si scende nei nodi
-## di `exclude` né, fuori dal loro rettangolo, nei controlli che ritagliano i
-## figli (per esempio ScrollContainer). I controlli con `MOUSE_FILTER_IGNORE`
-## non sono candidati (il click non li raggiungerebbe), i loro figli sì.
+## Il controllo visibile più in alto che contiene `global_pos`, scelto come fa
+## Godot con i click: figli dall'ultimo al primo, il primo che contiene il punto
+## (in profondità), altrimenti il controllo stesso; null se nessuno. Non si
+## scende nei nodi di `exclude` né, fuori dal loro rettangolo, nei controlli
+## che ritagliano i figli (per esempio ScrollContainer). I controlli con
+## `MOUSE_FILTER_IGNORE` non sono candidati (il click non li raggiungerebbe),
+## i loro figli sì.
 static func find_control_at(root: Control, global_pos: Vector2, exclude: Array = []) -> Control:
-	return _find(root, global_pos, exclude, 0)[0]
-
-
-static func _find(c: Control, p: Vector2, exclude: Array, depth: int) -> Array:
-	if c == null or not c.visible or exclude.has(c):
-		return [null, -1]
-	var inside := c.get_global_rect().has_point(p)
-	var best: Array = [c, depth] if inside and c.mouse_filter != Control.MOUSE_FILTER_IGNORE else [null, -1]
-	if c.clip_contents and not inside:
-		return best
-	for child in c.get_children(true):
-		if child is Control:
-			var hit := _find(child, p, exclude, depth + 1)
-			if hit[0] != null and hit[1] >= best[1]:
-				best = hit
-	return best
+	if root == null or not root.visible or exclude.has(root):
+		return null
+	var inside := root.get_global_rect().has_point(global_pos)
+	if root.clip_contents and not inside:
+		return null
+	var children := root.get_children(true)
+	for i in range(children.size() - 1, -1, -1):
+		if children[i] is Control:
+			var hit := find_control_at(children[i], global_pos, exclude)
+			if hit != null:
+				return hit
+	return root if inside and root.mouse_filter != Control.MOUSE_FILTER_IGNORE else null
 
 
 ## Ciò che serve a spiegare un controllo: `{"class", "text", "tooltip",
@@ -207,7 +214,12 @@ func _update() -> void:
 		.grow(PADDING).intersection(bounds)
 	_interceptor.set_frame(frame)
 	var scale := EditorInterface.get_editor_scale() if Engine.is_editor_hint() else 1.0
-	_label.custom_minimum_size.x = minf(BUBBLE_MAX_WIDTH * scale, maxf(bounds.size.x - 2.0 * GAP, 1.0))
+	var max_width := minf(BUBBLE_MAX_WIDTH * scale, maxf(bounds.size.x - 2.0 * GAP, 1.0))
+	# Larghezza massima, non fissa: un testo breve fa un fumetto stretto.
+	var font := _label.get_theme_font("font")
+	var natural := font.get_multiline_string_size(_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
+		_label.get_theme_font_size("font_size")).x if font != null else max_width
+	_label.custom_minimum_size.x = minf(ceilf(natural) + 1.0, max_width)
 	_bubble.reset_size()
 	_bubble.position = TutorOverlay.bubble_position(_bubble.size, frame, bounds, GAP)
 
@@ -237,12 +249,14 @@ func _ask(info: Dictionary, deep: bool, serial: int) -> void:
 	if serial != _serial or not active:
 		return
 	_deep_button.disabled = false
-	_deep_button.visible = not deep
-	var ok: bool = r is Dictionary and r.get("ok") == true and r.get("data") is Dictionary
-	if ok:
-		_set_text(str(r.data.get("text", "")))
-	else:
-		_set_text(str(r.get("error", "")) if r is Dictionary else "")
+	var text := ""
+	if r is Dictionary and r.get("ok") == true and r.get("data") is Dictionary:
+		text = str(r.data.get("text", "")).strip_edges()
+		# Dopo la spiegazione ampia non serve più; dopo un errore resta per riprovare.
+		_deep_button.visible = not (deep and text != "")
+	elif r is Dictionary and r.get("error") is String:
+		text = r.error
+	_set_text(text if text != "" else ClaudeClient.ERR_UNREADABLE)
 
 
 func _root() -> Control:

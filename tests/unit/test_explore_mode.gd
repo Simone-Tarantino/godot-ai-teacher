@@ -5,10 +5,14 @@ const KNOWN_ID := "scene_dock.add_node_button"
 
 
 class FakeCatalog:
-	var ids := {}
+	var exact := {}
+	var panels := {}
+
+	func identify_exact(c: Control) -> String:
+		return exact.get(c, "")
 
 	func identify(c: Control) -> String:
-		return ids.get(c, "")
+		return panels.get(c, "")
 
 
 ## Come TutorAI.explain: risponde dopo un frame, come il client HTTP.
@@ -16,7 +20,7 @@ class FakeExplainAI:
 	var calls: Array = []
 	var responses: Array = []
 
-	func explain(info: Dictionary, deep: bool) -> Dictionary:
+	func explain(info: Dictionary, deep: bool):
 		calls.append({"info": info, "deep": deep})
 		await Engine.get_main_loop().process_frame
 		if responses.is_empty():
@@ -46,6 +50,17 @@ var gate: FakeGate
 var mode: ExploreMode
 var paused := 0
 var resumed := 0
+var _root_size: Vector2i
+
+
+func before_all() -> void:
+	# In GUT headless la finestra principale è 64x64: serve spazio per i controlli.
+	_root_size = get_tree().root.size
+	get_tree().root.size = Vector2i(800, 600)
+
+
+func after_all() -> void:
+	get_tree().root.size = _root_size
 
 
 func before_each() -> void:
@@ -62,7 +77,8 @@ func before_each() -> void:
 	dock.size = Vector2(100, 300)
 	root.add_child(dock)
 	catalog = FakeCatalog.new()
-	catalog.ids[known] = KNOWN_ID
+	catalog.exact[known] = KNOWN_ID
+	catalog.panels[known] = KNOWN_ID
 	ai = FakeExplainAI.new()
 	gate = FakeGate.new()
 	mode = ExploreMode.new()
@@ -321,3 +337,113 @@ func test_intent_released_after_mode_off_sends_nothing() -> void:
 	gate.held[0][0].call()
 	await _frames()
 	assert_eq(ai.calls.size(), 0)
+
+
+func test_control_inside_catalogued_panel_asks_ai_with_panel() -> void:
+	ai.responses = [{"ok": true, "data": {"text": "Il campo filtro."}, "error": ""}]
+	catalog.panels[unknown] = "scene_dock"
+	mode.active = true
+	_click(unknown)
+	assert_eq(ai.calls.size(), 1)
+	var expected := ExploreMode.describe_control(unknown)
+	expected["panel"] = {"id": "scene_dock", "desc": TutorIds.TARGETS["scene_dock"].desc}
+	assert_eq(ai.calls[0].info, expected)
+	await _frames()
+	assert_eq(mode.get_bubble_text(), "Il campo filtro.")
+
+
+func test_find_control_at_picks_topmost_not_deepest() -> void:
+	var top := Control.new()
+	top.size = Vector2(200, 200)
+	add_child_autofree(top)
+	var under := Control.new()
+	under.size = Vector2(100, 100)
+	top.add_child(under)
+	var deep := Button.new()
+	deep.size = Vector2(50, 50)
+	under.add_child(deep)
+	var cover := Button.new()
+	cover.size = Vector2(100, 100)
+	top.add_child(cover)
+	assert_eq(ExploreMode.find_control_at(top, Vector2(10, 10)), cover)
+
+
+func test_bubble_width_is_a_maximum_not_fixed() -> void:
+	ai.responses = [{"ok": true, "data": {"text": "Ok."}, "error": ""},
+		{"ok": true, "data": {"text": "parola ".repeat(80)}, "error": ""}]
+	mode.active = true
+	_click(unknown)
+	await _frames()
+	var short_width := mode.get_bubble().size.x
+	_click(unknown)
+	await _frames()
+	var long_width := mode.get_bubble().size.x
+	assert_lt(short_width, long_width)
+	assert_lt(long_width, ExploreMode.BUBBLE_MAX_WIDTH + 40.0)
+
+
+func test_deep_error_keeps_button_to_retry() -> void:
+	ai.responses = [{"ok": false, "data": {}, "error": "Claude è momentaneamente sovraccarico. Riprova tra poco."}]
+	mode.active = true
+	_click(known)
+	mode.get_deep_button().pressed.emit()
+	await _frames()
+	assert_eq(mode.get_bubble_text(), "Claude è momentaneamente sovraccarico. Riprova tra poco.")
+	assert_true(mode.get_deep_button().visible)
+	assert_false(mode.get_deep_button().disabled)
+
+
+func test_malformed_answer_shows_readable_message() -> void:
+	ai.responses = ["boh", {"ok": true, "data": {}, "error": ""}]
+	mode.active = true
+	_click(unknown)
+	await _frames()
+	assert_eq(mode.get_bubble_text(), ClaudeClient.ERR_UNREADABLE)
+	_click(unknown)
+	await _frames()
+	assert_eq(mode.get_bubble_text(), ClaudeClient.ERR_UNREADABLE)
+
+
+# --- Percorso vero dell'input (viewport) ---
+
+
+func _send(event: InputEvent) -> void:
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+func _real_click(at: Vector2) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.position = at
+	e.global_position = at
+	e.pressed = true
+	_send(e)
+	var up: InputEventMouseButton = e.duplicate()
+	up.pressed = false
+	_send(up)
+
+
+func test_real_click_does_not_press_button_while_on_and_does_after() -> void:
+	# Lontano dall'angolo in alto a sinistra, dove sta l'interfaccia di GUT.
+	var b := Button.new()
+	b.position = Vector2(500, 400)
+	b.size = Vector2(60, 30)
+	root.size = Vector2(800, 600)
+	root.add_child(b)
+	catalog.exact[b] = KNOWN_ID
+	var presses := [0]
+	b.pressed.connect(func() -> void: presses[0] += 1)
+	var at := b.get_global_rect().get_center()
+	mode.active = true
+	await _frames(1)
+	_real_click(at)
+	await _frames(1)
+	assert_eq(presses[0], 0, "the click must not reach the button")
+	assert_true(mode.is_bubble_visible())
+	assert_eq(mode.get_bubble_text(), TutorIds.TARGETS[KNOWN_ID].desc)
+	mode.active = false
+	await _frames(1)
+	_real_click(at)
+	await _frames(1)
+	assert_eq(presses[0], 1, "with the mode off the click presses the button")

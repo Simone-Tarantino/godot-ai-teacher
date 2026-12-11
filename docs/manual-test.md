@@ -542,16 +542,17 @@ tastiera passa all'editor tranne `Esc`, che spegne la modalità.
   Scene, che apre la finestra per aggiungere un nodo.») subito, senza attesa;
   la finestra *Create New Node* **non** si apre e nessun nodo viene creato.
 - [ ] **Controllo fuori catalogo.** Cliccare su un controllo che non è nel
-  catalogo né dentro un pannello del catalogo (per esempio un pulsante della
-  barra degli strumenti della vista 2D, come *Select Mode*). Atteso: il
+  catalogo (per esempio un pulsante della barra degli strumenti della vista
+  2D, come *Select Mode*). Atteso: il
   fumetto dice «Sto chiedendo a Claude…» e poi mostra la spiegazione di
   Claude; il controllo non viene azionato.
 - [ ] **Controllo dentro un pannello del catalogo.** Cliccare sul campo
-  *Filter Nodes* del pannello Scene. Atteso, così com'è fatto ora: compare la
-  descrizione del pannello Scene (il catalogo riconosce il pannello che
-  contiene il controllo), senza chiamare Claude. Annotare se è una
-  spiegazione accettabile o se per questi controlli conviene chiedere a
-  Claude.
+  *Filter Nodes* del pannello Scene (poi su una riga del pannello FileSystem
+  e su un campo dell'Inspector). Atteso: non compare la descrizione del
+  pannello intero ma «Sto chiedendo a Claude…» e poi una spiegazione del
+  controllo cliccato che tiene conto del pannello in cui si trova. Cliccando
+  su una zona vuota del pannello Scene compare invece subito la descrizione
+  del pannello.
 - [ ] **Approfondisci.** Nel fumetto premere *Approfondisci* (sia su un
   controllo del catalogo sia su uno fuori catalogo). Atteso: «Sto chiedendo a
   Claude…», poi una spiegazione più ampia con un esempio d'uso; il pulsante
@@ -591,6 +592,32 @@ tastiera passa all'editor tranne `Esc`, che spegne la modalità.
   scorrimento con due dita sul trackpad) scorre il pannello FileSystem e
   l'Inspector. Spenta la modalità, tutto torna come prima. Nessun blocco
   dell'editor in nessun caso.
+- [ ] **Barra dei menu di sistema (macOS).** Se Godot usa il menu globale in
+  cima allo schermo, con la modalità attiva le voci di quel menu funzionano
+  ancora normalmente (non sono coperte). Annotare cosa succede.
+- [ ] **Finestre staccate.** Staccare un pannello (per esempio FileSystem) o
+  l'editor di script in una finestra a parte. Atteso: con la modalità attiva
+  i click in quelle finestre non sono intercettati e funzionano normalmente.
+- [ ] **Rotellina su un campo numerico o un menu a tendina.** Con la modalità
+  attiva portare il puntatore su un campo numerico dell'Inspector (per
+  esempio *Position* di un nodo) e poi su un `OptionButton` e girare la
+  rotellina. Annotare se il valore cambia (la rotellina passa all'editor:
+  se cambia, è una modifica fatta dalla persona, da annullare con
+  `Ctrl+Z`/`Cmd+Z`).
+- [ ] **Scorciatoie da tastiera.** Attenzione prima di provare: con la
+  modalità attiva il plugin non blocca le scorciatoie (cattura solo `Esc`),
+  quindi agiscono come sempre. In una scena di prova, con la modalità
+  attiva, premere `Ctrl+S`/`Cmd+S` (atteso: la scena viene salvata). Poi
+  selezionare un nodo nel pannello Scene prima di attivare la modalità e
+  premere `Delete`: annotare se il nodo viene eliminato (dipende da quale
+  controllo ha il focus; annullare con `Ctrl+Z`/`Cmd+Z`).
+- [ ] **Pulsanti avanti/indietro del mouse.** Con la modalità attiva premere i
+  pulsanti laterali del mouse (se ci sono) sopra l'editor. Atteso: ignorati,
+  nessuna azione e nessun blocco.
+- [ ] **Plugin disattivato durante una richiesta.** Cliccare su un controllo
+  fuori catalogo e, mentre il fumetto dice «Sto chiedendo a Claude…»,
+  disattivare il plugin da *Project Settings → Plugins*. Atteso: nessun
+  errore nell'Output, nessun fumetto né cursore rimasti.
 - [ ] **Pannello nascosto e plugin disattivato.** Con la modalità attiva
   passare a un'altra scheda nello stesso riquadro del pannello *Tutor*:
   la modalità si spegne e i click tornano all'editor. Riattivarla e

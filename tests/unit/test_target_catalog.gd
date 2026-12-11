@@ -59,3 +59,26 @@ func test_same_window_outside_tree_is_false() -> void:
 	assert_false(TargetCatalog.same_window(a, b))
 	a.free()
 	b.free()
+
+
+## Catalogo con resolver finti: id -> controllo.
+class FakeResolveCatalog extends TargetCatalog:
+	var map := {}
+
+	func resolve(id: String, _arg: String) -> Dictionary:
+		return {"control": map[id], "rect": Rect2()} if map.has(id) else {}
+
+
+func test_identify_exact_matches_only_the_control_itself() -> void:
+	var dock := VBoxContainer.new()
+	var button := Button.new()
+	var field := LineEdit.new()
+	dock.add_child(button)
+	dock.add_child(field)
+	add_child_autofree(dock)
+	var cat := FakeResolveCatalog.new()
+	cat.map = {"scene_dock": dock, "scene_dock.add_node_button": button}
+	assert_eq(cat.identify_exact(button), "scene_dock.add_node_button")
+	assert_eq(cat.identify_exact(dock), "scene_dock")
+	assert_eq(cat.identify_exact(field), "")
+	assert_eq(cat.identify(field), "scene_dock", "identify still matches the ancestor")

@@ -180,12 +180,21 @@ pannello mostra l'errore in rosso con *Riprova*.
   solo il testo.
 - **Esplorazione «Cos'è questo?».** Con l'interruttore attivo il click su un
   elemento dell'editor non fa l'azione ma apre un fumetto che spiega cosa fa.
-  Se l'elemento è nel catalogo la descrizione compare subito, senza chiamare
-  Claude; altrimenti la spiegazione la dà Claude, quindi servono API key e
-  consenso (si apre la finestra che manca). *Approfondisci* chiede sempre a
-  Claude. Funziona solo nella finestra principale dell'editor, non nelle
-  finestre di dialogo; il click destro e quello centrale sono ignorati, la
-  rotellina scorre normalmente, `Esc` spegne la modalità.
+  Se l'elemento è proprio un controllo del catalogo la descrizione compare
+  subito, senza chiamare Claude; per tutti gli altri (anche quelli dentro un
+  pannello del catalogo, come il campo *Filter Nodes* del pannello Scene) la
+  spiegazione la dà Claude, quindi servono API key e consenso (si apre la
+  finestra che manca). *Approfondisci* chiede sempre a Claude. A Claude vanno
+  la classe del controllo, il suo testo (al massimo 200 caratteri), il
+  tooltip, le classi dei contenitori e il pannello del catalogo che lo
+  contiene; il contenuto dei campi di testo e degli script non viene mai
+  inviato. Limiti: copre solo la finestra principale dell'editor, non le
+  finestre di dialogo, i pannelli o l'editor di script staccati in una
+  finestra a parte, né la barra dei menu di sistema di macOS. Il click destro
+  e quello centrale sono ignorati, ma la rotellina passa all'editor (scorre e
+  può cambiare il valore di un campo numerico o di un menu a tendina sotto il
+  puntatore) e anche le scorciatoie da tastiera restano attive (per esempio
+  `Ctrl+S`/`Cmd+S` salva la scena); `Esc` spegne la modalità.
 - **Id del catalogo.** Nessun id è stato tolto dal catalogo (vedi
   `docs/manual-test.md`).
 - **Solo GDScript, solo Godot 4.** Non copre C#, visual scripting né Godot 3.

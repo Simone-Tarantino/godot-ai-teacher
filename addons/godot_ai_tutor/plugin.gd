@@ -183,6 +183,7 @@ func _on_settings_saved(values: Dictionary) -> void:
 
 
 func _on_hide_highlight() -> void:
+	_paused = false  # Nascosta dalla persona: resta nascosta anche dopo "Cos'è questo?".
 	_runner.stop()
 	_dock.show_highlight_hidden()
 
