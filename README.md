@@ -183,6 +183,24 @@ sono e ha il pulsante *Svuota la cache*. In alternativa cancella il file a
 editor chiuso. Svuotarla toglie anche le spiegazioni rigenerate (vedi sotto):
 i controlli del catalogo tornano alla loro descrizione di serie.
 
+## Come sono scritti i testi
+
+I testi di Claude sono fatti per essere scorsi in pochi secondi, non letti
+come un muro di testo, pensando anche a chi ha l'ADHD: frasi brevi, un'idea
+per frase, la cosa più importante per prima, elenchi puntati corti e in
+**grassetto** solo le poche parole da non perdere (il controllo da cliccare,
+il termine nuovo). Il fumetto di «Cos'è questo?» mostra un titolo, una frase
+su a cosa serve, 2-4 punti e, quando c'è, «Prova:» con una cosa da provare
+subito; «Perché» ha al massimo tre frasi, una per riga; le azioni di «Cosa
+fare» sono brevi e numerate. Suggerimenti, esiti di *Verifica* e giudizi
+cominciano con il punto in una frase, poi pochi punti elenco. Il plugin
+controlla forma e lunghezza delle risposte: una risposta troppo lunga viene
+richiesta di nuovo e non resta in cache. Claude non può inserire formattazione
+propria (link, immagini, colori): ogni parentesi quadra del suo testo viene
+mostrata così com'è. Il codice della soluzione resta codice, in monospazio.
+I passi salvati prima di questa versione si leggono come prima, in un unico
+blocco.
+
 ## Rigenerare una spiegazione con un commento
 
 Se una spiegazione non è chiara puoi chiederne un'altra, dicendo (se vuoi)

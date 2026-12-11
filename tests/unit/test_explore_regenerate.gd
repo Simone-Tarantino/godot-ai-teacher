@@ -45,7 +45,8 @@ func before_each() -> void:
 		if replies.is_empty():
 			return [HTTPRequest.RESULT_CANT_CONNECT, 0, ""]
 		var body := JSON.stringify({"stop_reason": "end_turn",
-			"content": [{"type": "text", "text": JSON.stringify({"text": replies.pop_front()})}]})
+			"content": [{"type": "text", "text": JSON.stringify({"title": "Titolo", "summary": replies.pop_front(),
+				"points": ["Primo punto.", "Secondo punto."], "try_it": ""})}]})
 		return [HTTPRequest.RESULT_SUCCESS, 200, body]
 	client.cache = ResponseCache.new(PATH)
 	client.cache.clear()
@@ -95,14 +96,14 @@ func test_claude_explained_control_shows_the_regenerated_text_next_time_without_
 	replies = ["Prima.", "Seconda, più chiara."]
 	_click(unknown)
 	await _frames()
-	assert_eq(mode.get_bubble_text(), "Prima.")
+	assert_string_contains(mode.get_bubble_text(), "Prima.")
 	await _regenerate("non capisco")
-	assert_eq(mode.get_bubble_text(), "Seconda, più chiara.")
+	assert_string_contains(mode.get_bubble_text(), "Seconda, più chiara.")
 	assert_eq(sent.size(), 2)
 	mode.close_bubble()
 	_click(unknown)
 	await _frames()
-	assert_eq(mode.get_bubble_text(), "Seconda, più chiara.")
+	assert_string_contains(mode.get_bubble_text(), "Seconda, più chiara.")
 	assert_eq(sent.size(), 2, "served from the cache")
 
 
@@ -111,12 +112,12 @@ func test_failed_regeneration_is_not_remembered() -> void:
 	_click(unknown)
 	await _frames()
 	await _regenerate("x")  # nessuna risposta: errore di rete
-	assert_eq(mode.get_bubble_text(), "Prima.")
+	assert_string_contains(mode.get_bubble_text(), "Prima.")
 	assert_eq(mode.get_bubble().status.text, ClaudeClient.ERR_NETWORK)
 	mode.close_bubble()
 	_click(unknown)
 	await _frames()
-	assert_eq(mode.get_bubble_text(), "Prima.")
+	assert_string_contains(mode.get_bubble_text(), "Prima.")
 	assert_eq(sent.size(), 2)
 
 
@@ -125,13 +126,13 @@ func test_catalog_control_shows_the_regenerated_text_until_the_cache_is_cleared(
 	_click(known)
 	assert_eq(mode.get_bubble_text(), TutorIds.TARGETS[KNOWN_ID].desc)
 	await _regenerate("")
-	assert_eq(mode.get_bubble_text(), "Il + aggiunge un nodo alla scena, detto meglio.")
+	assert_string_contains(mode.get_bubble_text(), "Il + aggiunge un nodo alla scena, detto meglio.")
 	assert_eq(sent.size(), 1)
 	var body: Dictionary = JSON.parse_string(sent[0].body)
 	assert_string_contains(body.messages[0].content, JSON.stringify(TutorIds.TARGETS[KNOWN_ID].desc))
 	mode.close_bubble()
 	_click(known)
-	assert_eq(mode.get_bubble_text(), "Il + aggiunge un nodo alla scena, detto meglio.", "instant, no call")
+	assert_string_contains(mode.get_bubble_text(), "Il + aggiunge un nodo alla scena, detto meglio.", "instant, no call")
 	await _frames()
 	assert_eq(sent.size(), 1)
 	client.cache.clear()  # *Svuota la cache*

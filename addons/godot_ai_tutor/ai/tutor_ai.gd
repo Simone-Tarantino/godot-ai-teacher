@@ -1,7 +1,8 @@
 class_name TutorAI
 extends RefCounted
 ## Typed calls to Claude for the tutor. Every method is awaitable and returns {"ok", "data", "error"}.
-## Outline and step answers are validated against the catalogs, with one retry that reports the errors.
+## Every answer is validated (outline and steps against the catalogs; the texts the learner reads
+## against shape and length caps), with one retry that reports the errors.
 ## Client errors pass through untouched; malformed answers never crash, they become readable errors.
 ## Cache: the outline and its revision always ask anew (repeating a request means "try again");
 ## an answer rejected here is forgotten by the client, so a retry never gets it back.
@@ -25,22 +26,26 @@ func step_detail(tutorial_outline: Dictionary, step_id: String, statuses: Dictio
 	return await _validated(TutorPrompts.step_detail_user(tutorial_outline, step_id, statuses, snap), StepSchema.step_schema(), _step_errors, true, true)
 
 
+## Texts the learner reads are validated (shape and length caps) like steps: a wall of text is
+## retried once with the errors, and a second failure is an unreadable answer.
 func code_review(step: Dictionary, snap_full: Dictionary) -> Dictionary:
-	return await _typed(TutorPrompts.code_review_user(step, snap_full), StepSchema.review_schema(),
-		func(d: Dictionary) -> bool: return d.get("passed") is bool and d.get("feedback") is String)
+	return await _validated(TutorPrompts.code_review_user(step, snap_full), StepSchema.review_schema(),
+		_review_errors, false, true, ClaudeClient.ERR_UNREADABLE)
 
 
 func hint(step: Dictionary, level: int, snap_full: Dictionary) -> Dictionary:
-	return await _typed(TutorPrompts.hint_user(step, level, snap_full), StepSchema.hint_schema(), _has_text)
+	return await _validated(TutorPrompts.hint_user(step, level, snap_full), StepSchema.hint_schema(),
+		_hint_errors, false, true, ClaudeClient.ERR_UNREADABLE)
 
 
 func solution(step: Dictionary, snap_ext: Dictionary) -> Dictionary:
-	return await _typed(TutorPrompts.solution_user(step, snap_ext), StepSchema.solution_schema(), _is_solution)
+	return await _validated(TutorPrompts.solution_user(step, snap_ext), StepSchema.solution_schema(),
+		_solution_errors, false, true, ClaudeClient.ERR_UNREADABLE)
 
 
 func judge_different(step: Dictionary, description: String, snap_full: Dictionary) -> Dictionary:
-	return await _typed(TutorPrompts.judge_different_user(step, description, snap_full), StepSchema.judge_schema(),
-		func(d: Dictionary) -> bool: return d.get("achieved") is bool and d.get("feedback") is String)
+	return await _validated(TutorPrompts.judge_different_user(step, description, snap_full), StepSchema.judge_schema(),
+		_judge_errors, false, true, ClaudeClient.ERR_UNREADABLE)
 
 
 func revise_outline(tutorial_outline: Dictionary, statuses: Dictionary, snap: Dictionary) -> Dictionary:
@@ -52,8 +57,10 @@ func revise_outline(tutorial_outline: Dictionary, statuses: Dictionary, snap: Di
 		func(d: Dictionary) -> bool: return _are_new_steps(d.get("steps"), closed), false)
 
 
+## Structured: {title, summary, points, try_it} (see StepSchema.explain_schema).
 func explain(info: Dictionary, deep: bool) -> Dictionary:
-	return await _typed(TutorPrompts.explain_user(info, deep), StepSchema.explain_schema(), _has_text)
+	return await _validated(TutorPrompts.explain_user(info, deep), StepSchema.explain_schema(),
+		_explain_errors(deep), false, true, ClaudeClient.ERR_UNREADABLE)
 
 
 ## A new explanation of the control `info` (what `explain` got; with "id" for a catalog control),
@@ -61,18 +68,19 @@ func explain(info: Dictionary, deep: bool) -> Dictionary:
 ## once accepted it replaces the remembered one: the answer of the original request (`explain(info,
 ## deep)`) or, for a catalog control's built-in description, its override (`explanation_override`).
 func regenerate_explanation(info: Dictionary, deep: bool, previous: String, comment: String) -> Dictionary:
-	var r := await _typed(TutorPrompts.regenerate_explain_user(info, deep, previous, comment),
-		StepSchema.explain_schema(), _has_text, false)
+	var r := await _validated(TutorPrompts.regenerate_explain_user(info, deep, previous, comment),
+		StepSchema.explain_schema(), _explain_errors(deep), false, false, ClaudeClient.ERR_UNREADABLE)
 	if r.ok and _client.has_method("remember"):
-		_client.remember(_remembered_key(info, deep), {"text": (r.data.text as String).strip_edges()})
+		_client.remember(_remembered_key(info, deep), r.data)
 	return r
 
 
-## The regenerated description that replaces a catalog control's built-in one, or "".
-func explanation_override(id: String) -> String:
+## The regenerated explanation (explain shape) that replaces a catalog control's built-in
+## description, or {} if there is none.
+func explanation_override(id: String) -> Dictionary:
 	var d: Variant = _client.recall(explain_override_key(id, TutorSettings.level())) \
 		if _client.has_method("recall") else null
-	return str(d.get("text", "")).strip_edges() if d is Dictionary else ""
+	return d if d is Dictionary and TutorText.explain_plain(d) != "" else {}
 
 
 static func explain_override_key(id: String, level: String) -> String:
@@ -131,7 +139,8 @@ func _typed(user: String, schema: Dictionary, is_well_formed: Callable, use_cach
 	return _done(r)
 
 
-func _validated(user: String, schema: Dictionary, errors_of: Callable, is_step: bool, use_cache: bool) -> Dictionary:
+func _validated(user: String, schema: Dictionary, errors_of: Callable, is_step: bool, use_cache: bool,
+		fail_message := ERR_INVALID) -> Dictionary:
 	var r := await _ask(user, schema, use_cache)
 	if not r.ok:
 		return r
@@ -148,7 +157,7 @@ func _validated(user: String, schema: Dictionary, errors_of: Callable, is_step: 
 	_reject(r)
 	if is_step and errors.all(func(e: String) -> bool: return e.begins_with("target:")):
 		return _ok(StepSchema.strip_invalid_highlights(r.data))
-	return _fail(ERR_INVALID)
+	return _fail(fail_message)
 
 
 # --- Shape checks ---
@@ -178,6 +187,26 @@ static func _wording_errors(d: Dictionary) -> Array[String]:
 	return StepSchema.validate_wording(d)
 
 
+static func _review_errors(d: Dictionary) -> Array[String]:
+	return StepSchema.validate_review(d)
+
+
+static func _hint_errors(d: Dictionary) -> Array[String]:
+	return StepSchema.validate_hint(d)
+
+
+static func _solution_errors(d: Dictionary) -> Array[String]:
+	return StepSchema.validate_solution(d)
+
+
+static func _judge_errors(d: Dictionary) -> Array[String]:
+	return StepSchema.validate_judge(d)
+
+
+static func _explain_errors(deep: bool) -> Callable:
+	return func(d: Dictionary) -> Array[String]: return StepSchema.validate_explain(d, deep)
+
+
 func _remembered_key(info: Dictionary, deep: bool) -> String:
 	if not deep and TutorIds.TARGETS.has(str(info.get("id", ""))):
 		return explain_override_key(str(info.id), TutorSettings.level())
@@ -185,24 +214,6 @@ func _remembered_key(info: Dictionary, deep: bool) -> String:
 		return ""
 	return _client.key_for(TutorPrompts.system_prompt(TutorSettings.level()), TutorPrompts.explain_user(info, deep),
 		StepSchema.explain_schema())
-
-
-## An empty hint or explanation says nothing: it is an unreadable answer, not one to keep.
-static func _has_text(d: Dictionary) -> bool:
-	return d.get("text") is String and not (d.text as String).strip_edges().is_empty()
-
-
-static func _is_solution(d: Dictionary) -> bool:
-	var files: Variant = d.get("files")
-	if not (files is Array and d.get("notes") is String):
-		return false
-	for f in files:
-		if not f is Dictionary:
-			return false
-		for key in ["path", "action", "content", "why"]:
-			if not f.get(key) is String:
-				return false
-	return true
 
 
 ## Revised steps: objects with string id/title/learn, ids non-empty, unique and not those of closed steps.

@@ -54,7 +54,7 @@ var card: TutorStepCard
 var step_title: Label
 var explanation: RichTextLabel
 var code_info: Label
-var hint_label: Label
+var hint_label: RichTextLabel
 var solution_view: RichTextLabel
 ## Colori e font in uso (TutorStyle.palette()).
 var palette: Dictionary
@@ -311,21 +311,23 @@ func show_error(message: String) -> void:
 
 
 func show_hint(level: int, text: String) -> void:
-	card.show_hint("Suggerimento %d di 3: %s" % [level, text])
+	card.show_hint("Suggerimento %d di 3:" % level, text)
 
 
+## BBCode: le spiegazioni passano da TutorText, il codice resta codice
+## (monospazio, ogni `[` reso innocuo).
 func show_solution(data: Dictionary) -> void:
-	var parts := PackedStringArray(["Soluzione da ricopiare a mano."])
+	var parts := PackedStringArray(["[b]Soluzione da ricopiare a mano.[/b]"])
 	var files: Variant = data.get("files", [])
 	for f in (files if files is Array else []):
 		if not f is Dictionary:
 			continue
-		parts.append("— %s (%s)\nPerché: %s\n\n%s" % [str(f.get("path", "")),
-			FILE_ACTIONS.get(str(f.get("action", "")), str(f.get("action", ""))),
-			str(f.get("why", "")), str(f.get("content", ""))])
+		parts.append("[b]— %s (%s)[/b]\n%s\n\n[code]%s[/code]" % [TutorText.escape(str(f.get("path", ""))),
+			TutorText.escape(FILE_ACTIONS.get(str(f.get("action", "")), str(f.get("action", "")))),
+			TutorText.lead("Perché:", str(f.get("why", ""))), TutorText.escape(str(f.get("content", "")))])
 	var notes := str(data.get("notes", ""))
 	if notes != "":
-		parts.append("Note: " + notes)
+		parts.append(TutorText.lead("Note:", notes))
 	card.show_solution("\n\n".join(parts))
 
 

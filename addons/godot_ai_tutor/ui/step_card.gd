@@ -5,7 +5,8 @@ extends PanelContainer
 ## fare, Codice da scrivere, Dove guardare), con il riscontro in un riquadro a
 ## parte e i pulsanti in ordine d'importanza. È solo una vista: i pulsanti li
 ## collega TutorDock, che decide quando sono visibili e attivi.
-## Il testo del modello va solo in Label e in RichTextLabel senza BBCode.
+## Il testo del modello va in Label oppure, passato da TutorText (che rende
+## innocuo ogni `[`), nei RichTextLabel con BBCode: grassetto, a capo, elenchi.
 
 const KIND_BUTTONS := {
 	"action": ["verify", "different", "skip"],
@@ -22,8 +23,8 @@ const CODE := "Codice da scrivere"
 const WHERE := "Dove guardare"
 const LEARN := "Cosa impari: %s"
 const CAPTION := "PASSO %d DI %d"
-const PASSED := "Fatto: %s"
-const NOT_YET := "Non ancora: %s"
+const PASSED := "Fatto:"
+const NOT_YET := "Non ancora:"
 
 var caption := Label.new()
 var title := Label.new()
@@ -44,9 +45,9 @@ var where_heading := Label.new()
 var where_reason := Label.new()
 var where_list := VBoxContainer.new()
 var feedback_box := PanelContainer.new()
-var feedback_label := Label.new()
+var feedback_label := RichTextLabel.new()
 var hint_box := PanelContainer.new()
-var hint_label := Label.new()
+var hint_label := RichTextLabel.new()
 var solution_view := RichTextLabel.new()
 ## Pulsanti per id: verify, observed, different, hint, solution, skip, show_highlight, detail_retry,
 ## reword (l'icona accanto a «Perché»), reword_send (*Rigenera*).
@@ -62,12 +63,11 @@ func _init(p := {}) -> void:
 	var col := VBoxContainer.new()
 	add_child(col)
 	for l in [caption, title, learn, why_heading, todo_heading, code_heading, code_info, where_heading,
-			where_reason, feedback_label, hint_label]:
+			where_reason]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = 1
-	explanation.bbcode_enabled = false
-	explanation.fit_content = true
-	explanation.scroll_active = false
+	for r in [explanation, feedback_label, hint_label]:
+		TutorStyle.rich_block(r)
 	why_heading.text = WHY
 	todo_heading.text = TODO
 	code_heading.text = CODE
@@ -104,7 +104,7 @@ func _init(p := {}) -> void:
 	hint_box.add_child(hint_label)
 	col.add_child(hint_box)
 	# Sola lettura e niente selezione: il testo della soluzione si ricopia a mano.
-	solution_view.bbcode_enabled = false
+	solution_view.bbcode_enabled = true
 	solution_view.selection_enabled = false
 	solution_view.context_menu_enabled = false
 	solution_view.custom_minimum_size = Vector2(0, 240)
@@ -129,13 +129,16 @@ func apply_style(p: Dictionary) -> void:
 	TutorStyle.label(learn, p, "caption")
 	TutorStyle.label(explanation, p, "body")
 	for h in [why_heading, todo_heading, code_heading, where_heading]:
-		TutorStyle.label(h, p, "heading")
+		TutorStyle.label(h, p, "section")
+	TutorStyle.label(solution_view, p, "body")
+	instructions.add_theme_constant_override("separation", TutorStyle.px(p, 6))
 	TutorStyle.label(code_info, p, "body")
 	TutorStyle.label(where_reason, p, "caption")
 	TutorStyle.label(feedback_label, p, "body")
 	TutorStyle.label(hint_label, p, "body")
-	for l in instructions.get_children() + where_list.get_children():
+	for l in where_list.get_children():
 		TutorStyle.label(l, p, "body")
+	TutorStyle.number_rows(instructions, _p)
 	hint_box.add_theme_stylebox_override("panel", TutorStyle.box(p, p.box, Color(p.accent, 0.6)))
 	_style_feedback()
 	TutorStyle.primary_button(buttons.verify, p)
@@ -172,7 +175,7 @@ func show_header(index: int, total: int, title_text: String, learn_text: String)
 
 ## Passo non ancora dettagliato: solo una riga di stato.
 func show_pending(text: String) -> void:
-	explanation.text = text
+	explanation.text = TutorText.escape(text)
 	explanation.visible = true
 
 
@@ -220,16 +223,20 @@ func _show_wording(detail: Dictionary) -> void:
 	for a in (steps if steps is Array else []):
 		if str(a).strip_edges() != "":
 			actions.append(str(a).strip_edges())
-	explanation.text = str(detail.get("explanation", ""))
+	explanation.text = TutorText.to_bbcode(str(detail.get("explanation", "")))
 	explanation.visible = explanation.text != ""
 	why_heading.text = WHY if not actions.is_empty() else OLD_SECTION
 	why_heading.visible = explanation.visible
 	why_row.visible = why_heading.visible
-	var lines: Array = []
-	for i in actions.size():
-		lines.append("%d. %s" % [i + 1, actions[i]])
-	_fill(instructions, lines)
-	todo_heading.visible = not lines.is_empty()
+	for c in instructions.get_children():
+		instructions.remove_child(c)
+		c.queue_free()
+	for a in actions:
+		var r := TutorStyle.rich_block(RichTextLabel.new())
+		r.set_meta(TutorStyle.ACTION_META, a)
+		instructions.add_child(r)
+	TutorStyle.number_rows(instructions, _p)
+	todo_heading.visible = not actions.is_empty()
 	instructions.visible = todo_heading.visible
 
 
@@ -252,7 +259,7 @@ func hide_where() -> void:
 
 func show_feedback(text: String, passed: bool) -> void:
 	_passed = passed
-	feedback_label.text = (PASSED if passed else NOT_YET) % text
+	feedback_label.text = TutorText.lead(PASSED if passed else NOT_YET, text)
 	_style_feedback()
 	feedback_box.visible = text != ""
 
@@ -262,8 +269,9 @@ func clear_feedback() -> void:
 	feedback_box.visible = false
 
 
-func show_hint(text: String) -> void:
-	hint_label.text = text
+## `lead` («Suggerimento 1 di 3:») in grassetto, poi il testo di Claude.
+func show_hint(lead: String, text: String) -> void:
+	hint_label.text = TutorText.lead(lead, text) if text != "" else ""
 	hint_box.visible = text != ""
 
 

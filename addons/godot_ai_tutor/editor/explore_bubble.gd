@@ -12,7 +12,8 @@ signal close_pressed()
 ## `comment` è già ripulito (TutorPrompts.clean_comment), anche vuoto.
 signal regenerate_requested(comment: String)
 
-var label := Label.new()
+## La spiegazione: BBCode prodotto solo da TutorText (titolo, frase, punti, «Prova:»).
+var label := RichTextLabel.new()
 var status := Label.new()
 var deep_button := Button.new()
 var regen_button := Button.new()
@@ -33,10 +34,17 @@ func _init() -> void:
 	mouse_default_cursor_shape = Control.CURSOR_ARROW
 	visible = false
 	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
 	for l in [label, status]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(l)
-	label.add_theme_color_override("font_color", TutorOverlay.BUBBLE_FG)
+	label.bbcode_enabled = true
+	label.fit_content = true
+	label.scroll_active = false
+	label.selection_enabled = false
+	label.add_theme_color_override("default_color", TutorOverlay.BUBBLE_FG)
+	label.add_theme_constant_override("line_separation", 3)
+	label.add_theme_font_override("bold_font", TutorStyle.palette().bold)
 	status.add_theme_color_override("font_color", TutorStyle.FALLBACK.warning)
 	var buttons := HBoxContainer.new()
 	deep_button.text = "Approfondisci"
@@ -68,6 +76,16 @@ func reset() -> void:
 	set_waiting(false)
 	regen_button.visible = false
 	deep_button.visible = true
+
+
+## `bbcode` viene da TutorText.
+func set_rich(bbcode: String) -> void:
+	label.text = bbcode
+
+
+## Il testo mostrato, senza tag.
+func get_text() -> String:
+	return label.get_parsed_text()
 
 
 func show_status(text: String) -> void:
@@ -106,10 +124,11 @@ func set_waiting(on: bool) -> void:
 ## Larghezza massima, non fissa: un testo breve fa un fumetto stretto; con il
 ## campo aperto il fumetto prende tutta la larghezza, per scriverci comodi.
 func fit(max_width: float) -> void:
-	var font := label.get_theme_font("font")
-	var natural := font.get_multiline_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
-		label.get_theme_font_size("font_size")).x if font != null else max_width
-	label.custom_minimum_size.x = max_width if comment_row.visible else minf(ceilf(natural) + 1.0, max_width)
+	var font := label.get_theme_font("normal_font")
+	# Un po' di margine: il titolo in grassetto e il rientro dei punti sono più larghi.
+	var natural := font.get_multiline_string_size(get_text(), HORIZONTAL_ALIGNMENT_LEFT, -1.0,
+		label.get_theme_font_size("normal_font_size")).x + 24.0 if font != null else max_width
+	label.custom_minimum_size.x = max_width if comment_row.visible else minf(ceilf(natural), max_width)
 	reset_size()
 
 

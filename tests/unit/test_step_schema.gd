@@ -123,3 +123,65 @@ func test_validate_step_includes_the_wording_rules():
 	assert_ne(StepSchema.validate_step(s), [])
 	s = _step(); s.instructions = []
 	assert_ne(StepSchema.validate_step(s), [])
+
+
+# --- Testi da scorrere: forma e limiti verificabili (un muro di testo è rifiutato) ---
+
+func _explain() -> Dictionary:
+	return {"title": "Pulsante +", "summary": "Aggiunge un nodo alla scena.", "points": ["Apre Create New Node.", "Il nodo va sotto quello selezionato."], "try_it": ""}
+
+
+func test_explain_schema_is_structured():
+	var sc := StepSchema.explain_schema()
+	assert_eq(sc.properties.keys(), ["title", "summary", "points", "try_it"])
+	assert_eq(sc.additionalProperties, false)
+
+
+func test_validate_explain_counts_and_caps():
+	assert_eq(StepSchema.validate_explain(_explain(), false), [])
+	var six := _explain(); six.points = ["a", "b", "c", "d", "e", "f"]
+	assert_ne(StepSchema.validate_explain(six, false), [], "short: at most 4 points")
+	assert_eq(StepSchema.validate_explain(six, true), [], "Approfondisci: up to 6")
+	var bad_cases := [
+		{"title": ""}, {"summary": ""}, {"summary": "x".repeat(201)}, {"title": "x".repeat(61)},
+		{"points": ["solo uno"]}, {"points": ["a", "x".repeat(161)]}, {"points": ["a", " "]}, {"points": "a"},
+		{"try_it": "x".repeat(161)}, {"try_it": 3},
+	]
+	for change in bad_cases:
+		var d := _explain()
+		d.merge(change, true)
+		assert_ne(StepSchema.validate_explain(d, false), [], str(change))
+	assert_ne(StepSchema.validate_explain({}, false), [])
+	assert_ne(StepSchema.validate_explain({"text": "vecchia forma"}, false), [])
+
+
+func test_wording_rejects_walls_of_text():
+	var ok := {"explanation": "Un nodo è un pezzo del gioco.\nLa scena li tiene insieme.\nOggi ne aggiungi uno.", "instructions": ["Clicca **+** nel pannello Scene."]}
+	assert_eq(StepSchema.validate_wording(ok), [])
+	var long := ok.duplicate(true); long.explanation = "x".repeat(401)
+	assert_ne(StepSchema.validate_wording(long), [], "explanation over 400 characters")
+	var lines := ok.duplicate(true); lines.explanation = "a\nb\nc\nd"
+	assert_ne(StepSchema.validate_wording(lines), [], "more than 3 lines")
+	var action := ok.duplicate(true); action.instructions = ["x".repeat(141)]
+	assert_ne(StepSchema.validate_wording(action), [], "instruction over 140 characters")
+
+
+func test_short_feedback_texts_are_capped():
+	assert_eq(StepSchema.validate_hint({"text": "Pensa a Input.\n- uno"}), [])
+	assert_ne(StepSchema.validate_hint({"text": " "}), [])
+	assert_ne(StepSchema.validate_hint({"text": "x".repeat(1201)}), [])
+	assert_eq(StepSchema.validate_review({"passed": false, "feedback": "Manca il movimento.\n- a\n- b\n- c"}), [])
+	assert_ne(StepSchema.validate_review({"passed": false, "feedback": "Punto.\n- a\n- b\n- c\n- d"}), [], "at most 3 bullets")
+	assert_ne(StepSchema.validate_review({"passed": "no", "feedback": ""}), [])
+	assert_ne(StepSchema.validate_review({"passed": true, "feedback": "x".repeat(601)}), [])
+	assert_eq(StepSchema.validate_judge({"achieved": true, "feedback": "Ok."}), [])
+	assert_ne(StepSchema.validate_judge({"achieved": 1, "feedback": "Ok."}), [])
+	assert_ne(StepSchema.validate_judge({"achieved": false, "feedback": "x".repeat(601)}), [])
+	var sol := {"files": [{"path": "res://a.gd", "action": "create", "content": "x".repeat(5000), "why": "Muove."}], "notes": ""}
+	assert_eq(StepSchema.validate_solution(sol), [], "the code itself has no cap")
+	var why := sol.duplicate(true); why.files[0].why = "x".repeat(401)
+	assert_ne(StepSchema.validate_solution(why), [])
+	var notes := sol.duplicate(true); notes.notes = "x".repeat(1201)
+	assert_ne(StepSchema.validate_solution(notes), [])
+	assert_ne(StepSchema.validate_solution({"files": [{"path": 1}], "notes": ""}), [])
+	assert_ne(StepSchema.validate_solution({"files": "x"}), [])

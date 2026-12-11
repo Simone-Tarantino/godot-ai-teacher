@@ -100,7 +100,7 @@ func test_typed_methods_return_data_when_shape_is_right():
 		["solution", {"files": [{"path": "res://a.gd", "action": "create", "content": "c", "why": "w"}], "notes": ""}],
 		["judge_different", {"achieved": false, "feedback": "f"}],
 		["revise_outline", {"steps": [{"id": "n1", "title": "N", "learn": "n"}]}],
-		["explain", {"text": "t"}],
+		["explain", _explain_data()],
 	]
 	for case in cases:
 		var p = _ai([{"ok": true, "data": case[1], "error": ""}])
@@ -296,16 +296,18 @@ func test_malformed_typed_answer_is_forgotten():
 
 
 func test_empty_explanation_or_hint_is_an_error_and_forgotten():
-	var p = _ai([{"ok": true, "data": {"text": "  "}, "error": "", "key": "k1"}, {"ok": true, "data": {"text": ""}, "error": "", "key": "k2"}])
+	var empty := _explain_data(); empty.summary = "  "
+	var p = _ai([{"ok": true, "data": empty, "error": "", "key": "k1"}, {"ok": true, "data": {"text": "vecchia forma"}, "error": "", "key": "k2"},
+		{"ok": true, "data": {"text": ""}, "error": "", "key": "k3"}, {"ok": true, "data": {"text": " "}, "error": "", "key": "k4"}])
 	var r = await p[0].explain({"class": "Button"}, false)
 	assert_false(r.ok); assert_eq(r.error, ClaudeClient.ERR_UNREADABLE)
 	r = await p[0].hint(_good_step(), 1, {})
-	assert_false(r.ok)
-	assert_eq(p[1].forgotten, ["k1", "k2"])
+	assert_false(r.ok); assert_eq(r.error, ClaudeClient.ERR_UNREADABLE)
+	assert_eq(p[1].forgotten, ["k1", "k2", "k3", "k4"])
 
 
 func test_accepted_answers_are_not_forgotten():
-	var p = _ai([{"ok": true, "data": {"text": "t"}, "error": "", "key": "k1"}])
+	var p = _ai([{"ok": true, "data": _explain_data(), "error": "", "key": "k1"}])
 	var r = await p[0].explain({"class": "Button"}, false)
 	assert_true(r.ok); assert_eq(p[1].forgotten, []); assert_false(r.has("key"))
 
@@ -415,6 +417,12 @@ func test_invalid_rephrase_is_retried_then_reported():
 		assert_false(r.ok, str(data))
 
 
+## An explain answer of the new shape whose summary is `summary`.
+func _ex(summary: String) -> Dictionary:
+	var d := _explain_data(); d.summary = summary
+	return d
+
+
 func _regen_client(sent: Array, replies: Array, path: String) -> ClaudeClient:
 	var client := ClaudeClient.new()
 	add_child_autofree(client)
@@ -447,18 +455,18 @@ func test_real_client_rephrase_neither_reads_nor_writes_the_cache():
 func test_regenerated_explanation_replaces_the_plain_click_answer():
 	var path := "user://test_tutor_ai_regen/responses.json"
 	var sent := []
-	var client := _regen_client(sent, [{"text": "vecchia"}, {"text": "nuova"}], path)
+	var client := _regen_client(sent, [_ex("vecchia"), _ex("nuova")], path)
 	var ai := TutorAI.new(client)
 	var info := {"class": "LineEdit", "text": "", "tooltip": "Filter", "ancestors": []}
 	var r = await ai.explain(info, false)
-	assert_eq(r.data.text, "vecchia")
+	assert_eq(r.data.summary, "vecchia")
 	r = await ai.regenerate_explanation(info, false, "vecchia", " più semplice ")
-	assert_true(r.ok); assert_eq(r.data.text, "nuova"); assert_false(r.has("key"))
+	assert_true(r.ok); assert_eq(r.data.summary, "nuova"); assert_false(r.has("key"))
 	assert_eq(sent.size(), 2)
 	var body: Dictionary = JSON.parse_string(sent[1].body)
 	assert_string_contains(body.messages[0].content, "<comment>\n\"più semplice\"\n</comment>")
 	r = await ai.explain(info, false)
-	assert_eq(r.data.text, "nuova"); assert_eq(sent.size(), 2, "served from the cache")
+	assert_eq(r.data, _ex("nuova")); assert_eq(sent.size(), 2, "served from the cache")
 	assert_eq(client.cache.size(), 1, "stored under the original key only")
 	client.cache.clear()
 	DirAccess.remove_absolute(path.get_base_dir())
@@ -467,14 +475,14 @@ func test_regenerated_explanation_replaces_the_plain_click_answer():
 func test_regenerated_deep_explanation_replaces_the_deep_answer_only():
 	var path := "user://test_tutor_ai_regen_deep/responses.json"
 	var sent := []
-	var client := _regen_client(sent, [{"text": "breve"}, {"text": "ampia"}, {"text": "ampia nuova"}], path)
+	var client := _regen_client(sent, [_ex("breve"), _ex("ampia"), _ex("ampia nuova")], path)
 	var ai := TutorAI.new(client)
 	var info := {"class": "Button", "text": "x", "tooltip": "", "ancestors": []}
 	await ai.explain(info, false)
 	await ai.explain(info, true)
 	await ai.regenerate_explanation(info, true, "ampia", "")
-	assert_eq((await ai.explain(info, true)).data.text, "ampia nuova")
-	assert_eq((await ai.explain(info, false)).data.text, "breve")
+	assert_eq((await ai.explain(info, true)).data.summary, "ampia nuova")
+	assert_eq((await ai.explain(info, false)).data.summary, "breve")
 	assert_eq(sent.size(), 3)
 	client.cache.clear()
 	DirAccess.remove_absolute(path.get_base_dir())
@@ -483,15 +491,15 @@ func test_regenerated_deep_explanation_replaces_the_deep_answer_only():
 func test_failed_or_empty_regeneration_is_never_remembered():
 	var path := "user://test_tutor_ai_regen_fail/responses.json"
 	var sent := []
-	var client := _regen_client(sent, [{"text": "vecchia"}, {"text": "  "}], path)
+	var client := _regen_client(sent, [_ex("vecchia"), _ex("  "), _ex("")], path)
 	var ai := TutorAI.new(client)
 	var info := {"class": "Button", "text": "x", "tooltip": "", "ancestors": []}
 	await ai.explain(info, false)
-	var r = await ai.regenerate_explanation(info, false, "vecchia", "")
+	var r = await ai.regenerate_explanation(info, false, "vecchia", "")  # invalid twice
 	assert_false(r.ok)
 	r = await ai.regenerate_explanation(info, false, "vecchia", "")  # network error
 	assert_false(r.ok)
-	assert_eq((await ai.explain(info, false)).data.text, "vecchia")
+	assert_eq((await ai.explain(info, false)).data.summary, "vecchia")
 	assert_eq(client.cache.size(), 1)
 	client.cache.clear()
 	DirAccess.remove_absolute(path.get_base_dir())
@@ -500,27 +508,27 @@ func test_failed_or_empty_regeneration_is_never_remembered():
 func test_catalog_description_override_is_kept_per_id_and_level_and_cleared_with_the_cache():
 	var path := "user://test_tutor_ai_override/responses.json"
 	var sent := []
-	var client := _regen_client(sent, [{"text": "Il pulsante + aggiunge un nodo, detto meglio."}], path)
+	var client := _regen_client(sent, [_ex("Il pulsante + aggiunge un nodo, detto meglio.")], path)
 	var ai := TutorAI.new(client)
 	var id := "scene_dock.add_node_button"
-	assert_eq(ai.explanation_override(id), "")
+	assert_eq(ai.explanation_override(id), {})
 	var info := {"class": "Button", "text": "+", "tooltip": "", "ancestors": [], "id": id}
 	var r = await ai.regenerate_explanation(info, false, TutorIds.TARGETS[id].desc, "")
 	assert_true(r.ok)
-	assert_eq(ai.explanation_override(id), "Il pulsante + aggiunge un nodo, detto meglio.")
-	assert_eq(ai.explanation_override("scene_dock"), "")
+	assert_eq(ai.explanation_override(id), _ex("Il pulsante + aggiunge un nodo, detto meglio."))
+	assert_eq(ai.explanation_override("scene_dock"), {})
 	var key := TutorAI.explain_override_key(id, TutorSettings.level())
 	assert_eq(key, ("explain-override|%s|%s|%d" % [id, TutorSettings.level(), ClaudeClient.CACHE_VERSION]).sha256_text())
 	assert_ne(key, TutorAI.explain_override_key(id, "programmer" if TutorSettings.level() != "programmer" else "beginner"))
 	client.cache.clear()
-	assert_eq(ai.explanation_override(id), "", "Svuota la cache restores the built-in description")
+	assert_eq(ai.explanation_override(id), {}, "Svuota la cache restores the built-in description")
 	DirAccess.remove_absolute(path.get_base_dir())
 
 
 func test_regeneration_needs_key_and_consent_like_every_call():
 	var path := "user://test_tutor_ai_regen_gate/responses.json"
 	var sent := []
-	var client := _regen_client(sent, [{"text": "x"}], path)
+	var client := _regen_client(sent, [_ex("x")], path)
 	client.settings_reader = func(): return {"api_key": "k", "model": "claude-opus-5-5", "consent": false}
 	var ai := TutorAI.new(client)
 	var r = await ai.regenerate_explanation({"class": "Button"}, false, "p", "")
@@ -530,3 +538,62 @@ func test_regeneration_needs_key_and_consent_like_every_call():
 	assert_eq(sent.size(), 0)
 	client.cache.clear()
 	DirAccess.remove_absolute(path.get_base_dir())
+
+
+# --- Testi da scorrere (ADHD) ---
+
+const WRITING := [
+	"Chi legge può avere l'ADHD",
+	"ogni riga deve stare in piedi da sola",
+	"Un'idea per frase.",
+	"La cosa più importante per prima.",
+	"Niente parentesi, niente incisi",
+	"Mai più di 4 punti di fila.",
+	"Mai frasi intere.",
+	"niente titoli, backtick, emoji o link",
+	"Al massimo 3 frasi brevi, ognuna su una riga a sé",
+	"title: cos'è, in 6 parole al massimo.",
+	"try_it: una cosa concreta e sicura da provare adesso",
+	"Forma dei testi brevi",
+]
+
+
+func test_system_prompt_has_the_writing_rules_once_and_stays_stable():
+	for level in TutorSettings.LEVELS:
+		for native in [false, true]:
+			var s := TutorPrompts.system_prompt(level, native)
+			for sentence in WRITING:
+				assert_string_contains(s, sentence)
+			assert_eq(s.count("<writing>"), 1)
+			assert_eq(s, TutorPrompts.system_prompt(level, native), "byte-stable")
+
+
+func _explain_data() -> Dictionary:
+	return {"title": "Pulsante +", "summary": "Aggiunge un nodo.", "points": ["Apre una finestra.", "Scegli il tipo."], "try_it": ""}
+
+
+func test_explain_wall_of_text_is_retried_and_forgotten():
+	var wall := _explain_data(); wall.summary = "parola ".repeat(60)
+	var p = _ai([{"ok": true, "data": wall, "error": "", "key": "k1"}, {"ok": true, "data": _explain_data(), "error": "", "key": "k2"}])
+	var r = await p[0].explain({"class": "Button"}, false)
+	assert_true(r.ok); assert_eq(r.data, _explain_data())
+	assert_eq(p[1].forgotten, ["k1"])
+	assert_string_contains(p[1].calls[1].user, "summary must be at most 200 characters")
+
+
+func test_deep_explain_accepts_up_to_six_points():
+	var deep := _explain_data(); deep.points = ["a", "b", "c", "d", "e", "f"]
+	var p = _ai([{"ok": true, "data": deep, "error": ""}])
+	assert_true((await p[0].explain({"class": "Button"}, true)).ok)
+	p = _ai([{"ok": true, "data": deep, "error": ""}, {"ok": true, "data": deep, "error": ""}])
+	var r = await p[0].explain({"class": "Button"}, false)
+	assert_false(r.ok); assert_eq(r.error, ClaudeClient.ERR_UNREADABLE)
+
+
+func test_feedback_with_too_many_bullets_is_retried():
+	var bad := {"passed": false, "feedback": "Manca il movimento.\n- a\n- b\n- c\n- d"}
+	var good := {"passed": false, "feedback": "Manca il movimento.\n- a"}
+	var p = _ai([{"ok": true, "data": bad, "error": ""}, {"ok": true, "data": good, "error": ""}])
+	var r = await p[0].code_review(_good_step(), {})
+	assert_true(r.ok); assert_eq(r.data, good)
+	assert_string_contains(p[1].calls[1].user, "at most 3 bullets")

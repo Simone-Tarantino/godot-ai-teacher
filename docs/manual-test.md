@@ -766,3 +766,30 @@ Pannello Output aperto: nessun errore di script dopo ogni prova.
   indicata: il passo si chiude come prima (stessa verifica). Chiudere e
   riaprire Godot: il passo mostra il testo riformulato.
 
+## Testi da scorrere
+
+Pannello *Tutor* alla larghezza predefinita.
+
+- [ ] **Fumetto leggibile.** *Cos'è questo?* su un controllo fuori catalogo
+  (per esempio *Filter Nodes*): titolo in grassetto, una frase, 2-4 punti con
+  il pallino e il rientro, «Prova:» in grassetto su una riga a parte. Si
+  capisce in pochi secondi; nessuna riga lunghissima. Con *Approfondisci*
+  fino a 6 punti, sempre leggibili.
+- [ ] **Scheda del passo leggibile.** «Perché» e «Cosa fare» sono titoli ben
+  distinti dal testo (più grandi, in grassetto); «Perché» ha al massimo tre
+  righe brevi; le azioni hanno il numero in grassetto colorato e un po' di
+  spazio tra una e l'altra.
+- [ ] **Suggerimento ed esito.** Un suggerimento e un *Verifica* non superato
+  cominciano con la parola in grassetto («Suggerimento 1 di 3:», «Non
+  ancora:»), poi una frase e al massimo tre punti.
+- [ ] **Grassetto vero, niente segni grezzi.** In nessun testo compaiono `**`
+  o tag tra parentesi quadre come `[b]`: il grassetto è reso con il font in
+  grassetto del tema. Una parentesi quadra scritta da Claude (per esempio in
+  un percorso o nel codice della soluzione) si vede com'è.
+- [ ] **Soluzione.** *Mostra soluzione*: le spiegazioni («Perché:», «Note:»)
+  sono formattate, il codice è in monospazio e non si può selezionare.
+- [ ] **Passo salvato con la versione precedente.** Con un
+  `.godot_ai_tutor/progress.json` salvato prima di questa versione (una copia
+  di prova, non il tutorial in corso), riaprire il progetto: il passo corrente
+  si legge come prima, in un unico blocco, senza errori.
+

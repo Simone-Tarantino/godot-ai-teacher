@@ -38,8 +38,8 @@ class FakeExplainAI:
 			return {"ok": false, "data": {}, "error": "no response"}
 		return regen_responses.pop_front()
 
-	func explanation_override(id: String) -> String:
-		return overrides.get(id, "")
+	func explanation_override(id: String) -> Dictionary:
+		return overrides.get(id, {})
 
 
 ## Come TutorFlow.ask: lascia passare o trattiene l'intenzione.
@@ -634,10 +634,11 @@ func test_regeneration_refused_by_the_gate_keeps_the_text() -> void:
 
 
 func test_catalog_override_is_shown_instead_of_the_built_in_description() -> void:
-	ai.overrides[KNOWN_ID] = "Descrizione rigenerata."
+	ai.overrides[KNOWN_ID] = {"title": "Pulsante +", "summary": "Descrizione rigenerata.", "points": ["a", "b"], "try_it": ""}
 	mode.active = true
 	_click(known)
-	assert_eq(mode.get_bubble_text(), "Descrizione rigenerata.")
+	assert_string_contains(mode.get_bubble_text(), "Descrizione rigenerata.")
+	assert_string_contains(mode.get_bubble().label.text, "[b]Pulsante +[/b]")
 	await _frames()
 	assert_eq(ai.calls.size(), 0)
 	ai.overrides.clear()
@@ -718,3 +719,29 @@ func test_real_input_field_in_the_bubble_can_be_clicked_and_typed_into() -> void
 	assert_eq(mode.get_bubble_text(), "Nuova.")
 	assert_eq(presses[0], 0, "no click reached the editor control")
 	assert_true(mode.active)
+
+
+# --- Testi da scorrere nel fumetto ---
+
+
+func test_structured_answer_renders_title_points_and_try_it_safely() -> void:
+	ai.responses = [{"ok": true, "data": {"title": "Campo filtro", "summary": "Filtra i nodi [url=x]per nome[/url].",
+		"points": ["Scrivi parte del **nome**.", "Svuotalo per vederli tutti."], "try_it": "Scrivi Player."}, "error": ""}]
+	mode.active = true
+	_click(unknown)
+	await _frames()
+	var label: RichTextLabel = mode.get_bubble().label
+	assert_true(label.bbcode_enabled)
+	assert_string_contains(label.text, "[b]Campo filtro[/b]")
+	assert_string_contains(label.text, "[ul]")
+	assert_string_contains(label.text, "[b]nome[/b]")
+	assert_string_contains(label.text, "[b]Prova:[/b] Scrivi Player.")
+	assert_false(label.text.contains("[url"), "model text cannot add tags")
+	assert_string_contains(mode.get_bubble_text(), "[url=x]per nome[/url]")
+	assert_false(mode.get_bubble_text().contains("**"))
+
+
+func test_catalog_description_is_one_sentence_block() -> void:
+	mode.active = true
+	_click(known)
+	assert_eq(mode.get_bubble().label.text, TutorText.to_bbcode(TutorIds.TARGETS[KNOWN_ID].desc))

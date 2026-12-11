@@ -10,6 +10,22 @@ const NON_DETERMINISTIC_CHECKS := ["ai_code", "manual_seen"]
 ## structured outputs do not accept minItems/maxItems.
 const MIN_INSTRUCTIONS := 1
 const MAX_INSTRUCTIONS := 6
+## Hard caps against walls of text (generous: the prompt asks for much less). An answer over
+## them is invalid: it is retried with the errors and forgotten from the cache.
+const MAX_EXPLANATION_CHARS := 400
+const MAX_EXPLANATION_LINES := 3
+const MAX_INSTRUCTION_CHARS := 140
+const MAX_TITLE_CHARS := 60
+const MAX_SUMMARY_CHARS := 200
+const MAX_POINT_CHARS := 160
+const MIN_POINTS := 2
+const MAX_POINTS := 4
+const MAX_POINTS_DEEP := 6
+const MAX_HINT_CHARS := 1200
+const MAX_FEEDBACK_CHARS := 600
+const MAX_BULLETS := 3
+const MAX_WHY_CHARS := 400
+const MAX_NOTES_CHARS := 1200
 
 
 static func _obj(props: Dictionary) -> Dictionary:
@@ -81,8 +97,10 @@ static func revise_schema() -> Dictionary:
 	return _obj({"steps": _arr(_outline_step())})
 
 
+## Spiegazione di un controllo, fatta per essere scorsa: cos'è (title), a cosa serve in una
+## frase (summary), 2-4 punti (fino a 6 con *Approfondisci*), una cosa da provare o "".
 static func explain_schema() -> Dictionary:
-	return _obj({"text": _str()})
+	return _obj({"title": _str(), "summary": _str(), "points": _arr(_str()), "try_it": _str()})
 
 
 static func validate_outline(d: Dictionary) -> Array[String]:
@@ -151,13 +169,97 @@ static func validate_step(d: Dictionary) -> Array[String]:
 
 
 ## The wording of a step, checked the same way in a detailed step and in a rephrased one:
-## `explanation` a non-empty string, `instructions` 1 to 6 non-empty actions.
+## `explanation` a non-empty string of at most 3 lines, `instructions` 1 to 6 short actions.
 static func validate_wording(d: Dictionary) -> Array[String]:
 	var errors: Array[String] = []
-	if not _is_filled(d.get("explanation")):
+	var e: Variant = d.get("explanation")
+	if not _is_filled(e):
 		errors.append("explanation must be a non-empty string")
+	else:
+		_cap(errors, "explanation", e, MAX_EXPLANATION_CHARS)
+		var lines := Array((e as String).strip_edges().split("\n")).filter(func(l: String) -> bool: return l.strip_edges() != "")
+		if lines.size() > MAX_EXPLANATION_LINES:
+			errors.append("explanation must have at most %d short sentences, one per line, got %d lines" % [MAX_EXPLANATION_LINES, lines.size()])
 	errors.append_array(_instructions_errors(d.get("instructions")))
 	return errors
+
+
+static func validate_explain(d: Dictionary, deep: bool) -> Array[String]:
+	var errors: Array[String] = []
+	for field in [["title", MAX_TITLE_CHARS], ["summary", MAX_SUMMARY_CHARS]]:
+		if not _is_filled(d.get(field[0])):
+			errors.append("%s must be a non-empty string" % field[0])
+		else:
+			_cap(errors, field[0], d.get(field[0]), field[1])
+	var points: Variant = d.get("points")
+	var most := MAX_POINTS_DEEP if deep else MAX_POINTS
+	if not (points is Array and points.size() >= MIN_POINTS and points.size() <= most):
+		errors.append("points must be an array of %d to %d short sentences" % [MIN_POINTS, most])
+	else:
+		for i in points.size():
+			if not _is_filled(points[i]):
+				errors.append("points[%d] must be a non-empty string" % i)
+			else:
+				_cap(errors, "points[%d]" % i, points[i], MAX_POINT_CHARS)
+	if not d.get("try_it") is String:
+		errors.append("try_it must be a string (\"\" when there is nothing safe to try)")
+	else:
+		_cap(errors, "try_it", d.try_it, MAX_POINT_CHARS)
+	return errors
+
+
+static func validate_hint(d: Dictionary) -> Array[String]:
+	var errors: Array[String] = []
+	if not _is_filled(d.get("text")):
+		errors.append("text must be a non-empty string")
+	else:
+		_cap(errors, "text", d.text, MAX_HINT_CHARS)
+	return errors
+
+
+static func validate_review(d: Dictionary) -> Array[String]:
+	return _verdict_errors(d, "passed")
+
+
+static func validate_judge(d: Dictionary) -> Array[String]:
+	return _verdict_errors(d, "achieved")
+
+
+## The code in `content` has no cap: only the explanation around it is kept short.
+static func validate_solution(d: Dictionary) -> Array[String]:
+	var errors: Array[String] = []
+	var files: Variant = d.get("files")
+	if not (files is Array and d.get("notes") is String):
+		errors.append("solution needs a files array and a notes string")
+		return errors
+	_cap(errors, "notes", d.notes, MAX_NOTES_CHARS)
+	for i in files.size():
+		var f: Variant = files[i]
+		if not (f is Dictionary and ["path", "action", "content", "why"].all(func(k: String) -> bool: return f.get(k) is String)):
+			errors.append("files[%d] needs string path, action, content and why" % i)
+			continue
+		_cap(errors, "files[%d].why" % i, f.why, MAX_WHY_CHARS)
+	return errors
+
+
+static func _verdict_errors(d: Dictionary, flag: String) -> Array[String]:
+	var errors: Array[String] = []
+	if not d.get(flag) is bool:
+		errors.append("%s must be a boolean" % flag)
+	var fb: Variant = d.get("feedback")
+	if not fb is String:
+		errors.append("feedback must be a string")
+		return errors
+	_cap(errors, "feedback", fb, MAX_FEEDBACK_CHARS)
+	var bullets := Array((fb as String).split("\n")).filter(func(l: String) -> bool: return l.strip_edges().begins_with("- "))
+	if bullets.size() > MAX_BULLETS:
+		errors.append("feedback must have at most %d bullets, got %d" % [MAX_BULLETS, bullets.size()])
+	return errors
+
+
+static func _cap(errors: Array[String], field: String, value: String, most: int) -> void:
+	if value.strip_edges().length() > most:
+		errors.append("%s must be at most %d characters, got %d: write less, in short sentences" % [field, most, value.strip_edges().length()])
 
 
 ## `instructions`: the learner's actions, in order, one per item. Only fresh answers are checked:
@@ -172,6 +274,8 @@ static func _instructions_errors(items) -> Array[String]:
 	for i in items.size():
 		if not _is_filled(items[i]):
 			errors.append("instructions[%d] must be a non-empty string" % i)
+		else:
+			_cap(errors, "instructions[%d]" % i, items[i], MAX_INSTRUCTION_CHARS)
 	return errors
 
 

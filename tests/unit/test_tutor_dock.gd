@@ -221,7 +221,7 @@ func test_step_shows_title_and_explanation() -> void:
 	dock.show_step(_step("action"))
 	assert_string_contains(dock.step_title.text, "Aggiungi il personaggio")
 	assert_eq(dock.explanation.text, "Crea un nodo CharacterBody2D.")
-	assert_false(dock.explanation.bbcode_enabled)
+	assert_true(dock.explanation.bbcode_enabled, "safe: the text comes through TutorText")
 
 
 func test_card_caption_learn_and_bold_title() -> void:
@@ -249,8 +249,7 @@ func test_why_and_numbered_instructions() -> void:
 	assert_true(card.why_heading.is_visible_in_tree())
 	assert_eq(card.todo_heading.text, "Cosa fare")
 	assert_true(card.todo_heading.is_visible_in_tree())
-	var lines: Array = card.instructions.get_children().map(func(l: Label) -> String: return l.text)
-	assert_eq(lines, ["1. Clicca + nel pannello Scene.", "2. Cerca CharacterBody2D.", "3. Premi Create."])
+	assert_eq(_lines(), ["1. Clicca + nel pannello Scene.", "2. Cerca CharacterBody2D.", "3. Premi Create."])
 	dock.show_step(_step("observe"))
 	assert_eq(card.instructions.get_child_count(), 3, "rebuilt, not appended")
 
@@ -437,11 +436,14 @@ func test_solution_view_is_read_only_and_lists_files() -> void:
 		"notes": "Salva la scena."})
 	var view: RichTextLabel = dock.solution_view
 	assert_true(view.is_visible_in_tree())
-	assert_false(view.bbcode_enabled)
+	assert_true(view.bbcode_enabled, "BBCode only from TutorText and our own tags")
 	assert_false(view.selection_enabled)
 	assert_false(view.context_menu_enabled)
-	for s in ["res://player.gd", "muove il personaggio", "res://main.tscn", "collega lo script", "Salva la scena."]:
-		assert_string_contains(view.text, s)
+	for s in ["res://player.gd", "muove il personaggio", "res://main.tscn", "collega lo script", "Salva la scena.",
+			"extends CharacterBody2D", "[node]"]:
+		assert_string_contains(view.get_parsed_text(), s)
+	assert_string_contains(view.text, "[code]extends CharacterBody2D[/code]", "the code stays monospace")
+	assert_false(view.text.contains("[node]"), "brackets in the code are escaped")
 
 
 func test_new_step_hides_previous_hint_and_solution() -> void:
@@ -460,7 +462,7 @@ func test_feedback_and_notice_are_shown() -> void:
 	dock.show_step(_step("action"))
 	dock.show_feedback("Manca il nodo Player.")
 	assert_true(dock.card.feedback_box.is_visible_in_tree())
-	assert_eq(dock.card.feedback_label.text, "Non ancora: Manca il nodo Player.")
+	assert_eq(dock.card.feedback_label.get_parsed_text(), "Non ancora: Manca il nodo Player.")
 	assert_false(dock.message_label.is_visible_in_tree(), "feedback lives in the step card")
 	dock.show_notice("Avviso.")
 	assert_true(dock.message_label.is_visible_in_tree())
@@ -470,10 +472,10 @@ func test_feedback_and_notice_are_shown() -> void:
 func test_feedback_success_and_not_yet_differ_by_word_and_colour() -> void:
 	dock.show_step(_step("code"))
 	dock.show_feedback("Lo script muove il personaggio.", true)
-	assert_eq(dock.card.feedback_label.text, "Fatto: Lo script muove il personaggio.")
+	assert_eq(dock.card.feedback_label.get_parsed_text(), "Fatto: Lo script muove il personaggio.")
 	var ok_border: Color = (dock.card.feedback_box.get_theme_stylebox("panel") as StyleBoxFlat).border_color
 	dock.show_feedback("Manca move_and_slide.")
-	assert_eq(dock.card.feedback_label.text, "Non ancora: Manca move_and_slide.")
+	assert_eq(dock.card.feedback_label.get_parsed_text(), "Non ancora: Manca move_and_slide.")
 	var no_border: Color = (dock.card.feedback_box.get_theme_stylebox("panel") as StyleBoxFlat).border_color
 	assert_ne(ok_border, no_border)
 	dock.set_busy(true)
@@ -766,7 +768,7 @@ func test_settings_dialog_shows_cache_count_and_asks_to_clear_it() -> void:
 
 
 func _lines() -> Array:
-	return dock.card.instructions.get_children().map(func(l: Label) -> String: return l.text)
+	return dock.card.instructions.get_children().map(func(l: RichTextLabel) -> String: return l.get_parsed_text())
 
 
 func test_regenerate_icon_sits_beside_the_why_heading() -> void:
@@ -841,7 +843,7 @@ func test_reworded_step_updates_only_the_wording() -> void:
 	assert_eq(_lines(), ["1. Una sola azione."])
 	assert_true(dock.card.feedback_box.is_visible_in_tree())
 	assert_string_contains(dock.card.feedback_label.text, "manca il movimento")
-	assert_eq(dock.hint_label.text, "Suggerimento 2 di 3: struttura")
+	assert_eq(dock.hint_label.get_parsed_text(), "Suggerimento 2 di 3: struttura")
 	assert_eq(dock.card.where_reason.text, HIDDEN)
 	assert_true(dock.get_button("show_highlight").is_visible_in_tree())
 	assert_true(dock.card.code_info.is_visible_in_tree())
@@ -882,3 +884,64 @@ func test_new_step_closes_the_comment_field() -> void:
 	dock.show_step(_step("observe"))
 	assert_false(dock.card.reword_field.is_visible_in_tree())
 	assert_eq(dock.card.reword_field.text, "")
+
+
+# --- Testi da scorrere (ADHD) ---
+
+
+func test_explanation_lines_bold_and_no_injected_tags() -> void:
+	var step := _step("action")
+	step.detail.explanation = "Un **nodo** è un pezzo del gioco.\nLa scena [url=x]li tiene[/url] insieme."
+	dock.show_step(step)
+	assert_true(dock.explanation.bbcode_enabled)
+	assert_eq(dock.explanation.text, "Un [b]nodo[/b] è un pezzo del gioco.\nLa scena [lb]url=x]li tiene[lb]/url] insieme.")
+	assert_eq(dock.explanation.get_parsed_text(), "Un nodo è un pezzo del gioco.\nLa scena [url=x]li tiene[/url] insieme.")
+	assert_true(dock.explanation.has_theme_font_override("bold_font"))
+	assert_true(dock.explanation.has_theme_constant_override("line_separation"))
+
+
+func test_numbered_actions_have_a_bold_accent_number_and_a_gap() -> void:
+	var step := _step("action")
+	step.detail.instructions = ["Clicca **+**.", "Premi [b]Create[/b]."]
+	dock.show_step(step)
+	var rows := dock.card.instructions.get_children()
+	assert_eq((rows[0] as RichTextLabel).text, TutorText.numbered(1, "Clicca **+**.", dock.palette.accent))
+	assert_eq(_lines(), ["1. Clicca +.", "2. Premi [b]Create[/b]."])
+	assert_gt(dock.card.instructions.get_theme_constant("separation"), 0)
+
+
+func test_section_headings_stand_out_without_relying_on_colour() -> void:
+	dock.show_step(_step("code"))
+	for h in [dock.card.why_heading, dock.card.todo_heading, dock.card.code_heading, dock.card.where_heading]:
+		assert_true(h.has_theme_font_override("font"), h.text + " bold")
+		assert_gt(h.get_theme_font_size("font_size"), dock.explanation.get_theme_font_size("normal_font_size"), h.text + " larger")
+
+
+func test_feedback_and_hint_lead_word_bold_then_bullets() -> void:
+	dock.show_step(_step("code"))
+	dock.show_feedback("Manca il movimento.\n- Leggi **Input**.\n- Usa [color=red]velocity[/color].", false)
+	var t := dock.card.feedback_label.text
+	assert_true(t.begins_with("[b]Non ancora:[/b] Manca il movimento.\n[ul]"), t)
+	assert_false(t.contains("[color"))
+	dock.show_hint(3, "Struttura:\n- a\n- b")
+	assert_true(dock.hint_label.bbcode_enabled)
+	assert_true(dock.hint_label.text.begins_with("[b]Suggerimento 3 di 3:[/b] Struttura:\n[ul]a\nb[/ul]"))
+
+
+func test_solution_explanation_is_formatted_but_code_is_not() -> void:
+	dock.show_step(_step("code"))
+	dock.show_solution({"files": [{"path": "res://p.gd", "action": "create", "content": "var a = [1, 2] # **non bold**",
+		"why": "Muove il **personaggio**."}], "notes": "Prima salva.\n- poi avvia"})
+	var t := dock.solution_view.text
+	assert_string_contains(t, "Muove il [b]personaggio[/b].")
+	assert_string_contains(t, "[code]var a = [lb]1, 2] # **non bold**[/code]")
+	assert_string_contains(t, "[ul]poi avvia[/ul]")
+
+
+func test_old_saved_step_with_a_long_paragraph_still_renders() -> void:
+	var step := _step("action")
+	step.detail.erase("instructions")
+	step.detail.explanation = "Apri il menu Scene, scegli Save Scene e premi Save. Poi controlla che il file compaia nel FileSystem [res://]."
+	dock.show_step(step)
+	assert_eq(dock.explanation.get_parsed_text(), step.detail.explanation)
+	assert_eq(dock.card.why_heading.text, "Spiegazione")

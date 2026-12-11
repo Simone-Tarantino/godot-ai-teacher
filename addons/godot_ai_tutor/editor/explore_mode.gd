@@ -42,8 +42,9 @@ var _bubble: ExploreBubble = null
 var _target: Control = null
 var _id := ""
 var _info := {}
-# L'ultima spiegazione riuscita (del catalogo o di Claude), quella da rigenerare; "" nessuna.
-var _shown := ""
+# L'ultima spiegazione riuscita (forma di TutorAI.explain, o {"summary"} del catalogo, o il
+# vecchio {"text"}), quella da rigenerare; {} nessuna.
+var _shown := {}
 var _shown_deep := false
 # Cresce a ogni click, chiusura e richiesta: una risposta vecchia si ignora.
 var _serial := 0
@@ -116,7 +117,7 @@ func is_bubble_visible() -> bool:
 
 
 func get_bubble_text() -> String:
-	return _bubble.label.text if is_instance_valid(_bubble) else ""
+	return _bubble.get_text() if is_instance_valid(_bubble) else ""
 
 
 func get_bubble() -> ExploreBubble:
@@ -139,13 +140,13 @@ func click_at(global_pos: Vector2) -> void:
 	_target = c
 	_info = describe_control(c)
 	_id = str(_catalog.identify_exact(c)) if _catalog != null else ""
-	_shown = ""
+	_shown = {}
 	_bubble.reset()
 	_bubble.visible = true
 	if TutorIds.TARGETS.has(_id):
 		# Una descrizione rigenerata dalla persona prende il posto di quella del catalogo.
-		var override := str(_ai.explanation_override(_id)) if _ai != null and _ai.has_method("explanation_override") else ""
-		_show_explanation(override if override != "" else TutorIds.TARGETS[_id].desc, false)
+		var data: Dictionary = _ai.explanation_override(_id) if _ai != null and _ai.has_method("explanation_override") else {}
+		_show_explanation(data if not data.is_empty() else {"summary": TutorIds.TARGETS[_id].desc}, false)
 		return
 	# Non è un controllo del catalogo: Claude riceve anche il pannello del
 	# catalogo che lo contiene, se c'è (il più interno).
@@ -242,12 +243,12 @@ func _request(deep: bool) -> void:
 ## un controllo del catalogo c'è il suo id, e la spiegazione di prima può essere
 ## la sua descrizione.
 func _regenerate(comment: String) -> void:
-	if _shown == "":
+	if _shown.is_empty():
 		return
 	var info := _info.duplicate(true)
 	if _id != "":
 		info["id"] = _id
-	var previous := _shown
+	var previous := TutorText.explain_plain(_shown)
 	var deep := _shown_deep
 	_through_gate(func(serial: int) -> void: _ask(info, deep, serial, previous, comment), _bubble.show_status)
 
@@ -283,27 +284,29 @@ func _ask(info: Dictionary, deep: bool, serial: int, previous := "", comment := 
 	if serial != _serial or not active:
 		return
 	_bubble.set_waiting(false)
-	var ok: bool = r is Dictionary and r.get("ok") == true and r.get("data") is Dictionary
-	var text := str(r.data.get("text", "")).strip_edges() if ok else ""
+	var ok: bool = r is Dictionary and r.get("ok") == true and r.get("data") is Dictionary \
+		and TutorText.explain_plain(r.data) != ""
 	var error: String = r.error if r is Dictionary and r.get("error") is String and r.error != "" \
 		else ClaudeClient.ERR_UNREADABLE
-	if text != "":
+	if ok:
 		_bubble.close_comment()
-		_show_explanation(text, deep)
+		_show_explanation(r.data, deep)
 		# Dopo la spiegazione ampia non serve più; dopo un errore resta per riprovare.
 		_bubble.deep_button.visible = not deep
 	elif previous != "":
-		_set_text(previous)
+		_bubble.set_rich(TutorText.explain(_shown))
+		_update()
 		_bubble.show_status(error)
 	else:
 		_set_text(error)
 
 
-func _show_explanation(text: String, deep: bool) -> void:
-	_shown = text
+func _show_explanation(data: Dictionary, deep: bool) -> void:
+	_shown = data
 	_shown_deep = deep
 	_bubble.regen_button.visible = true
-	_set_text(text)
+	_bubble.set_rich(TutorText.explain(data))
+	_update()
 
 
 func _root() -> Control:
@@ -315,8 +318,9 @@ func _root_ok() -> bool:
 	return r != null and r.is_inside_tree()
 
 
+## Un messaggio nostro o un errore, come blocco di testo semplice.
 func _set_text(text: String) -> void:
-	_bubble.label.text = text
+	_bubble.set_rich(TutorText.to_bbcode(text))
 	_update()
 
 

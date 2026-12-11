@@ -22,6 +22,9 @@ const EDITOR_COLORS := {
 }
 const TITLE_SCALE := 1.25
 const SMALL_SCALE := 0.85
+const SECTION_SCALE := 1.1
+## Spazio in più tra le righe dei testi lunghi (RichTextLabel), per scorrerli meglio.
+const LINE_GAP := 3.0
 ## Quanto il testo attenuato si avvicina allo sfondo: abbastanza per distinguerlo,
 ## non tanto da perdere contrasto (circa 6:1 sul tema scuro predefinito).
 const DIM_MIX := 0.32
@@ -29,6 +32,7 @@ const REGEN_TOOLTIP := "Rigenera con un commento"
 const REGEN_FALLBACK := "Rigenera"
 ## Icone dell'editor per «Rigenera con un commento», in ordine di preferenza.
 const REGEN_ICONS := ["Reload", "Edit"]
+const ACTION_META := "tutor_action"
 const COMMENT_PLACEHOLDER := "Cosa non ti è chiaro? (facoltativo)"
 
 
@@ -73,14 +77,20 @@ static func px(p: Dictionary, value: float) -> int:
 	return roundi(value * float(p["scale"]))
 
 
-## Ruoli del testo: title (grassetto, più grande), heading (grassetto), body,
+## Ruoli del testo: title (grassetto, più grande), section (titolo di sezione:
+## grassetto, un po' più grande, colore d'accento), heading (grassetto), body,
 ## dim (attenuato), caption (piccolo e attenuato), small (piccolo, colore normale).
+## Ai RichTextLabel dà anche il grassetto del tema e un po' di spazio tra le righe.
 static func label(l: Control, p: Dictionary, role: String) -> void:
 	var size: int = p["size"]
 	var color: Color = p["text"]
 	match role:
 		"title":
 			size = roundi(size * TITLE_SCALE)
+			l.add_theme_font_override("font", p["bold"])
+		"section":
+			size = roundi(size * SECTION_SCALE)
+			color = p["accent"]
 			l.add_theme_font_override("font", p["bold"])
 		"heading":
 			l.add_theme_font_override("font", p["bold"])
@@ -93,6 +103,9 @@ static func label(l: Control, p: Dictionary, role: String) -> void:
 			size = roundi(size * SMALL_SCALE)
 	l.add_theme_font_size_override("font_size" if l is Label or l is Button else "normal_font_size", size)
 	l.add_theme_color_override("font_color" if l is Label or l is Button else "default_color", color)
+	if l is RichTextLabel:
+		l.add_theme_font_override("bold_font", p["bold"])
+		l.add_theme_constant_override("line_separation", px(p, LINE_GAP))
 
 
 ## Riquadro con sfondo e, se `border` ha alfa, un bordo sinistro di quel colore.
@@ -122,6 +135,26 @@ static func regen_button(b: Button) -> void:
 			return
 	b.icon = null
 	b.text = REGEN_FALLBACK
+
+
+## Un RichTextLabel per un blocco di testo che si adatta all'altezza del contenuto.
+## Il BBCode che riceve deve venire da TutorText.
+static func rich_block(r: RichTextLabel) -> RichTextLabel:
+	r.bbcode_enabled = true
+	r.fit_content = true
+	r.scroll_active = false
+	r.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	r.custom_minimum_size.x = 1
+	return r
+
+
+## Righe di `box` (RichTextLabel con l'azione in ACTION_META) numerate: il numero in
+## grassetto e nel colore d'accento; rifatto anche quando cambia il tema.
+static func number_rows(box: Container, p: Dictionary) -> void:
+	var rows := box.get_children()
+	for i in rows.size():
+		label(rows[i], p, "body")
+		rows[i].text = TutorText.numbered(i + 1, str(rows[i].get_meta(ACTION_META, "")), p["accent"])
 
 
 ## Azione principale: sfondo d'accento, testo in grassetto a contrasto.
