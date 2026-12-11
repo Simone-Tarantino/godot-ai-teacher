@@ -90,6 +90,17 @@ func _hl(target: String, text: String) -> Dictionary:
 	return {"target": target, "arg": "", "text": text}
 
 
+## Il runner rivaluta a fine frame dopo un click (vedi C1): si aspetta.
+func _clicked(o) -> void:
+	o.target_clicked.emit()
+	await _settle()
+
+
+func _settle() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
 func _three() -> Array:
 	return [_hl("a", "A"), _hl("b", "B"), _hl("c", "C")]
 
@@ -105,17 +116,17 @@ func test_shows_first_highlight() -> void:
 func test_click_advances_to_next() -> void:
 	catalog.resolvable = {"a": true, "b": true, "c": true}
 	runner.run(_three())
-	overlay.target_clicked.emit()
+	await _clicked(overlay)
 	assert_eq(overlay.last_text(), "B")
-	overlay.target_clicked.emit()
+	await _clicked(overlay)
 	assert_eq(overlay.last_text(), "C")
 
 
 func test_unresolvable_current_falls_back_to_previous_resolvable() -> void:
 	catalog.resolvable = {"a": true, "b": true, "c": true}
 	runner.run(_three())
-	overlay.target_clicked.emit()
-	overlay.target_clicked.emit()
+	await _clicked(overlay)
+	await _clicked(overlay)
 	assert_eq(overlay.last_text(), "C")
 	# La persona ha chiuso la finestra: "c" e "b" non si risolvono più.
 	catalog.resolvable = {"a": true}
@@ -151,10 +162,10 @@ func test_becomes_resolvable_later_is_shown_on_poll() -> void:
 func test_after_last_click_overlay_is_cleared() -> void:
 	catalog.resolvable = {"a": true, "b": true, "c": true}
 	runner.run(_three())
-	overlay.target_clicked.emit()
-	overlay.target_clicked.emit()
+	await _clicked(overlay)
+	await _clicked(overlay)
 	var clears_before := overlay.clears
-	overlay.target_clicked.emit()
+	await _clicked(overlay)
 	assert_gt(overlay.clears, clears_before)
 	assert_eq(overlay.shown.size(), 3)
 	runner.poll()
@@ -165,7 +176,7 @@ func test_after_last_click_overlay_is_cleared() -> void:
 func test_target_lost_triggers_reevaluation() -> void:
 	catalog.resolvable = {"a": true, "b": true}
 	runner.run(_three())
-	overlay.target_clicked.emit()
+	await _clicked(overlay)
 	assert_eq(overlay.last_text(), "B")
 	catalog.resolvable = {"a": true}
 	overlay.target_lost.emit()
@@ -178,7 +189,7 @@ func test_stop_clears_overlay_and_ignores_further_clicks() -> void:
 	var clears_before := overlay.clears
 	runner.stop()
 	assert_gt(overlay.clears, clears_before)
-	overlay.target_clicked.emit()
+	await _clicked(overlay)
 	overlay.target_lost.emit()
 	runner.poll()
 	assert_eq(overlay.shown.size(), 1)
@@ -188,10 +199,10 @@ func test_stop_clears_overlay_and_ignores_further_clicks() -> void:
 func test_run_while_running_restarts_with_new_list() -> void:
 	catalog.resolvable = {"a": true, "b": true, "x": true}
 	runner.run(_three())
-	overlay.target_clicked.emit()
+	await _clicked(overlay)
 	runner.run([_hl("x", "X"), _hl("a", "A2")])
 	assert_eq(overlay.last_text(), "X")
-	overlay.target_clicked.emit()
+	await _clicked(overlay)
 	assert_eq(overlay.last_text(), "A2")
 
 
@@ -207,7 +218,7 @@ func test_timer_runs_only_while_there_is_something_to_highlight() -> void:
 	catalog.resolvable = {"a": true}
 	runner.run([_hl("a", "A")])
 	assert_true(runner.is_polling())
-	overlay.target_clicked.emit()
+	await _clicked(overlay)
 	assert_false(runner.is_polling())
 	runner.run([_hl("a", "A")])
 	runner.stop()
@@ -217,13 +228,13 @@ func test_timer_runs_only_while_there_is_something_to_highlight() -> void:
 func test_click_on_fallback_advances_from_the_shown_highlight() -> void:
 	catalog.resolvable = {"a": true, "b": true, "c": true}
 	runner.run(_three())
-	overlay.target_clicked.emit()
+	await _clicked(overlay)
 	catalog.resolvable = {"a": true, "c": true}
 	runner.poll()
 	assert_eq(overlay.last_text(), "A")
 	# Click sul ripiego "a": si torna a "b", non si salta a "c".
 	catalog.resolvable = {"a": true, "b": true, "c": true}
-	overlay.target_clicked.emit()
+	await _clicked(overlay)
 	assert_eq(overlay.last_text(), "B")
 
 
@@ -247,14 +258,14 @@ func test_target_lost_with_same_target_shows_it_again() -> void:
 func test_dismissed_stops_and_falls_back_to_text_of_current_highlight() -> void:
 	catalog.resolvable = {"a": true, "b": true, "c": true}
 	runner.run(_three())
-	overlay.target_clicked.emit()
+	await _clicked(overlay)
 	assert_eq(overlay.last_text(), "B")
 	overlay.dismissed.emit()
 	assert_eq(texts, ["B"])
 	assert_false(runner.is_polling())
 	runner.poll()
 	overlay.target_lost.emit()
-	overlay.target_clicked.emit()
+	await _clicked(overlay)
 	assert_eq(overlay.shown.size(), 2, "nothing is shown again after Esc")
 	assert_eq(texts, ["B"])
 
@@ -308,7 +319,7 @@ func test_overlay_rejecting_synchronously_does_not_recurse() -> void:
 	catalog.resolvable = {"a": true, "b": true}
 	catalog.results = {"b": {"control": bad, "rect": Rect2()}}
 	runner.run([_hl("a", "A"), _hl("b", "B")])
-	rej.target_clicked.emit()
+	await _clicked(rej)
 	# "b" è rifiutato: si ripiega su "a" senza ricorsione.
 	assert_lt(rej.calls, 5)
 	assert_eq(rej.shown[-1].text, "A")
@@ -343,9 +354,14 @@ func test_double_click_does_not_skip_a_highlight() -> void:
 	runner.click_debounce_msec = HighlightRunner.CLICK_DEBOUNCE_MSEC
 	catalog.resolvable = {"a": true, "b": true, "c": true}
 	runner.run(_three())
+	# Due pressioni nello stesso frame (doppio click): si avanza una volta sola.
 	overlay.target_clicked.emit()
 	overlay.target_clicked.emit()
+	await _settle()
 	assert_eq(overlay.last_text(), "B")
+	overlay.target_clicked.emit()
+	await _settle()
+	assert_eq(overlay.last_text(), "B", "a second click within the debounce interval is ignored")
 
 
 ## Maschera che si può liberare, come TutorOverlay distrutta con la sua finestra.

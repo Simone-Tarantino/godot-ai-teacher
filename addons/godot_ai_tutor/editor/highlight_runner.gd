@@ -4,7 +4,7 @@ extends Node
 ## Mostra in sequenza le evidenziazioni di un passo sulla maschera.
 ##
 ## Si mostra l'evidenziazione corrente; un click sul bersaglio passa alla
-## successiva. Se il bersaglio corrente non si trova (per esempio la persona
+## successiva (a fine frame, così il click arriva al controllo). Se il bersaglio corrente non si trova (per esempio la persona
 ## ha chiuso una finestra) si mostra la prima evidenziazione precedente che si
 ## trova; se non se ne trova nessuna si toglie la maschera e si emette
 ## `text_only`. Finite le evidenziazioni la maschera resta spenta: il passo lo
@@ -164,7 +164,11 @@ func _on_target_clicked() -> void:
 	_forget_shown()
 	_rejected.clear()
 	_text_only_sent = false
-	poll()
+	# La maschera segnala la pressione da `_input`, prima che la finestra scelga
+	# il controllo sotto il mouse: spostare ora il ritaglio farebbe cadere la
+	# pressione sulla maschera e il controllo non riceverebbe mai il click.
+	# Si rivaluta a fine frame; il rilascio va comunque al controllo premuto.
+	poll.call_deferred()
 
 
 ## La maschera ha perso il bersaglio: non è più mostrato nulla, si rivaluta.
