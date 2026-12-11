@@ -406,3 +406,71 @@ func test_consent_dialog_text_and_answers() -> void:
 	assert_signal_emitted_with_parameters(d, "answered", [true])
 	d.canceled.emit()
 	assert_signal_emitted_with_parameters(d, "answered", [false])
+
+
+# --- Round 1 review ---
+
+
+func test_enter_in_request_field_while_busy_does_nothing() -> void:
+	dock.request_field.text = "personaggio"
+	dock.set_busy(true)
+	dock.request_field.text_submitted.emit("personaggio")
+	_press("create")
+	assert_signal_not_emitted(dock, "create_requested")
+	dock.set_busy(false)
+	dock.request_field.text_submitted.emit("personaggio")
+	assert_signal_emitted_with_parameters(dock, "create_requested", ["personaggio"])
+
+
+func test_step_change_closes_stale_different_dialog() -> void:
+	dock.show_step(_step("action"))
+	_press("different")
+	dock.show_step(_step("code"))
+	assert_false(dock.different_dialog.visible)
+	dock.different_dialog.confirmed.emit()
+	assert_signal_not_emitted(dock, "different_requested")
+
+
+func test_outline_change_closes_stale_solution_confirmation() -> void:
+	dock.show_step(_step("code"))
+	_press("solution")
+	dock.show_outline(_state(["done", "pending"], 1))
+	assert_false(dock.solution_dialog.visible)
+	dock.solution_dialog.confirmed.emit()
+	assert_signal_not_emitted(dock, "solution_requested")
+
+
+func test_undetailed_step_while_busy_says_preparing_without_retry() -> void:
+	dock.set_busy(true)
+	dock.show_outline(_state(["done", "pending"], 1))
+	assert_eq(dock.explanation.text, "Preparo il passo…")
+	assert_false(dock.get_button("detail_retry").is_visible_in_tree())
+	dock.set_busy(false)
+	assert_eq(dock.explanation.text, "Questo passo non è ancora pronto.")
+	assert_true(dock.get_button("detail_retry").is_visible_in_tree())
+
+
+func test_hidden_highlight_line_and_show_again() -> void:
+	dock.show_step(_step("action"))
+	dock.show_highlight_hidden()
+	assert_true(dock.text_only_label.is_visible_in_tree())
+	assert_string_contains(dock.text_only_label.text, "Hai nascosto l'evidenziazione")
+	assert_false(dock.text_only_label.text.contains(TEXT_ONLY))
+	assert_true(dock.get_button("show_highlight").is_visible_in_tree())
+	_press("show_highlight")
+	assert_signal_emitted(dock, "show_highlight_requested")
+	assert_false(dock.get_button("show_highlight").is_visible_in_tree())
+	assert_false(dock.text_only_label.is_visible_in_tree())
+
+
+func test_hidden_highlight_without_highlights_offers_no_show_button() -> void:
+	dock.show_step(_step("action", []))
+	dock.show_highlight_hidden()
+	assert_false(dock.get_button("show_highlight").is_visible_in_tree())
+
+
+func test_new_step_hides_show_highlight_button() -> void:
+	dock.show_step(_step("action"))
+	dock.show_highlight_hidden()
+	dock.show_step(_step("action"))
+	assert_false(dock.get_button("show_highlight").is_visible_in_tree())

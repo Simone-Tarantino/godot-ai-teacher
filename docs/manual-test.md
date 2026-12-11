@@ -309,8 +309,23 @@ Windows.
   controllo sbagliato.
 - [ ] **Pannello usabile sotto la maschera.** Con un'evidenziazione attiva i
   pulsanti del pannello *Tutor* rispondono ai click. *Nascondi
-  evidenziazione* toglie la maschera e il pannello mostra la riga
-  dell'evidenziazione non disponibile.
+  evidenziazione* toglie la maschera e il pannello mostra «Hai nascosto
+  l'evidenziazione: segui il testo.» con il pulsante *Mostra
+  evidenziazione*, che rimette l'evidenziazione del passo corrente.
+- [ ] **Finestre del plugin sopra la maschera (finestre separate).** Con
+  un'evidenziazione attiva aprire una alla volta: *Impostazioni*, la finestra
+  del consenso (prima volta, o dopo aver tolto `godot_ai_tutor/consent` da
+  *Editor Settings*), la conferma di *Mostra soluzione*, il dialogo di *L'ho
+  fatto diversamente* e la conferma di sostituzione (*Crea tutorial* con un
+  tutorial in corso). Atteso per ciascuna: compare sopra la parte scurita, non
+  è scurita, i suoi campi e pulsanti si possono usare, `Esc` chiude la
+  finestra (e non fa altro).
+- [ ] **Finestre del plugin sopra la maschera (Single Window Mode).** Stessa
+  prova con *Single Window Mode* attivo (riavviare l'editor); alla fine
+  disattivarlo.
+- [ ] **Invio nel campo richiesta durante l'attesa.** Mentre è visibile
+  «Attendi la risposta…», scrivere una richiesta nel campo e premere Invio.
+  Atteso: non succede nulla (nessuna nuova richiesta, nessuna conferma).
 - [ ] **Passo di codice senza soluzione.** Arrivati al passo dello script
   (pulsanti *Verifica*, *L'ho fatto diversamente*, *Salta passo*,
   *Suggerimento*, *Mostra soluzione*; righe Script, Scopo, Concetti). Atteso:
@@ -363,7 +378,10 @@ controllare che nell'Output non compaiano errori di script.
 
 - [ ] **Chiave vuota.** In *Impostazioni* svuotare il campo della API key e
   salvare; premere *Crea tutorial*. Atteso: il pannello chiede di inserire la
-  API key e si apre *Impostazioni*; nessuna richiesta parte.
+  API key e si apre *Impostazioni*; nessuna richiesta parte. Inserita la
+  chiave e premuto *Salva*, la richiesta parte da sola. Ripetere chiudendo
+  *Impostazioni* con *Cancel*: il pannello dice «Non è stato inviato nulla:
+  senza API key il tutor non può chiamare Claude.».
 - [ ] **Chiave sbagliata.** Inserire una chiave inventata, premere *Crea
   tutorial*. Atteso: in rosso «La API key non è valida o non ha i permessi.» e
   il pulsante *Riprova*. Inserire la chiave giusta in *Impostazioni*, premere
@@ -376,14 +394,29 @@ controllare che nell'Output non compaiano errori di script.
 - [ ] **Dettaglio del passo non arrivato.** Staccare la rete subito prima che
   un passo si chiuda (o mentre il passo successivo viene preparato). Atteso:
   errore in rosso con *Riprova* e, nel passo, «Questo passo non è ancora
-  pronto.» con un altro *Riprova* al posto dei pulsanti del passo. Con la rete
+  pronto.» con un altro *Riprova* al posto dei pulsanti del passo (durante
+  l'attesa, invece, il passo dice «Preparo il passo…» senza *Riprova*). Con la rete
   di nuovo attiva, *Riprova* prepara il passo.
 - [ ] **Consenso negato.** Su un'installazione nuova (o dopo aver tolto
   l'impostazione `godot_ai_tutor/consent` da *Editor Settings*), premere *Crea
   tutorial* e nella finestra del consenso scegliere *No, non inviare* (o
   chiuderla). Atteso: il pannello dice «Non è stato inviato nulla: senza il tuo
-  consenso il tutor non può generare tutorial.» e non parte nessuna richiesta
+  consenso il tutor non può chiamare Claude.» e non parte nessuna richiesta
   (nessun indicatore di attesa).
+- [ ] **Tutorial ripreso senza consenso.** A metà tutorial chiudere Godot,
+  togliere `godot_ai_tutor/consent` da *Editor Settings* (o metterlo a
+  `false`) e riaprire il progetto. Atteso: nessuna finestra all'avvio; il
+  pannello mostra la scaletta salvata. Premere *Verifica* (passo già
+  preparato) o *Riprova* (passo da preparare, con l'avviso «Tutorial ripreso.
+  Per preparare il passo serve Claude: premi Riprova.»): compare la finestra
+  del consenso. Con *No, non inviare* il tutorial resta com'era e il pannello
+  dice che non è stato inviato nulla; premendo di nuovo e scegliendo
+  *Continua* lo **stesso** tutorial prosegue dal passo corrente, senza
+  passare da *Crea tutorial*.
+- [ ] **Tutorial ripreso senza API key.** Come sopra, ma svuotando la API key
+  in *Impostazioni* prima di chiudere Godot. Atteso: alla riapertura nessuna
+  finestra; *Riprova* apre *Impostazioni*; salvata la chiave, lo stesso
+  tutorial prosegue.
 - [ ] **Scena chiusa a metà passo.** Durante un passo `action` chiudere la
   scena aperta. Atteso: nessun errore nell'Output; premendo *Verifica* il
   pannello dice che manca una scena aperta; la maschera, se il bersaglio

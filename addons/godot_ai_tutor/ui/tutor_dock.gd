@@ -16,6 +16,7 @@ signal solution_requested()
 signal retry_requested()
 signal settings_requested()
 signal hide_highlight_requested()
+signal show_highlight_requested()
 signal explore_toggled(on: bool)
 
 const VERSION_WARNING := "Plugin provato con Godot 4.5: alcune evidenziazioni potrebbero mancare."
@@ -25,6 +26,8 @@ const SOLUTION_CONFIRM := "Vuoi davvero vedere la soluzione? Provare ancora o ch
 const REPLACE_CONFIRM := "C'è un tutorial in corso. Vuoi sostituirlo con quello nuovo? L'avanzamento attuale andrà perso."
 const DIFFERENT_PROMPT := "Descrivi cosa hai fatto e perché (facoltativo)."
 const NOT_DETAILED := "Questo passo non è ancora pronto."
+const PREPARING := "Preparo il passo…"
+const HIGHLIGHT_HIDDEN := "Hai nascosto l'evidenziazione: segui il testo."
 const FINISHED := "Tutorial completato! Puoi scrivere una nuova richiesta."
 const BUSY := "Attendi la risposta…"
 const REQUEST_PLACEHOLDER := "Cosa vuoi imparare a fare? Es.: un personaggio 2D che muovo con le frecce"
@@ -63,6 +66,11 @@ var _step_box := VBoxContainer.new()
 var _step_buttons := HFlowContainer.new()
 var _has_tutorial := false
 var _busy := false
+var _undetailed := false
+var _has_highlights := false
+# Cresce a ogni cambio di passo: una conferma aperta su un passo vecchio si ignora.
+var _step_serial := 0
+var _dialog_serial := -1
 
 
 func _init() -> void:
@@ -116,6 +124,7 @@ func _build_step_box() -> void:
 	_wrap(text_only_label)
 	text_only_label.add_theme_color_override("font_color", WARNING_COLOR)
 	_step_box.add_child(text_only_label)
+	_step_box.add_child(_button("show_highlight", "Mostra evidenziazione", _on_show_highlight_pressed))
 	_step_box.add_child(_button("detail_retry", "Riprova", retry_requested.emit))
 	_step_buttons.add_child(_button("verify", "Verifica", verify_requested.emit))
 	_step_buttons.add_child(_button("observed", "Ho visto", observed_requested.emit))
@@ -142,7 +151,9 @@ func _build_dialogs() -> void:
 	solution_dialog.title = "Mostra soluzione"
 	solution_dialog.dialog_text = SOLUTION_CONFIRM
 	solution_dialog.dialog_autowrap = true
-	solution_dialog.confirmed.connect(solution_requested.emit)
+	solution_dialog.confirmed.connect(func() -> void:
+		if _dialog_serial == _step_serial:
+			solution_requested.emit())
 	different_dialog.title = "L'ho fatto diversamente"
 	var box := VBoxContainer.new()
 	var prompt := Label.new()
@@ -153,7 +164,8 @@ func _build_dialogs() -> void:
 	box.add_child(different_field)
 	different_dialog.add_child(box)
 	different_dialog.confirmed.connect(func() -> void:
-		different_requested.emit(different_field.text.strip_edges()))
+		if _dialog_serial == _step_serial:
+			different_requested.emit(different_field.text.strip_edges()))
 	for d in [replace_dialog, solution_dialog, different_dialog]:
 		d.min_size = Vector2i(360, 0)
 		add_child(d)
@@ -214,8 +226,8 @@ func show_step(step: Dictionary) -> void:
 	step_title.text = str(step.get("title", ""))
 	var detail: Variant = step.get("detail", {})
 	if not detail is Dictionary or detail.is_empty():
-		explanation.text = NOT_DETAILED
-		_buttons.detail_retry.visible = true
+		_undetailed = true
+		_refresh_undetailed()
 		_apply_busy()
 		return
 	explanation.text = str(detail.get("explanation", ""))
@@ -229,7 +241,8 @@ func show_step(step: Dictionary) -> void:
 			str(code.get("goal", "")), ", ".join(PackedStringArray(concepts)) if concepts is Array else ""]
 		code_info.visible = true
 	var highlights: Variant = detail.get("highlights", [])
-	if not highlights is Array or highlights.is_empty():
+	_has_highlights = highlights is Array and not highlights.is_empty()
+	if not _has_highlights:
 		show_text_only()
 	_apply_busy()
 
@@ -241,6 +254,7 @@ func set_busy(busy: bool) -> void:
 		_set_message(message_label, "")
 		_buttons.retry.visible = false
 	busy_label.visible = busy
+	_refresh_undetailed()
 	_apply_busy()
 
 
@@ -283,6 +297,13 @@ func show_text_only(text := "") -> void:
 	text_only_label.visible = true
 
 
+## La persona ha nascosto l'evidenziazione: lo si dice e si offre di rimostrarla.
+func show_highlight_hidden() -> void:
+	text_only_label.text = HIGHLIGHT_HIDDEN
+	text_only_label.visible = true
+	_buttons.show_highlight.visible = _has_highlights
+
+
 func show_finished() -> void:
 	_has_tutorial = false
 	_clear_step()
@@ -294,7 +315,7 @@ func show_finished() -> void:
 
 
 func _on_create_pressed() -> void:
-	if request_field.text.strip_edges() == "":
+	if _busy or request_field.text.strip_edges() == "":
 		return
 	if _has_tutorial:
 		replace_dialog.popup_centered()
@@ -310,11 +331,28 @@ func _emit_create() -> void:
 
 func _on_different_pressed() -> void:
 	different_field.text = ""
+	_dialog_serial = _step_serial
 	different_dialog.popup_centered()
 
 
 func _on_solution_pressed() -> void:
+	_dialog_serial = _step_serial
 	solution_dialog.popup_centered()
+
+
+func _on_show_highlight_pressed() -> void:
+	_buttons.show_highlight.visible = false
+	text_only_label.visible = false
+	show_highlight_requested.emit()
+
+
+## Passo senza dettaglio: durante l'attesa lo si sta preparando, altrimenti
+## il dettaglio non è arrivato e si offre *Riprova*.
+func _refresh_undetailed() -> void:
+	if not _undetailed:
+		return
+	explanation.text = PREPARING if _busy else NOT_DETAILED
+	_buttons.detail_retry.visible = not _busy
 
 
 func _set_message(label: Label, text: String) -> void:
@@ -324,11 +362,17 @@ func _set_message(label: Label, text: String) -> void:
 
 func _apply_busy() -> void:
 	for id in _buttons:
-		if id not in ["settings", "hide_highlight"]:
+		if id not in ["settings", "hide_highlight", "show_highlight"]:
 			_buttons[id].disabled = _busy
 
 
 func _clear_step() -> void:
+	_step_serial += 1
+	_undetailed = false
+	_has_highlights = false
+	for d in [different_dialog, solution_dialog]:
+		d.hide()
+	_buttons.show_highlight.visible = false
 	step_title.text = ""
 	explanation.text = ""
 	for b in _step_buttons.get_children():

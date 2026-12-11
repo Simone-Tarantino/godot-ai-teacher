@@ -346,3 +346,41 @@ func test_double_click_does_not_skip_a_highlight() -> void:
 	overlay.target_clicked.emit()
 	overlay.target_clicked.emit()
 	assert_eq(overlay.last_text(), "B")
+
+
+## Maschera che si può liberare, come TutorOverlay distrutta con la sua finestra.
+class FreeableOverlay:
+	extends Node
+	signal target_clicked()
+	signal target_lost()
+	signal dismissed()
+
+	func show_target(_c, _r: Rect2, _t: String, _k: Array[Control]) -> void:
+		pass
+
+	func clear() -> void:
+		pass
+
+
+func test_freed_overlay_is_never_touched() -> void:
+	var freeable := FreeableOverlay.new()
+	runner.setup(catalog, freeable, [])
+	catalog.resolvable = {"a": true, "b": true, "c": true}
+	runner.run(_three())
+	freeable.free()
+	runner.poll()
+	catalog.results = {"a": {"control": catalog.control, "rect": Rect2(1, 1, 5, 5)}}
+	runner.poll()
+	catalog.resolvable = {}
+	runner.poll()
+	runner.stop()
+	runner.run(_three())
+	runner.poll()
+	runner.stop()
+	assert_false(runner.is_polling())
+	# Una nuova maschera valida funziona di nuovo.
+	catalog.resolvable = {"a": true, "b": true, "c": true}
+	catalog.results = {}
+	runner.setup(catalog, overlay, [])
+	runner.run(_three())
+	assert_eq(overlay.last_text(), "A")

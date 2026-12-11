@@ -70,8 +70,8 @@ func setup(catalog, overlay, keep_clickable: Array[Control]) -> void:
 ## Riparte da capo con `highlights` (ognuno `{"target", "arg", "text"}`).
 func run(highlights: Array) -> void:
 	_reset()
-	if _overlay == null:
-		return  # setup() non ancora chiamato: niente da mostrare.
+	if not _has_overlay():
+		return  # setup() non ancora chiamato o maschera liberata: niente da mostrare.
 	_list = highlights.duplicate()
 	if _list.is_empty():
 		_overlay.clear()
@@ -85,7 +85,7 @@ func stop() -> void:
 	var was_running := _running or not _list.is_empty()
 	_reset()
 	_list = []
-	if was_running and _overlay != null:
+	if was_running and _has_overlay():
 		_overlay.clear()
 
 
@@ -97,6 +97,9 @@ func is_polling() -> bool:
 ## Rivaluta che cosa mostrare. Chiamato dal Timer, da `target_lost` e dai test.
 func poll() -> void:
 	if not _running or _showing:
+		return
+	if not _has_overlay():
+		_finish()
 		return
 	if _index >= _list.size():
 		_finish()
@@ -190,7 +193,13 @@ func _finish() -> void:
 	_running = false
 	_timer.stop()
 	_forget_shown()
-	_overlay.clear()
+	if _has_overlay():
+		_overlay.clear()
+
+
+## La maschera può essere liberata insieme alla finestra che la ospita.
+func _has_overlay() -> bool:
+	return _overlay != null and is_instance_valid(_overlay)
 
 
 func _reset() -> void:
