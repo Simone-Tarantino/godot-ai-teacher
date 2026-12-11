@@ -28,6 +28,8 @@ var _last_was_start := false
 var _state_before_start = null
 var _pending := Callable()
 var _pending_is_start := false
+# Valido se l'intenzione in attesa viene da `ask`: riceve il motivo del rifiuto.
+var _pending_refused := Callable()
 
 
 ## engine: TutorialEngine o simile (busy, state, start, resume, verify, tick).
@@ -53,6 +55,23 @@ func create(text: String) -> void:
 
 func request(intent: Callable) -> void:
 	_gate(intent, false)
+
+
+## Come `request`, per le chiamate che non passano dal motore (le spiegazioni
+## di "Cos'è questo?"): stessi controlli di API key e consenso, ma non dipende
+## dal motore occupato e non diventa l'azione di *Riprova*. Se la persona
+## rifiuta, `on_refused(messaggio)` riceve lo stesso testo mostrato nel pannello.
+func ask(intent: Callable, on_refused: Callable) -> void:
+	match _missing():
+		"key":
+			_hold(intent, false, on_refused)
+			_dock.show_notice(MSG_NO_KEY)
+			_open_settings.call()
+		"consent":
+			_hold(intent, false, on_refused)
+			_open_consent.call()
+		_:
+			intent.call()
 
 
 func retry() -> void:
@@ -88,27 +107,33 @@ func tick() -> void:
 func consent_answered(accepted: bool) -> void:
 	var intent := _pending
 	var is_start := _pending_is_start
-	_pending = Callable()
+	var refused := _pending_refused
+	_hold(Callable(), false, Callable())
 	if not accepted:
 		_dock.show_notice(MSG_NO_CONSENT)
+		if refused.is_valid():
+			refused.call(MSG_NO_CONSENT)
 		return
 	_write_consent.call(true)
-	if intent.is_valid():
-		_gate(intent, is_start)
+	_resume_pending(intent, is_start, refused)
 
 
 func settings_saved() -> void:
 	var intent := _pending
 	var is_start := _pending_is_start
-	_pending = Callable()
-	if intent.is_valid() and _missing() != "key":
-		_gate(intent, is_start)
+	var refused := _pending_refused
+	_hold(Callable(), false, Callable())
+	if _missing() != "key":
+		_resume_pending(intent, is_start, refused)
 
 
 func settings_canceled() -> void:
+	var refused := _pending_refused
 	if _pending.is_valid():
-		_pending = Callable()
+		_hold(Callable(), false, Callable())
 		_dock.show_notice(MSG_KEY_CANCELED)
+		if refused.is_valid():
+			refused.call(MSG_KEY_CANCELED)
 
 
 # --- Internals ---
@@ -134,9 +159,19 @@ func _gate(intent: Callable, is_start: bool) -> void:
 			intent.call()
 
 
-func _hold(intent: Callable, is_start: bool) -> void:
+func _hold(intent: Callable, is_start: bool, refused := Callable()) -> void:
 	_pending = intent
 	_pending_is_start = is_start
+	_pending_refused = refused
+
+
+func _resume_pending(intent: Callable, is_start: bool, refused: Callable) -> void:
+	if not intent.is_valid():
+		return
+	if refused.is_valid():
+		ask(intent, refused)
+	else:
+		_gate(intent, is_start)
 
 
 ## "key", "consent" o "" se si può chiamare Claude.

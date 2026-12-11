@@ -178,12 +178,14 @@ pannello mostra l'errore in rosso con *Riprova*.
 - **Bersagli fuori vista.** Un nodo o un file in un ramo chiuso dell'albero, o
   una riga fuori dall'area visibile, non si può evidenziare: il passo mostra
   solo il testo.
-- **Esplorazione «Cos'è questo?».** Il pannello ha già l'interruttore, ma
-  l'esplorazione non è ancora collegata: arriverà con il prossimo lavoro. Come
-  progettata, con l'interruttore attivo il click su un elemento dell'editor non
-  fa l'azione ma apre un fumetto che spiega cosa fa (subito, se l'elemento è
-  nel catalogo; chiedendo a Claude, se non lo è). Funzionerà solo nella finestra
-  principale dell'editor, non nelle finestre di dialogo.
+- **Esplorazione «Cos'è questo?».** Con l'interruttore attivo il click su un
+  elemento dell'editor non fa l'azione ma apre un fumetto che spiega cosa fa.
+  Se l'elemento è nel catalogo la descrizione compare subito, senza chiamare
+  Claude; altrimenti la spiegazione la dà Claude, quindi servono API key e
+  consenso (si apre la finestra che manca). *Approfondisci* chiede sempre a
+  Claude. Funziona solo nella finestra principale dell'editor, non nelle
+  finestre di dialogo; il click destro e quello centrale sono ignorati, la
+  rotellina scorre normalmente, `Esc` spegne la modalità.
 - **Id del catalogo.** Nessun id è stato tolto dal catalogo (vedi
   `docs/manual-test.md`).
 - **Solo GDScript, solo Godot 4.** Non copre C#, visual scripting né Godot 3.

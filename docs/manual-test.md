@@ -523,3 +523,77 @@ riga dell'Output o il passo in cui si è visto):
 Dove un resolver del catalogo (`addons/godot_ai_tutor/editor/target_catalog.gd`)
 dà un esito diverso su Windows, correggerlo in un lavoro a parte e ripetere
 questa sezione.
+
+## Esplorazione
+
+Interruttore *Cos'è questo?* nel pannello *Tutor*. Pannello Output aperto:
+dopo ogni prova controllare che non compaiano errori di script. Nulla di
+questa sezione è ancora stato verificato a schermo.
+
+Comportamento deciso per i tasti e i pulsanti del mouse, da confermare qui:
+con la modalità attiva il click sinistro apre il fumetto, il click destro e
+quello centrale sono ignorati (non aprono menu e non chiudono schede), la
+rotellina e i gesti del trackpad passano all'editor (si può scorrere), la
+tastiera passa all'editor tranne `Esc`, che spegne la modalità.
+
+- [ ] **Controllo del catalogo.** Attivare *Cos'è questo?* e cliccare sul «+»
+  del pannello Scene. Atteso: cursore a punto interrogativo, cornice attorno
+  al «+», fumetto con la descrizione del catalogo («Il pulsante + del pannello
+  Scene, che apre la finestra per aggiungere un nodo.») subito, senza attesa;
+  la finestra *Create New Node* **non** si apre e nessun nodo viene creato.
+- [ ] **Controllo fuori catalogo.** Cliccare su un controllo che non è nel
+  catalogo né dentro un pannello del catalogo (per esempio un pulsante della
+  barra degli strumenti della vista 2D, come *Select Mode*). Atteso: il
+  fumetto dice «Sto chiedendo a Claude…» e poi mostra la spiegazione di
+  Claude; il controllo non viene azionato.
+- [ ] **Controllo dentro un pannello del catalogo.** Cliccare sul campo
+  *Filter Nodes* del pannello Scene. Atteso, così com'è fatto ora: compare la
+  descrizione del pannello Scene (il catalogo riconosce il pannello che
+  contiene il controllo), senza chiamare Claude. Annotare se è una
+  spiegazione accettabile o se per questi controlli conviene chiedere a
+  Claude.
+- [ ] **Approfondisci.** Nel fumetto premere *Approfondisci* (sia su un
+  controllo del catalogo sia su uno fuori catalogo). Atteso: «Sto chiedendo a
+  Claude…», poi una spiegazione più ampia con un esempio d'uso; il pulsante
+  *Approfondisci* sparisce. *Chiudi* chiude il fumetto e la modalità resta
+  attiva.
+- [ ] **Esc.** Con un tutorial in corso e un'evidenziazione visibile,
+  attivare la modalità: l'evidenziazione del tutorial sparisce. Premere `Esc`.
+  Atteso: la modalità si spegne, l'interruttore nel pannello torna spento da
+  solo, il cursore torna normale e il tutorial riprende le evidenziazioni del
+  passo corrente. Lo stesso spegnendo l'interruttore a mano.
+- [ ] **Rete staccata.** Staccare la rete e cliccare su un controllo fuori
+  catalogo. Atteso: nel fumetto «Non riesco a contattare Claude. Controlla la
+  connessione e riprova.»; l'editor non si blocca e un altro click funziona.
+- [ ] **Senza API key o senza consenso.** Con la API key vuota, un click fuori
+  catalogo apre *Impostazioni*; con *Cancel* il fumetto dice «Non è stato
+  inviato nulla: senza API key il tutor non può chiamare Claude.». Senza
+  consenso si apre la finestra del consenso; con *No, non inviare* il fumetto
+  dice «Non è stato inviato nulla: senza il tuo consenso il tutor non può
+  chiamare Claude.» e non parte nessuna richiesta. I controlli del catalogo
+  mostrano la descrizione anche senza chiave e senza consenso.
+- [ ] **Risposta vecchia.** Cliccare su un controllo fuori catalogo e, prima
+  che arrivi la risposta, cliccare su un altro controllo (o premere
+  *Chiudi*). Atteso: la risposta arrivata dopo non sostituisce il fumetto
+  nuovo (né riapre quello chiuso).
+- [ ] **Pannello Tutor.** Con la modalità attiva i pulsanti e i campi del
+  pannello *Tutor* funzionano normalmente (per esempio *Impostazioni*, e
+  l'interruttore stesso, che spegne la modalità).
+- [ ] **Finestre di dialogo.** Aprire una finestra di dialogo prima di
+  attivare la modalità (per esempio *Project Settings*), attivarla e
+  cliccare su un controllo dentro la finestra di dialogo. Atteso: il click
+  non viene intercettato e il controllo funziona (in questa versione
+  l'esplorazione copre solo la finestra principale). Provare sia con finestre
+  separate sia in Single Window Mode.
+- [ ] **Pulsante destro, centrale e rotellina.** Con la modalità attiva: il
+  click destro su un nodo del pannello Scene non apre il menu contestuale; il
+  click centrale su una scheda di script non la chiude; la rotellina (e lo
+  scorrimento con due dita sul trackpad) scorre il pannello FileSystem e
+  l'Inspector. Spenta la modalità, tutto torna come prima. Nessun blocco
+  dell'editor in nessun caso.
+- [ ] **Pannello nascosto e plugin disattivato.** Con la modalità attiva
+  passare a un'altra scheda nello stesso riquadro del pannello *Tutor*:
+  la modalità si spegne e i click tornano all'editor. Riattivarla e
+  disattivare il plugin da *Project Settings → Plugins*: nessun cursore a
+  punto interrogativo né fumetto rimasti, i click arrivano all'editor,
+  nessun errore nell'Output.

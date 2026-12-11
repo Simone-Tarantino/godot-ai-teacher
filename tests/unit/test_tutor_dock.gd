@@ -368,6 +368,14 @@ func test_toolbar_intents() -> void:
 	assert_signal_emitted_with_parameters(dock, "explore_toggled", [true])
 
 
+func test_set_explore_moves_switch_without_emitting() -> void:
+	dock.explore_switch.button_pressed = true
+	assert_signal_emit_count(dock, "explore_toggled", 1)
+	dock.set_explore(false)
+	assert_false(dock.explore_switch.button_pressed)
+	assert_signal_emit_count(dock, "explore_toggled", 1)
+
+
 # --- Settings dialog ---
 
 

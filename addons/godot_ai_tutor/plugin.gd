@@ -21,6 +21,9 @@ var _settings_dialog: TutorSettingsDialog
 var _consent_dialog: TutorConsentDialog
 var _timer: Timer
 var _highlights: Array = []
+var _explore: ExploreMode
+# Evidenziazioni fermate da "Cos'è questo?": si riprendono quando si spegne.
+var _paused := false
 
 
 func _enter_tree() -> void:
@@ -63,6 +66,11 @@ func _build_tutor() -> void:
 	_flow = TutorFlow.new()
 	_flow.setup(_engine, _dock, _read_settings, func(v: bool) -> void: TutorSettings.set_consent(v),
 		func() -> void: _consent_dialog.popup_centered(), _open_settings, _load_saved)
+	_explore = ExploreMode.new()
+	add_child(_explore)
+	var keep: Array[Control] = [_dock]
+	_explore.setup(_catalog, TutorAI.new(_client), _tutor_overlay, keep, _flow.ask, _pause_highlights,
+		_resume_highlights)
 
 	_engine.busy_changed.connect(_dock.set_busy)
 	_engine.outline_changed.connect(_on_outline_changed)
@@ -87,6 +95,9 @@ func _build_tutor() -> void:
 	_dock.settings_requested.connect(_open_settings)
 	_dock.hide_highlight_requested.connect(_on_hide_highlight)
 	_dock.show_highlight_requested.connect(_on_show_highlight)
+	_dock.explore_toggled.connect(_set_explore)
+	_dock.visibility_changed.connect(func() -> void: _set_explore(_explore_on() and _dock.is_visible_in_tree()))
+	_explore.deactivated.connect(_dock.set_explore.bind(false))
 	_flow.starting.connect(_runner.stop)
 	_settings_dialog.saved.connect(_on_settings_saved)
 	_settings_dialog.canceled.connect(_flow.settings_canceled)
@@ -103,6 +114,9 @@ func _build_tutor() -> void:
 func _free_tutor() -> void:
 	if main_screen_changed.is_connected(_on_main_screen_changed):
 		main_screen_changed.disconnect(_on_main_screen_changed)
+	if is_instance_valid(_explore):
+		_explore.free()  # Spegne la modalità e libera l'intercettatore.
+	_explore = null
 	for n in [_timer, _runner]:
 		if is_instance_valid(n):
 			n.stop()
@@ -175,7 +189,32 @@ func _on_hide_highlight() -> void:
 
 func _on_show_highlight() -> void:
 	_ensure_tutor_overlay()
+	if _explore_on():
+		_paused = not _highlights.is_empty()
+		return
 	_runner.run(_highlights)
+
+
+## Il pannello nascosto (altra scheda, chiuso) spegne "Cos'è questo?": il suo
+## interruttore non sarebbe più raggiungibile.
+func _set_explore(on: bool) -> void:
+	if is_instance_valid(_explore):
+		_explore.active = on
+
+
+func _explore_on() -> bool:
+	return is_instance_valid(_explore) and _explore.active
+
+
+func _pause_highlights() -> void:
+	_paused = _runner.is_polling()
+	_runner.stop()
+
+
+func _resume_highlights() -> void:
+	if _paused:
+		_paused = false
+		_on_show_highlight()
 
 
 func _on_outline_changed(state: TutorialState) -> void:
@@ -189,8 +228,7 @@ func _on_step_ready(step: Dictionary) -> void:
 	_dock.show_step(step)
 	var highlights: Variant = step.get("detail", {}).get("highlights", [])
 	_highlights = (highlights as Array).duplicate(true) if highlights is Array else []
-	_ensure_tutor_overlay()
-	_runner.run(_highlights)
+	_on_show_highlight()
 
 
 ## Il passo chiuso non deve restare con i suoi pulsanti: la scaletta si

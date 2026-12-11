@@ -315,3 +315,60 @@ func test_tick_runs_only_when_calls_are_allowed() -> void:
 	settings.api_key = ""
 	flow.tick()
 	assert_eq(engine.calls, ["tick"])
+
+
+# --- Ask (spiegazioni di "Cos'è questo?") ---
+
+
+func test_ask_runs_at_once_with_key_and_consent_even_if_engine_busy() -> void:
+	engine.busy = true
+	var ran: Array = []
+	flow.ask(func() -> void: ran.append("x"), func(_m: String) -> void: ran.append("refused"))
+	assert_eq(ran, ["x"])
+
+
+func test_ask_without_consent_waits_and_runs_after_consent() -> void:
+	settings.consent = false
+	var ran: Array = []
+	flow.ask(func() -> void: ran.append("x"), func(_m: String) -> void: ran.append("refused"))
+	assert_eq(consent_opened, 1)
+	assert_eq(ran, [])
+	flow.consent_answered(true)
+	assert_eq(ran, ["x"])
+	assert_eq(consent_written, [true])
+
+
+func test_ask_refused_consent_sends_nothing_and_reports_message() -> void:
+	settings.consent = false
+	var ran: Array = []
+	flow.ask(func() -> void: ran.append("x"), func(m: String) -> void: ran.append(m))
+	flow.consent_answered(false)
+	assert_eq(ran, [MSG_NO_CONSENT])
+	assert_eq(dock.notices, [MSG_NO_CONSENT])
+
+
+func test_ask_without_key_opens_settings_and_resumes_after_save() -> void:
+	settings.api_key = ""
+	var ran: Array = []
+	flow.ask(func() -> void: ran.append("x"), func(m: String) -> void: ran.append(m))
+	assert_eq(settings_opened, 1)
+	assert_eq(dock.notices, [MSG_NO_KEY])
+	settings.api_key = "sk-new"
+	flow.settings_saved()
+	assert_eq(ran, ["x"])
+
+
+func test_ask_settings_canceled_reports_message() -> void:
+	settings.api_key = ""
+	var ran: Array = []
+	flow.ask(func() -> void: ran.append("x"), func(m: String) -> void: ran.append(m))
+	flow.settings_canceled()
+	assert_eq(ran, [MSG_KEY_CANCELED])
+
+
+func test_ask_does_not_become_retry_intent() -> void:
+	flow.request(engine.verify)
+	flow.ask(func() -> void: pass, func(_m: String) -> void: pass)
+	engine.calls.clear()
+	flow.retry()
+	assert_eq(engine.calls, ["verify"])

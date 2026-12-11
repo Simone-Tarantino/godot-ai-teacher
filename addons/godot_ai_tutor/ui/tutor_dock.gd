@@ -193,6 +193,12 @@ func get_button(id: String) -> Button:
 # --- Called by the plugin ---
 
 
+## Allinea l'interruttore "Cos'è questo?" (per esempio dopo `Esc`) senza
+## emettere `explore_toggled`.
+func set_explore(on: bool) -> void:
+	explore_switch.set_pressed_no_signal(on)
+
+
 func show_warnings(version_ok: bool, language_ok: bool) -> void:
 	version_warning.visible = not version_ok
 	language_warning.visible = not language_ok
