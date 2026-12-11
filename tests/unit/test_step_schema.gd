@@ -1,0 +1,40 @@
+extends GutTest
+func _step(kind := "action", check_type := "node_exists") -> Dictionary:
+	return {"explanation": "x", "kind": kind,
+		"highlights": [{"target": "scene_dock.add_node_button", "arg": "", "text": "clicca"}],
+		"check": {"type": check_type, "node_type": "CharacterBody2D", "node_name": "", "parent_type": "",
+			"action": "", "property": "", "value": "", "path": ""},
+		"code": {"script_path": "", "goal": "", "concepts": []}}
+
+func test_valid_action_step():
+	assert_eq(StepSchema.validate_step(_step()), [])
+func test_unknown_target_is_reported_with_prefix():
+	var s := _step(); s.highlights[0].target = "nope.button"
+	assert_true(StepSchema.validate_step(s)[0].begins_with("target:"))
+func test_arg_required_for_parametric_target():
+	var s := _step(); s.highlights[0].target = "scene_tree.node"
+	assert_eq(StepSchema.validate_step(s).size(), 1)
+func test_action_step_cannot_use_manual_seen():
+	assert_ne(StepSchema.validate_step(_step("action", "manual_seen")), [])
+func test_action_check_missing_required_field():
+	var s := _step(); s.check.node_type = ""
+	assert_ne(StepSchema.validate_step(s), [])
+func test_code_step_needs_gd_script_path_and_goal():
+	var s := _step("code", "ai_code")
+	assert_ne(StepSchema.validate_step(s), [])
+	s.code = {"script_path": "res://player.gd", "goal": "muovi", "concepts": []}
+	assert_eq(StepSchema.validate_step(s), [])
+func test_missing_keys_do_not_crash():
+	assert_ne(StepSchema.validate_step({}), [])
+	assert_ne(StepSchema.validate_outline({}), [])
+func test_outline_rejects_duplicate_ids_and_too_few_steps():
+	var st := {"id": "a", "title": "t", "learn": "l"}
+	assert_ne(StepSchema.validate_outline({"title": "t", "steps": [st, st, st]}), [])
+	assert_ne(StepSchema.validate_outline({"title": "t", "steps": [st]}), [])
+func test_strip_invalid_highlights():
+	var s := _step(); s.highlights.append({"target": "nope", "arg": "", "text": ""})
+	assert_eq(StepSchema.strip_invalid_highlights(s).highlights.size(), 1)
+func test_every_schema_object_is_closed():
+	for sc in [StepSchema.outline_schema(), StepSchema.step_schema(), StepSchema.solution_schema()]:
+		assert_eq(sc.additionalProperties, false)
+		assert_eq(sc.required.size(), sc.properties.size())
