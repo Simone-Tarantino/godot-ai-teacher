@@ -852,9 +852,13 @@ cartella della cache nessun file nuovo con le immagini.
   apre un'altra.
 - [ ] **Sposta, ridimensiona, riduci.** Spostare la finestra di lato e
   ridimensionarla (anche sotto la dimensione minima: si ferma lì). Una
-  risposta lunga scorre dentro la finestra. *Riduci a una barra*: resta solo
-  l'intestazione; durante una domanda dice «Il tutor sta pensando…».
-  *Espandi la finestra*: torna alla dimensione di prima.
+  conversazione lunga scorre dentro la finestra, mentre campo e allegati
+  restano fermi in basso. *Riduci a una barra*: resta una barra con l'icona
+  del tutor (la stessa del pannello), «Tutor», il titolo della chat (con «…» se
+  lungo) e il pulsante *Espandi* con icona e scritta, ben visibile; durante
+  una domanda dice «sta pensando…», all'arrivo della risposta «nuova
+  risposta». I comandi delle chat non ci sono. *Espandi*: torna alla
+  dimensione di prima con i comandi.
 - [ ] **Posizione ricordata.** Spostare, ridimensionare e ridurre la
   finestra, chiudere l'editor e riaprirlo: *Chiedi al tutor* la riapre nello
   stesso punto, della stessa dimensione e ridotta. Con un secondo schermo:
@@ -870,14 +874,49 @@ cartella della cache nessun file nuovo con le immagini.
   resta.
 - [ ] **Sempre disponibile.** Senza tutorial, poi con un tutorial in corso e
   mentre il pannello dice «Attendi la risposta…»: il campo «Chiedi al tutor» e
-  *Chiedi* rispondono. Una domanda (`cos'è un nodo?`) dà una scheda con
-  titolo, frase, punti e «Prova:»; il tutorial non cambia. La croce la chiude.
+  *Chiedi* rispondono. Una domanda (`cos'è un nodo?`) dà, sotto la domanda, una
+  scheda con titolo, frase, punti e «Prova:»; il tutorial non cambia.
+- [ ] **Una chat.** Dopo `cos'è un nodo?`, chiedere `e come ne aggiungo uno?`
+  senza ripetere il contesto: la risposta continua il discorso (parla di
+  nodi). Le domande compaiono in ordine con le risposte sotto, la vista scorre
+  in fondo a ogni risposta. `Invio` manda, `Maiusc+Invio` va a capo nel campo.
+  Scrivere qualcosa mentre il tutor pensa: arrivata la risposta il testo nuovo
+  resta nel campo.
+- [ ] **Titolo e chat salvate.** Il titolo della chat nell'intestazione è
+  «Nuova chat» finché non arriva la prima risposta, poi il suo titolo. In
+  `.godot_ai_tutor/chats/` c'è un file `chat-….json` (più `.gitignore` con `*`
+  e `.gdignore`); aprendolo: domande, risposte, titolo e date, nessun dato
+  delle immagini (solo il tipo di allegato), nessuna chiave. `git status` nel
+  progetto non mostra la cartella.
+- [ ] **Nuova, riapri, elimina.** *Nuova chat* (foglio con il più): la conversazione si
+  svuota e il titolo torna «Nuova chat». *Chat salvate* (orologio con la freccia): l'elenco ha
+  titolo, data e ora, quella aperta spuntata; scegliendo la prima la si
+  ritrova tutta e si può continuare. I riferimenti cliccabili delle risposte
+  riaperte funzionano. Una domanda riaperta che aveva allegati dice «Allegati:
+  1 screenshot dell'editor» al posto delle miniature. *Elimina questa chat*
+  (cestino): chiede conferma nominando la chat; *Annulla* non fa nulla,
+  *Elimina* toglie il file e apre una chat nuova. Mentre il tutor pensa questi
+  pulsanti sono grigi.
+- [ ] **All'avvio.** Chiudere e riaprire l'editor: *Chiedi al tutor* mostra
+  l'ultima chat.
+- [ ] **Compattazione.** In una chat con almeno 2 risposte, *Compatta*: la
+  finestra dice «Compatto la conversazione…», poi
+  compare la riga «Conversazione compattata fin qui» prima dell'ultima
+  domanda; tutti i messaggi restano leggibili. La domanda successiva continua
+  il discorso (il riepilogo è arrivato al modello). Con una sola risposta il
+  pulsante è grigio. Senza rete, *Compatta*: un avviso dice
+  che la compattazione non è riuscita e la chat continua. Una chat molto lunga
+  (oltre circa 24.000 caratteri di conversazione) si compatta da sola dopo una
+  risposta, lasciando interi gli ultimi 3 scambi.
 - [ ] **Grafica della risposta.** Con un tutorial in corso, la scheda della
   risposta e quella del passo si somigliano: stesso sfondo, bordo d'accento a
   sinistra, stessi margini interni, titolo grande, didascalia piccola e
   attenuata («RISPOSTA DEL TUTOR» come «PASSO n DI m»), «Prova:» in un
-  riquadro come il suggerimento. La scheda del passo non è cambiata. Tema
-  chiaro e scuro: entrambe seguono i colori.
+  riquadro come il suggerimento. **Un solo sfondo per blocco**: «Prova:» è un
+  riquadro unico con il bordo d'accento, senza un secondo rettangolo più scuro
+  dentro; frase e punti stanno direttamente sulla scheda, senza un fondo
+  proprio; lo stesso per spiegazione, verifica e suggerimento della scheda
+  del passo. Tema chiaro e scuro: entrambe seguono i colori.
 - [ ] **Riferimenti cliccabili.** Domanda `dove aggiungo un nodo?`. Atteso:
   nella risposta alcuni nomi (per esempio il pulsante + o il pannello Scene)
   sono sottolineati nel colore d'accento; il puntatore diventa la mano e il
@@ -900,8 +939,8 @@ cartella della cache nessun file nuovo con le immagini.
   sparisce, la scheda della risposta dice «L'elemento evidenziato non si vede
   più…», torna l'evidenziazione del passo; riaprendo la finestra la maschera
   del riferimento non ricompare.
-- [ ] **Risposta chiusa o nuova.** Con un riferimento evidenziato, chiudere la
-  scheda della risposta (o fare un'altra domanda): l'evidenziazione del
+- [ ] **Domanda nuova o altra chat.** Con un riferimento evidenziato, fare
+  un'altra domanda (o passare a un'altra chat): l'evidenziazione del
   riferimento sparisce e torna quella del passo.
 - [ ] **Passo senza evidenziazioni.** Riferimento, poi `Esc`: la scheda del
   passo mostra di nuovo «Evidenziazione non disponibile per questo passo.»,
@@ -915,8 +954,9 @@ cartella della cache nessun file nuovo con le immagini.
   riga «Adesso questo elemento non si vede…». Su macOS con la barra dei menu
   di sistema, un riferimento a un menu (se il modello lo scrive) dà la riga
   sulla barra dei menu di sistema.
-- [ ] **Riferimenti dalla cache.** La stessa domanda senza allegati due
-  volte: la seconda risposta arriva subito e i link funzionano come la prima.
+- [ ] **Riferimenti dalla cache.** La stessa prima domanda senza allegati in
+  due chat nuove: la seconda risposta arriva subito e i link funzionano come la
+  prima.
 - [ ] **«Cos'è questo?» acceso.** Clic su un riferimento con *Cos'è questo?*
   attivo: la modalità si spegne e il riferimento è evidenziato.
 - [ ] **Link con la finestra aperta.** Con la finestra «Chiedi al tutor»
@@ -962,22 +1002,26 @@ cartella della cache nessun file nuovo con le immagini.
 - [ ] **Invio con allegati** (per ogni fornitore che legge immagini, con un
   modello della tabella del README): screenshot del gioco con un errore
   visibile e la domanda `cosa vedi?`. Atteso: la risposta parla di ciò che si
-  vede; dopo la risposta campo e miniature sono vuoti. Solo allegati, senza
-  testo: risposta a «Cosa vedi e cosa devo fare?».
+  vede; dopo la risposta campo e miniature sono vuoti e la domanda nella
+  conversazione mostra la miniatura. Solo allegati, senza testo: risposta a
+  «Cosa vedi e cosa devo fare?». Subito dopo, senza allegati, `e adesso?`: la
+  risposta tiene conto dell'immagine di prima.
 - [ ] **Video al modello.** Un video del gioco di 5 s: la risposta descrive
   un movimento (i fotogrammi sono in ordine di tempo).
 - [ ] **Nessuna cache con allegati.** La stessa domanda con lo stesso
   screenshot due volte: due richieste (il numero di risposte in
-  *Impostazioni* non cresce). La stessa domanda senza allegati due volte: la
-  seconda arriva subito.
+  *Impostazioni* non cresce). La stessa prima domanda senza allegati in due
+  chat nuove: la seconda arriva subito. Una seconda domanda nella stessa chat
+  non fa crescere il numero di risposte in *Impostazioni*.
 - [ ] **Modello senza vista.** DeepSeek con `deepseek-v4-pro`, Z.ai con
   `glm-5.3`: il pulsante «allega» è grigio e il tooltip nomina il modello.
   Con un modello scritto a mano (per esempio `glm-9`) il pulsante è attivo;
   inviando un'immagine l'errore del fornitore compare in rosso e domanda e
   allegati restano.
 - [ ] **Consenso.** Con il consenso non ancora dato, *Chiedi* apre la
-  finestra del consenso, che nomina anche le immagini allegate; *No, non
-  inviare* non manda nulla e lo dice sotto il campo.
+  finestra del consenso, che nomina le conversazioni con il tutor e le
+  immagini allegate; *No, non inviare* non manda nulla e lo dice sotto il
+  campo.
 - [ ] **Finestre figlie sopra.** Dalla finestra «Chiedi al tutor» (spostata
   sopra il centro dell'editor): il consenso, *Impostazioni* aperte dal
   cancello (senza API key) e *Immagine dal disco (PNG o JPG)…* si aprono sopra
@@ -986,7 +1030,7 @@ cartella della cache nessun file nuovo con le immagini.
 - [ ] **Disattivare il plugin.** Con la finestra aperta, *Project Settings →
   Plugins* → disattivare Godot AI Tutor: la finestra sparisce, nessun errore
   nell'Output; riattivandolo e aprendo *Chiedi al tutor* torna nel punto di
-  prima, vuota.
+  prima, con l'ultima chat salvata.
 - [ ] **Gioco esportato o avviato da terminale** (senza editor): nessun
   messaggio o errore dello script del tutor nell'Output del gioco.
 
@@ -994,8 +1038,10 @@ cartella della cache nessun file nuovo con le immagini.
 
 - [ ] **Icone riconoscibili.** Barra del pannello (libro «DOC», punto di
   domanda in un cerchio, occhio barrato, chiave inglese; lo stop durante il
-  video dell'editor), finestra «Chiedi al tutor» (frecce di *Riduci a una
-  barra* / *Espandi la finestra*), scheda del passo (occhio, freccia circolare,
+  video dell'editor), finestra «Chiedi al tutor» (punto di domanda accanto a
+  «Tutor», foglio con il più di
+  *Nuova chat*, orologio con la freccia di *Chat salvate*, cestino di *Elimina questa chat*,
+  frecce di *Riduci a una barra* / *Espandi la finestra*), scheda del passo (occhio, freccia circolare,
   matita, avanti di un passo), fumetto («i», matita, croce), «Passi» con la
   freccia: ogni icona si vede nitida e nessuna è un quadratino vuoto.
 - [ ] **Tooltip.** Passando il mouse su ogni pulsante a icona compare il suo

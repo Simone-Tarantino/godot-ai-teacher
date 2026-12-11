@@ -14,9 +14,10 @@ const OVERLOAD_REASONS := ["insufficient_system_resource"]
 
 ## `provider`: an entry of TutorProviders with kind "openai_compat". `images` ({"media_type", "data"}
 ## in base64) go before the text as `image_url` parts with a data URL; without images the user content
-## stays a plain string.
+## stays a plain string. `history`: the earlier turns of a chat (see ClaudeClient.build_request), between
+## the system message and the new user message.
 static func build_request(provider: Dictionary, api_key: String, model: String, system: String, user: String,
-		schema: Dictionary, images: Array = []) -> Dictionary:
+		schema: Dictionary, images: Array = [], history: Array = []) -> Dictionary:
 	var headers := PackedStringArray([
 		"Content-Type: application/json",
 		"Authorization: Bearer " + api_key,
@@ -30,7 +31,7 @@ static func build_request(provider: Dictionary, api_key: String, model: String, 
 		sys += "\n\n" + JSON_INSTRUCTION % JSON.stringify(schema)
 	var body := {
 		"model": model,
-		"messages": [{"role": "system", "content": sys}, {"role": "user", "content": user if images.is_empty() else _content(user, images)}],
+		"messages": [{"role": "system", "content": sys}] + ClaudeClient.turns(history, user, images, OpenAICompat._content),
 		"response_format": format,
 	}
 	body[str(provider.get("max_tokens_param", "max_tokens"))] = int(provider.get("max_tokens", 16000))

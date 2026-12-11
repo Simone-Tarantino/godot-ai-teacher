@@ -204,8 +204,12 @@ static func _scale() -> float:
 
 
 ## Un RichTextLabel per un blocco di testo che si adatta all'altezza del contenuto.
-## Il BBCode che riceve deve venire da TutorText.
+## Il BBCode che riceve deve venire da TutorText. Nessuno sfondo proprio: il tema
+## dell'editor ne dà uno ai RichTextLabel, che dentro una scheda o un riquadro
+## («Prova:», suggerimento) diventerebbe un secondo riquadro annidato.
 static func rich_block(r: RichTextLabel) -> RichTextLabel:
+	for state in ["normal", "focus"]:
+		r.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	r.bbcode_enabled = true
 	r.fit_content = true
 	r.scroll_active = false

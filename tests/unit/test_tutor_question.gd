@@ -138,8 +138,9 @@ class ImageClient:
 	var queue := []
 	var calls := []
 	var forgotten := []
-	func ask(system, user, schema, use_cache := true, images: Array = []):
-		calls.append({"system": system, "user": user, "schema": schema, "use_cache": use_cache, "images": images})
+	func ask(system, user, schema, use_cache := true, images: Array = [], history: Array = []):
+		calls.append({"system": system, "user": user, "schema": schema, "use_cache": use_cache, "images": images,
+			"history": history})
 		await Engine.get_main_loop().process_frame
 		return queue.pop_front()
 	func forget(key):
@@ -217,10 +218,16 @@ class GateSpy:
 class FakeAsker:
 	var queue := []
 	var args := []
-	func question(text, step, snap, attachments):
-		args.append({"text": text, "step": step, "snap": snap, "attachments": attachments})
+	var summaries := []
+	var compactions := []
+	func question(text, step, snap, attachments, history := []):
+		args.append({"text": text, "step": step, "snap": snap, "attachments": attachments, "history": history})
 		await Engine.get_main_loop().process_frame
 		return queue.pop_front() if not queue.is_empty() else {"ok": false, "data": {}, "error": "no response"}
+	func compact_chat(previous, turns):
+		compactions.append({"previous": previous, "turns": turns})
+		await Engine.get_main_loop().process_frame
+		return summaries.pop_front() if not summaries.is_empty() else {"ok": false, "data": {}, "error": "no"}
 
 
 var _gate: GateSpy
@@ -325,3 +332,225 @@ func test_the_image_check_does_not_apply_without_attachments():
 	_q.send("Cos'è?", [])
 	await wait_for_signal(_q.answered, 1)
 	assert_eq(_ai.args.size(), 1)
+
+
+# --- TutorAI: domanda che continua una chat, compattazione ---
+
+
+func _history() -> Array:
+	var c := TutorChat.create(1)
+	c.add_exchange("Prima", [], _answer(), 1)
+	return c.history()
+
+
+func test_a_follow_up_sends_the_history_and_skips_the_cache():
+	var c := ImageClient.new()
+	c.queue = [{"ok": true, "data": _answer(), "error": ""}]
+	var h := _history()
+	var r: Dictionary = await TutorAI.new(c).question("E poi?", {"id": "s1"}, {"files": ["res://a.gd"]}, [], h)
+	assert_true(r.ok)
+	assert_false(c.calls[0].use_cache)
+	assert_eq(c.calls[0].history, h)
+	assert_eq(c.calls[0].user, TutorPrompts.question_user("E poi?", {"id": "s1"}, {"files": ["res://a.gd"]}, "",
+		TutorPrompts.native_menu_bar(), true))
+
+
+func test_a_follow_up_retry_keeps_the_history():
+	var c := ImageClient.new()
+	var bad := _answer()
+	bad.points = []
+	c.queue = [{"ok": true, "data": bad, "error": ""}, {"ok": true, "data": _answer(), "error": ""}]
+	var h := _history()
+	var r: Dictionary = await TutorAI.new(c).question("E poi?", {}, {}, [], h)
+	assert_true(r.ok)
+	assert_eq(c.calls[1].history, h)
+
+
+func test_the_first_question_of_a_chat_is_the_same_request_as_before():
+	var c := PlainClient.new()
+	c.queue = [{"ok": true, "data": _answer(), "error": "", "key": "k"}]
+	await TutorAI.new(c).question("Cos'è?", {}, {}, [], [])
+	assert_true(c.calls[0].use_cache, "still cached")
+	assert_eq(c.calls[0].user, TutorPrompts.question_user("Cos'è?", {}, {}))
+
+
+func test_compact_chat_asks_for_a_summary_without_cache():
+	var c := ImageClient.new()
+	c.queue = [{"ok": true, "data": {"summary": "Riassunto."}, "error": ""}]
+	var chat := TutorChat.create(1)
+	for i in 4:
+		chat.add_exchange("D%d" % i, [], _answer(), 1)
+	var r: Dictionary = await TutorAI.new(c).compact_chat("prima", chat.to_compact())
+	assert_true(r.ok)
+	assert_eq(r.data.summary, "Riassunto.")
+	assert_false(c.calls[0].use_cache)
+	assert_eq(c.calls[0].schema, StepSchema.chat_summary_schema())
+	assert_eq(c.calls[0].user, TutorPrompts.chat_summary_user("prima", chat.to_compact()))
+	assert_eq(c.calls[0].system, TutorPrompts.system_prompt(TutorSettings.level()), "same system prompt")
+
+
+# --- TutorQuestion: la chat ---
+
+
+var _dir := ""
+
+
+func _use_store() -> void:
+	_dir = OS.get_temp_dir().path_join("gait_q_chats_%d_%d" % [Time.get_ticks_usec(), randi()])
+	_q.store_dir = _dir
+
+
+func after_each() -> void:
+	if _dir != "" and DirAccess.dir_exists_absolute(_dir):
+		for f in DirAccess.get_files_at(_dir):
+			DirAccess.remove_absolute(_dir.path_join(f))
+		DirAccess.remove_absolute(_dir)
+	_dir = ""
+
+
+func _ask(text: String, answer := _answer()) -> void:
+	_ai.queue.append({"ok": true, "data": answer, "error": ""})
+	_q.send(text, [])
+	await wait_for_signal(_q.answered, 1)
+
+
+func test_by_default_nothing_is_written():
+	assert_eq(_q.store_dir, "", "only the plugin points it at the project")
+	await _ask("Cos'è?")
+	assert_eq(_q.list_chats(), [])
+
+
+func test_each_answer_joins_the_chat_and_the_next_question_carries_it():
+	await _ask("Prima")
+	assert_eq(_q.chat.exchanges(), 1)
+	assert_eq(_ai.args[0].history, [], "the first question has no history")
+	await _ask("Seconda")
+	assert_eq(_ai.args[1].history, _q.chat.history().slice(0, 2))
+	assert_eq(_ai.args[1].history[0].role, "user")
+	assert_eq(_q.chat.exchanges(), 2)
+
+
+func test_a_failed_question_does_not_join_the_chat():
+	_ai.queue = [{"ok": false, "data": {}, "error": "rete"}]
+	_q.send("Cos'è?", [])
+	await wait_for_signal(_q.failed, 1)
+	assert_true(_q.chat.is_empty())
+
+
+func test_the_history_leaves_room_for_the_new_images():
+	var big: Array = []
+	for i in 8:
+		big.append(_image())
+	var video := TutorAttachments.make("game_video", big)
+	_ai.queue = [{"ok": true, "data": _answer(), "error": ""}]
+	_q.send("uno", [video])
+	await wait_for_signal(_q.answered, 1)
+	_ai.queue = [{"ok": true, "data": _answer(), "error": ""}]
+	var five: Array = []
+	for i in 5:
+		five.append(TutorAttachments.make("editor_shot", [_image()]))
+	_q.send("due", five.slice(0, 5))
+	await wait_for_signal(_q.answered, 1)
+	assert_eq(_ai.args[1].history[0].images.size(), 8, "8 + 5 fit in 20")
+
+
+func test_every_answer_is_saved_and_the_last_chat_comes_back():
+	_use_store()
+	await _ask("Prima", {"title": "Titolo della chat", "summary": "s.", "points": ["a", "b"], "try_it": ""})
+	assert_eq(_q.list_chats().size(), 1)
+	assert_eq(_q.list_chats()[0].title, "Titolo della chat")
+	var id := _q.chat.id
+	var again := TutorQuestion.new()
+	again.setup(_ai, _gate.gate, func() -> Dictionary: return {}, func() -> Dictionary: return {})
+	again.store_dir = _dir
+	watch_signals(again)
+	again.restore_last()
+	assert_eq(again.chat.id, id)
+	assert_signal_emitted(again, "chat_changed")
+
+
+func test_new_open_and_delete():
+	_use_store()
+	await _ask("Prima")
+	var first := _q.chat.id
+	assert_true(_q.new_chat())
+	assert_signal_emitted(_q, "chat_changed")
+	assert_true(_q.chat.is_empty())
+	assert_ne(_q.chat.id, first)
+	assert_eq(_q.list_chats().size(), 1, "an empty chat is not saved")
+	await _ask("Seconda chat")
+	assert_eq(_q.list_chats().size(), 2)
+	assert_true(_q.open_chat(first))
+	assert_eq(_q.chat.id, first)
+	assert_eq(_q.chat.messages[0].text, "Prima")
+	assert_true(_q.delete_chat(first))
+	assert_eq(_q.list_chats().size(), 1)
+	assert_ne(_q.chat.id, first, "deleting the open chat starts a new one")
+	assert_true(_q.chat.is_empty())
+
+
+func test_a_missing_chat_cannot_be_opened():
+	_use_store()
+	assert_false(_q.open_chat("chat-che-non-esiste"))
+	assert_signal_emitted_with_parameters(_q, "failed", [TutorQuestion.CHAT_MISSING])
+
+
+func test_no_switching_while_a_question_is_in_flight():
+	_use_store()
+	_ai.queue = [{"ok": true, "data": _answer(), "error": ""}]
+	_q.send("Cos'è?", [])
+	assert_false(_q.new_chat())
+	assert_false(_q.delete_chat(_q.chat.id))
+	await wait_for_signal(_q.answered, 1)
+
+
+func test_past_the_threshold_the_chat_is_compacted_after_the_answer():
+	_use_store()
+	for i in TutorChat.KEEP_EXCHANGES + 1:
+		await _ask("Domanda %d" % i)
+	_q.chat.compact_at = 10
+	_ai.summaries = [{"ok": true, "data": {"summary": "Riassunto."}, "error": ""}]
+	_ai.queue.append({"ok": true, "data": _answer(), "error": ""})
+	_q.send("Ancora", [])
+	await wait_for_signal(_q.compacted, 2)
+	assert_eq(_ai.compactions.size(), 1)
+	assert_eq(_ai.compactions[0].previous, "")
+	assert_eq(_ai.compactions[0].turns.size(), 4)
+	assert_eq(_q.chat.summary, "Riassunto.")
+	assert_eq(_q.chat.compacted, 4)
+	assert_signal_emitted_with_parameters(_q, "compacting_changed", [true], 0)
+	assert_signal_emitted_with_parameters(_q, "compacting_changed", [false], 1)
+	assert_false(_q.busy)
+	assert_eq(ChatStore.load_chat(_q.chat.id, _dir).summary, "Riassunto.", "saved too")
+
+
+func test_a_failed_compaction_keeps_the_whole_history_and_says_so():
+	for i in TutorChat.KEEP_EXCHANGES + 1:
+		await _ask("Domanda %d" % i)
+	_q.chat.compact_at = 10
+	_ai.queue.append({"ok": true, "data": _answer(), "error": ""})
+	_q.send("Ancora", [])
+	await wait_for_signal(_q.notice, 2)
+	assert_signal_emitted_with_parameters(_q, "notice", [TutorQuestion.COMPACT_FAILED])
+	assert_eq(_q.chat.compacted, 0)
+	assert_eq(_q.chat.summary, "")
+	assert_false(_q.busy)
+	await _ask("Dopo")
+	assert_eq(_ai.args[-1].history.size(), (TutorChat.KEEP_EXCHANGES + 2) * 2, "the whole history goes")
+
+
+func test_manual_compaction_goes_through_the_gate_and_keeps_the_last_exchange():
+	await _ask("Uno")
+	_q.compact_now()
+	assert_signal_emitted_with_parameters(_q, "notice", [TutorQuestion.NOTHING_TO_COMPACT])
+	assert_eq(_ai.compactions.size(), 0)
+	await _ask("Due")
+	_gate.mode = "refuse"
+	_q.compact_now()
+	assert_signal_emitted_with_parameters(_q, "failed", ["niente consenso"])
+	assert_eq(_ai.compactions.size(), 0)
+	_gate.mode = "open"
+	_ai.summaries = [{"ok": true, "data": {"summary": "R."}, "error": ""}]
+	_q.compact_now()
+	await wait_for_signal(_q.compacted, 1)
+	assert_eq(_q.chat.compacted, 2)

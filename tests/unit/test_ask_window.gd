@@ -38,6 +38,15 @@ func _answer() -> Dictionary:
 	return {"title": "Il nodo Sprite2D", "summary": "Mostra un'immagine.", "points": [], "try_it": ""}
 
 
+func _chat(n: int, title := "Il nodo Sprite2D") -> TutorChat:
+	var c := TutorChat.create(1765400000)
+	for i in n:
+		var a := _answer()
+		a.title = title
+		c.add_exchange("Domanda %d" % i, [], a, 1765400000 + i)
+	return c
+
+
 # --- Struttura ---
 
 
@@ -53,15 +62,14 @@ func test_a_non_blocking_resizable_window_with_the_ask_box_inside() -> void:
 	assert_gte(win.min_size.y, 200)
 	assert_true(win.ask_box is TutorAskBox)
 	assert_true(win.is_ancestor_of(win.ask_box))
-	var scroll: Node = win.ask_box.get_parent()
-	while scroll != null and not scroll is ScrollContainer:
-		scroll = scroll.get_parent()
-	assert_not_null(scroll, "a long answer scrolls")
+	assert_true(win.ask_box.conversation is ScrollContainer, "a long conversation scrolls")
+	assert_true(win.ask_box.is_ancestor_of(win.ask_box.field), "the field stays below, outside the scroll")
+	assert_false(win.ask_box.conversation.is_ancestor_of(win.ask_box.field))
 	var pad := win.ask_box.get_parent() as MarginContainer
 	assert_not_null(pad)
 	assert_eq(pad.get_theme_constant("margin_left"), TutorStyle.px(win.palette, TutorDock.PADDING), "same padding as the dock")
 	assert_false(win.ask_box.heading.visible, "the title is in the header, not twice")
-	assert_eq(win.header_title.text, "Chiedi al tutor")
+	assert_eq(win.header_title.text, "Tutor")
 
 
 func test_open_shows_it_centered_and_close_only_hides_it() -> void:
@@ -87,7 +95,7 @@ func test_closing_keeps_question_attachments_answer_and_link() -> void:
 	win.close_requested.emit()
 	win.open()
 	assert_eq(win.ask_box.field.text, "E poi?")
-	assert_true(win.ask_box.answer_card.visible)
+	assert_eq(win.ask_box.message_count(), 1)
 	assert_true(win.ask_box.busy_label.visible, "the question in flight is still in flight")
 	assert_signal_emit_count(win.ask_box, "links_dropped", 1, "only the answer itself; closing does not drop the link")
 
@@ -147,6 +155,10 @@ func test_compact_button_is_an_icon_with_a_tooltip() -> void:
 	w.set_compact(true)
 	assert_ne(w.compact_button.icon, collapse)
 	assert_eq(w.compact_button.tooltip_text, "Espandi la finestra")
+	assert_eq(w.compact_button.text, "Espandi", "from the bar the way back is plain to see")
+	assert_ne(w.compact_button.theme_type_variation, "FlatButton", "a real button, not a flat icon")
+	w.set_compact(false)
+	assert_eq(w.compact_button.text, "")
 
 
 # --- Risposta non vista ---
@@ -266,3 +278,149 @@ func test_settings_outside_the_editor_have_no_saved_geometry() -> void:
 	assert_false(TutorSettings.ask_window_compact())
 	TutorSettings.set_ask_window(Rect2i(1, 2, 3, 4), true)  # fuori dall'editor: non fa nulla
 	assert_eq(TutorSettings.ask_window_rect(), Rect2i())
+
+
+# --- Gestione delle chat nell'intestazione ---
+
+
+func test_chat_buttons_are_editor_icons_with_italian_tooltips() -> void:
+	TutorStyle.icon_theme = _fake_theme(["Info", "New", "History", "Remove", "Collapse", "CollapseTree", "ExpandTree"])
+	var w := TutorAskWindow.new()
+	add_child_autofree(w)
+	for pair in [[w.new_chat_button, "Nuova chat"], [w.chats_button, "Chat salvate"],
+			[w.delete_button, "Elimina questa chat"]]:
+		var b: Button = pair[0]
+		assert_eq(b.text, "", pair[1])
+		assert_not_null(b.icon, pair[1])
+		assert_eq(b.tooltip_text, pair[1])
+	# Nessuna icona dell'editor dice «compatta»: resta una parola, con il tooltip che spiega.
+	assert_eq(w.compact_chat_button.text, "Compatta")
+	assert_null(w.compact_chat_button.icon)
+	assert_eq(w.compact_chat_button.tooltip_text, TutorAskWindow.COMPACT_CHAT_TIP)
+	assert_not_null(w.header_icon.texture, "the same icon as «Chiedi al tutor» in the dock")
+	assert_eq(TutorAskWindow.HEADER_ICONS, TutorDock.ASK_ICONS)
+
+
+func test_without_icons_the_chat_buttons_keep_their_text() -> void:
+	for b in [win.new_chat_button, win.chats_button, win.delete_button, win.compact_chat_button]:
+		assert_ne(b.text, "")
+
+
+func test_the_header_names_the_chat() -> void:
+	win.show_chat(TutorChat.create(1))
+	assert_eq(win.chat_title.text, TutorAskWindow.UNTITLED)
+	assert_eq(TutorAskWindow.UNTITLED, "Nuova chat")
+	var c := _chat(1, "Come si muove un nodo")
+	win.show_chat(c)
+	assert_eq(win.chat_title.text, "Come si muove un nodo")
+	assert_eq(win.chat_title.text_overrun_behavior, TextServer.OVERRUN_TRIM_ELLIPSIS)
+	assert_eq(win.ask_box.message_count(), 2)
+
+
+func test_the_title_appears_with_the_first_answer() -> void:
+	var c := TutorChat.create(1)
+	win.show_chat(c)
+	c.add_exchange("Cos'è?", [], _answer(), 2)
+	win.show_answer(_answer())
+	assert_eq(win.chat_title.text, "Il nodo Sprite2D")
+
+
+func test_the_compact_bar_says_what_it_is_and_what_is_going_on() -> void:
+	TutorStyle.icon_theme = _fake_theme(["Info", "ExpandTree", "CollapseTree"])
+	var w := TutorAskWindow.new()
+	w.screens = func() -> Array: return [SCREEN]
+	add_child_autofree(w)
+	w.open()
+	w.show_chat(_chat(1, "Il personaggio non salta"))
+	w.set_compact(true)
+	for c in [w.header_icon, w.header_title, w.chat_title, w.compact_button]:
+		assert_true(c.is_visible_in_tree(), str(c))
+	assert_eq(w.header_title.text, "Tutor")
+	assert_eq(w.chat_title.text, "Il personaggio non salta")
+	for b in [w.new_chat_button, w.chats_button, w.delete_button, w.compact_chat_button]:
+		assert_false(b.is_visible_in_tree(), "only what says what it is and how it is going")
+	w.set_busy(true)
+	assert_eq(w.header_status.text, TutorAskWindow.STATUS_BUSY)
+	assert_eq(TutorAskWindow.STATUS_BUSY, "sta pensando…")
+	w.set_busy(false)
+	w.show_answer(_answer())
+	assert_eq(w.header_status.text, TutorAskWindow.STATUS_NEWS)
+	assert_eq(TutorAskWindow.STATUS_NEWS, "nuova risposta")
+	w.set_compact(false)
+	for b in [w.new_chat_button, w.chats_button, w.delete_button, w.compact_chat_button]:
+		assert_true(b.is_visible_in_tree())
+
+
+func test_new_chat_and_compact_ask_the_plugin() -> void:
+	win.show_chat(_chat(2))
+	win.new_chat_button.pressed.emit()
+	assert_signal_emit_count(win, "new_chat_requested", 1)
+	win.compact_chat_button.pressed.emit()
+	assert_signal_emit_count(win, "compact_requested", 1)
+
+
+func test_the_saved_chats_menu_lists_titles_and_dates_and_opens_one() -> void:
+	var c := _chat(1)
+	win.show_chat(c)
+	win.list_chats = func() -> Array:
+		return [{"id": c.id, "title": "Il nodo Sprite2D", "updated": 1765400000},
+			{"id": "chat-vecchia", "title": "", "updated": 1765300000}]
+	var popup := win.chats_button.get_popup()
+	popup.about_to_popup.emit()
+	assert_eq(popup.item_count, 2)
+	assert_string_contains(popup.get_item_text(0), "Il nodo Sprite2D")
+	assert_string_contains(popup.get_item_text(0), TutorAskWindow.date_text(1765400000))
+	assert_string_contains(popup.get_item_text(1), TutorAskWindow.UNTITLED)
+	assert_true(popup.is_item_checked(0), "the open chat is marked")
+	assert_false(popup.is_item_checked(1))
+	popup.id_pressed.emit(popup.get_item_id(1))
+	assert_signal_emitted_with_parameters(win, "chat_open_requested", ["chat-vecchia"])
+
+
+func test_no_saved_chats_is_said_in_the_menu() -> void:
+	var popup := win.chats_button.get_popup()
+	popup.about_to_popup.emit()
+	assert_eq(popup.item_count, 1)
+	assert_eq(popup.get_item_text(0), TutorAskWindow.NO_CHATS)
+	assert_true(popup.is_item_disabled(0))
+
+
+func test_deleting_asks_for_confirmation_first() -> void:
+	var c := _chat(1, "Da buttare")
+	win.show_chat(c)
+	win.delete_button.pressed.emit()
+	assert_signal_not_emitted(win, "chat_delete_requested")
+	assert_string_contains(win.delete_dialog.dialog_text, "«Da buttare»")
+	win.delete_dialog.canceled.emit()
+	assert_signal_not_emitted(win, "chat_delete_requested")
+	win.delete_button.pressed.emit()
+	win.delete_dialog.confirmed.emit()
+	assert_signal_emitted_with_parameters(win, "chat_delete_requested", [c.id])
+
+
+func test_chat_buttons_wait_for_the_answer_and_follow_the_chat() -> void:
+	win.show_chat(TutorChat.create(1))
+	assert_true(win.delete_button.disabled, "nothing saved yet")
+	assert_true(win.compact_chat_button.disabled, "nothing to compact")
+	win.show_chat(_chat(2))
+	assert_false(win.delete_button.disabled)
+	assert_false(win.compact_chat_button.disabled)
+	win.set_busy(true)
+	for b in [win.new_chat_button, win.chats_button, win.delete_button, win.compact_chat_button]:
+		assert_true(b.disabled, str(b))
+	win.set_busy(false)
+	assert_false(win.new_chat_button.disabled)
+
+
+func test_a_compaction_is_shown_with_its_divider() -> void:
+	var c := _chat(4)
+	win.show_chat(c)
+	win.set_compacting(true)
+	win.set_busy(true)
+	assert_eq(win.ask_box.busy_label.text, TutorAskBox.COMPACTING)
+	c.apply_summary("riassunto", 2)
+	win.set_busy(false)
+	win.set_compacting(false)
+	win.show_compacted()
+	assert_true(win.ask_box.messages.get_child(2).has_meta("divider"))
+	assert_eq(win.ask_box.message_count(), 8)

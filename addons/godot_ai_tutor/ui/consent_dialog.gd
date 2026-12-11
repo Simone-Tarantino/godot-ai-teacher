@@ -1,14 +1,14 @@
 @tool
 class_name TutorConsentDialog
 extends ConfirmationDialog
-## Chiede il consenso all'invio del progetto (e delle immagini che la persona
+## Chiede il consenso all'invio del progetto, delle conversazioni di «Chiedi al tutor» (e delle immagini che la persona
 ## allega a una domanda: ogni allegato è un gesto esplicito) al fornitore del modello attivo
 ## prima della prima chiamata (il consenso è separato per ogni fornitore).
 ## `answered(false)` anche se la finestra viene chiusa: nessun invio.
 
 signal answered(accepted: bool)
 
-const TEXT := "Per generare i tutorial e rispondere alle tue domande, il contenuto di questo progetto (scene, script, impostazioni) viene inviato %s tramite la tua API key. Se a una domanda alleghi screenshot o video dello schermo dell'editor o del gioco, o immagini dal disco, vengono inviate anche quelle immagini. Vuoi continuare?\n\nLa scelta vale per tutti i progetti aperti con questo editor; puoi revocarla in Impostazioni."
+const TEXT := "Per generare i tutorial e rispondere alle tue domande, il contenuto di questo progetto (scene, script, impostazioni) e le conversazioni con il tutor (le tue domande e le sue risposte) vengono inviati %s tramite la tua API key. Se a una domanda alleghi screenshot o video dello schermo dell'editor o del gioco, o immagini dal disco, vengono inviate anche quelle immagini. Vuoi continuare?\n\nLa scelta vale per tutti i progetti aperti con questo editor; puoi revocarla in Impostazioni."
 const TITLE := "Invio del progetto %s"
 
 

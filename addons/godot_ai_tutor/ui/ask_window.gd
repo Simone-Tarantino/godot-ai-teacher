@@ -8,10 +8,14 @@ extends Window
 ## fermarlo. Si sposta, si ridimensiona e si riduce a una barra compatta con
 ## il suo pulsante (non si usa la riduzione a icona del sistema).
 ##
-## Chiuderla (X) la nasconde soltanto: domanda, allegati, risposta e domanda in
-## volo restano, e un riferimento evidenziato non si spegne. Se una risposta
+## Chiuderla (X) la nasconde soltanto: domanda, allegati, conversazione e domanda
+## in volo restano, e un riferimento evidenziato non si spegne. Se una risposta
 ## arriva mentre è chiusa o compatta, `news_changed(true)` lo dice (il pannello
 ## lo mostra sull'icona) finché non la si rivede aperta per intero.
+## L'intestazione porta l'icona del tutor, «Tutor», il titolo della chat corrente
+## e i comandi delle chat (nuova, chat salvate, elimina con conferma, compatta):
+## sono intenzioni (segnali) che il plugin porta a TutorQuestion. Compatta, la
+## finestra è una barra con icona, «Tutor», titolo, stato e il pulsante «Espandi».
 ## Posizione, dimensione e stato compatto li salva il plugin (TutorSettings) a
 ## partire da `geometry()`; `restore()` li rimette, ricentrando la finestra se
 ## è fuori dagli schermi attuali.
@@ -20,15 +24,39 @@ extends Window
 signal news_changed(unseen: bool)
 ## Spostata a mano tra compatta e intera, o chiusa: è il momento di salvarne la geometria.
 signal geometry_changed()
+signal new_chat_requested()
+signal chat_open_requested(id: String)
+signal chat_delete_requested(id: String)
+signal compact_requested()
 
 const TITLE := "Chiedi al tutor"
+const HEADER_TEXT := "Tutor"
+const UNTITLED := "Nuova chat"
 const COMPACT_TIP := "Riduci a una barra"
 const EXPAND_TIP := "Espandi la finestra"
+const EXPAND_TEXT := "Espandi"
 const COMPACT_ICONS := ["CollapseTree"]
 const EXPAND_ICONS := ["ExpandTree"]
-const STATUS_BUSY := "Il tutor sta pensando…"
-const STATUS_ANSWER := "Risposta pronta"
-const STATUS_NEWS := "Nuova risposta"
+## L'icona del tutor: la stessa di «Chiedi al tutor» nel pannello (TutorDock.ASK_ICONS).
+const HEADER_ICONS := ["Info"]
+## Comandi delle chat: testo (tooltip) e icone dell'editor (verificate in Godot 4.5.1).
+const NEW_CHAT := "Nuova chat"
+const NEW_CHAT_ICONS := ["New"]
+const CHATS := "Chat salvate"
+const CHATS_ICONS := ["History"]
+const DELETE := "Elimina questa chat"
+const DELETE_ICONS := ["Remove"]
+## Nessuna icona dell'editor dice «compatta» (verificato in 4.5.1): resta una parola.
+const COMPACT_CHAT := "Compatta"
+const COMPACT_CHAT_TIP := "Compatta la conversazione: i messaggi vecchi diventano un riepilogo per il tutor, a schermo restano tutti"
+const NO_CHATS := "Nessuna chat salvata"
+const DELETE_TITLE := "Elimina la chat"
+const DELETE_TEXT := "Eliminare la chat «%s»? Il file sul disco viene cancellato e non si può recuperare."
+const DELETE_OK := "Elimina"
+const STATUS_BUSY := "sta pensando…"
+const STATUS_COMPACTING := "compatta la conversazione…"
+const STATUS_ANSWER := "nessuna novità"
+const STATUS_NEWS := "nuova risposta"
 ## Dimensioni (prima della scala dell'editor).
 const DEFAULT_SIZE := Vector2(440, 600)
 const MIN_SIZE := Vector2(320, 260)
@@ -37,22 +65,36 @@ const MIN_SIZE := Vector2(320, 260)
 const GRIP_HEIGHT := 32
 
 var ask_box: TutorAskBox
-## Intestazione: titolo, stato (solo da compatta) e pulsante per ridurre/espandere.
+## Intestazione: icona, «Tutor», titolo della chat, stato (solo da compatta), comandi
+## delle chat (solo da intera) e pulsante per ridurre/espandere.
 var header := HBoxContainer.new()
+var header_icon := TextureRect.new()
 var header_title := Label.new()
+var chat_title := Label.new()
 var header_status := Label.new()
+var compact_chat_button := Button.new()
+var new_chat_button := Button.new()
+var chats_button := MenuButton.new()
+var delete_button := Button.new()
 var compact_button := Button.new()
+var delete_dialog := ConfirmationDialog.new()
 ## Colori e font in uso (TutorStyle.palette()).
 var palette: Dictionary
 ## Seam per i test: () -> Array di Rect2i, gli schermi dove la finestra può stare.
 var screens: Callable = _screens
+## () -> Array di {"id", "title", "updated"}: le chat salvate (TutorQuestion.list_chats).
+var list_chats: Callable = _no_chats
 
 var _background := PanelContainer.new()
-var _scroll := ScrollContainer.new()
 var _pad := MarginContainer.new()
 var _compact := false
 var _unseen := false
 var _busy := false
+var _compacting := false
+## La chat mostrata (la stessa di TutorQuestion: il titolo arriva con la prima risposta).
+var _chat: TutorChat = null
+## Gli id delle voci del menu delle chat salvate.
+var _menu_ids: Array[String] = []
 ## La dimensione da intera (si ricorda mentre è compatta).
 var _full_size := Vector2i.ZERO
 ## Già posizionata almeno una volta (da restore() o al primo open()).
@@ -85,30 +127,54 @@ func _build() -> void:
 	add_child(_background)
 	var col := VBoxContainer.new()
 	_background.add_child(col)
-	header_title.text = TITLE
+	header_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	header_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	header_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header.add_child(header_icon)
+	header_title.text = HEADER_TEXT
 	header_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(header_title)
-	header_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header_status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	header_status.clip_text = true
-	header_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	header.add_child(header_status)
+	chat_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header_status.size_flags_horizontal = Control.SIZE_SHRINK_END
+	# Il titolo si accorcia con «…»; lo stato è breve e resta intero.
+	chat_title.clip_text = true
+	chat_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	for l in [chat_title, header_status]:
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		header.add_child(l)
+	chat_title.text = UNTITLED
+	for pair in [[compact_chat_button, COMPACT_CHAT], [new_chat_button, NEW_CHAT], [chats_button, CHATS],
+			[delete_button, DELETE]]:
+		pair[0].text = pair[1]
+		header.add_child(pair[0])
+	compact_chat_button.pressed.connect(compact_requested.emit)
+	new_chat_button.pressed.connect(new_chat_requested.emit)
+	delete_button.pressed.connect(_ask_delete)
+	chats_button.flat = false
+	chats_button.get_popup().about_to_popup.connect(_fill_chats_menu)
+	chats_button.get_popup().id_pressed.connect(_on_chat_chosen)
 	compact_button.text = COMPACT_TIP
 	compact_button.pressed.connect(func() -> void: set_compact(not _compact, true))
 	header.add_child(compact_button)
 	var header_pad := MarginContainer.new()
 	header_pad.add_child(header)
 	col.add_child(header_pad)
-	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	ask_box = TutorAskBox.new(palette)
 	ask_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ask_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	# Il titolo c'è già nell'intestazione (e nella barra della finestra).
 	ask_box.heading.visible = false
 	_pad.add_child(ask_box)
-	_scroll.add_child(_pad)
-	col.add_child(_scroll)
+	col.add_child(_pad)
+	delete_dialog.title = DELETE_TITLE
+	delete_dialog.ok_button_text = DELETE_OK
+	delete_dialog.cancel_button_text = "Annulla"
+	delete_dialog.dialog_autowrap = true
+	delete_dialog.transient = true
+	delete_dialog.confirmed.connect(_on_delete_confirmed)
+	add_child(delete_dialog)
 	_apply_style()
 
 
@@ -122,7 +188,17 @@ func _apply_style() -> void:
 	bg.set_corner_radius_all(0)  # Riempie la finestra: niente angoli arrotondati.
 	_background.add_theme_stylebox_override("panel", bg)
 	TutorStyle.label(header_title, palette, "section")
+	TutorStyle.label(chat_title, palette, "heading")
 	TutorStyle.label(header_status, palette, "caption")
+	header_icon.texture = TutorStyle.editor_icon(HEADER_ICONS)
+	header_icon.visible = header_icon.texture != null
+	header_icon.custom_minimum_size = Vector2.ONE * TutorStyle.px(palette, 16)
+	for pair in [[new_chat_button, NEW_CHAT_ICONS, NEW_CHAT], [chats_button, CHATS_ICONS, CHATS],
+			[delete_button, DELETE_ICONS, DELETE]]:
+		TutorStyle.icon_button(pair[0], pair[1], pair[2])
+	compact_chat_button.tooltip_text = COMPACT_CHAT_TIP
+	compact_chat_button.flat = true
+	compact_chat_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_refresh_header()
 	ask_box.apply_style(palette)
 
@@ -203,7 +279,7 @@ func set_compact(on: bool, by_hand := false) -> void:
 	if on:
 		_full_size = size
 	_compact = on
-	_scroll.visible = not on
+	_pad.visible = not on
 	if on:
 		var h := int(ceil(_background.get_combined_minimum_size().y))
 		min_size = Vector2i(_scaled(MIN_SIZE).x, h)
@@ -220,14 +296,41 @@ func set_compact(on: bool, by_hand := false) -> void:
 		geometry_changed.emit()
 
 
-## Domanda in volo: il riquadro la mostra come prima, l'intestazione compatta la dice.
+## Domanda in volo: il riquadro la mostra come prima, l'intestazione compatta la dice;
+## intanto non si cambia chat.
 func set_busy(busy: bool) -> void:
 	_busy = busy
 	ask_box.set_busy(busy)
 	_refresh_header()
 
 
-## La risposta arriva al riquadro; se la finestra è chiusa o compatta resta da vedere.
+## La richiesta in volo è una compattazione.
+func set_compacting(on: bool) -> void:
+	_compacting = on
+	ask_box.set_compacting(on)
+	_refresh_header()
+
+
+## La chat da mostrare (nuova, riaperta, ripresa all'avvio): tutta la conversazione.
+func show_chat(chat: TutorChat) -> void:
+	_chat = chat
+	ask_box.show_chat(chat)
+	_refresh_header()
+
+
+## La chat è stata compattata: si ridisegna con la riga divisoria (i link restano).
+func show_compacted() -> void:
+	if _chat != null:
+		ask_box.show_chat(_chat, false)
+	_refresh_header()
+
+
+## Un avviso (compattazione non riuscita, salvataggio): resta fino alla prossima domanda.
+func show_notice(message: String) -> void:
+	ask_box.show_notice(message)
+
+
+## La risposta arriva alla conversazione; se la finestra è chiusa o compatta resta da vedere.
 func show_answer(data: Dictionary) -> void:
 	ask_box.show_answer(data)
 	_note_news()
@@ -309,6 +412,54 @@ func _screens() -> Array:
 	return out
 
 
+static func _no_chats() -> Array:
+	return []
+
+
+## «11/12/2026 15:30», nell'ora locale.
+static func date_text(unix: int) -> String:
+	var bias := int(Time.get_time_zone_from_system().get("bias", 0))
+	var t := Time.get_datetime_dict_from_unix_time(unix + bias * 60)
+	return "%02d/%02d/%04d %02d:%02d" % [t.day, t.month, t.year, t.hour, t.minute]
+
+
+func _fill_chats_menu() -> void:
+	var popup := chats_button.get_popup()
+	popup.clear()
+	_menu_ids.clear()
+	var all: Variant = list_chats.call() if list_chats.is_valid() else []
+	if not all is Array or all.is_empty():
+		popup.add_item(NO_CHATS, 0)
+		popup.set_item_disabled(0, true)
+		return
+	for e in all:
+		if not e is Dictionary:
+			continue
+		var i := _menu_ids.size()
+		var t := str(e.get("title", ""))
+		popup.add_radio_check_item("%s — %s" % [t if t != "" else UNTITLED, date_text(int(e.get("updated", 0)))], i)
+		popup.set_item_checked(popup.get_item_index(i), _chat != null and str(e.get("id", "")) == _chat.id)
+		_menu_ids.append(str(e.get("id", "")))
+
+
+func _on_chat_chosen(id: int) -> void:
+	if id >= 0 and id < _menu_ids.size():
+		chat_open_requested.emit(_menu_ids[id])
+
+
+func _ask_delete() -> void:
+	if _chat == null or _chat.is_empty():
+		return
+	delete_dialog.dialog_text = DELETE_TEXT % (_chat.title if _chat.title != "" else UNTITLED)
+	if is_inside_tree() and visible:
+		delete_dialog.popup_centered()
+
+
+func _on_delete_confirmed() -> void:
+	if _chat != null:
+		chat_delete_requested.emit(_chat.id)
+
+
 func _on_close_requested() -> void:
 	hide()
 	geometry_changed.emit()
@@ -336,13 +487,26 @@ func _refresh_header() -> void:
 	var tip := EXPAND_TIP if _compact else COMPACT_TIP
 	compact_button.set_meta(TutorStyle.ICON_META, tip)
 	TutorStyle.icon_button(compact_button, EXPAND_ICONS if _compact else COMPACT_ICONS, tip)
+	if _compact:
+		# Dalla barra la via del ritorno si vede: un pulsante vero, con icona e scritta.
+		compact_button.text = EXPAND_TEXT
+		compact_button.theme_type_variation = ""
+		compact_button.custom_minimum_size = Vector2.ZERO
+	chat_title.text = _chat.title if _chat != null and _chat.title != "" else UNTITLED
+	chat_title.tooltip_text = chat_title.text
+	for b in [compact_chat_button, new_chat_button, chats_button, delete_button]:
+		b.visible = not _compact
+		b.disabled = _busy
+	var empty := _chat == null or _chat.is_empty()
+	delete_button.disabled = _busy or empty
+	compact_chat_button.disabled = _busy or _chat == null or not _chat.can_compact(TutorChat.KEEP_MANUAL)
 	var status := ""
 	if _compact:
 		if _busy:
-			status = STATUS_BUSY
+			status = STATUS_COMPACTING if _compacting else STATUS_BUSY
 		elif _unseen:
 			status = STATUS_NEWS
-		elif ask_box.answer_card.visible:
+		elif ask_box.message_count() > 0:
 			status = STATUS_ANSWER
 	header_status.text = status
 	header_status.visible = status != ""

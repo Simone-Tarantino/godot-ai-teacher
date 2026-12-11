@@ -95,3 +95,20 @@ func test_json_with_prose_around_it_is_read() -> void:
 	var r := OpenAICompat.parse_response(200, body)
 	assert_true(r.ok)
 	assert_eq(int(r.data.a), 1)
+
+
+func test_history_goes_between_the_system_prompt_and_the_new_message() -> void:
+	var p := TutorProviders.entry("openai")
+	var history := [{"role": "user", "text": "D1", "images": [{"media_type": "image/jpeg", "data": "QUJD"}]},
+		{"role": "assistant", "text": "{\"title\":\"R1\"}", "images": []}]
+	var r := OpenAICompat.build_request(p, "k", "gpt-x", "SYS", "NUOVA", SCHEMA, [], history)
+	var b: Dictionary = JSON.parse_string(r.body)
+	assert_eq(b.messages.size(), 4)
+	assert_eq(b.messages[0], {"role": "system", "content": "SYS"})
+	assert_eq(b.messages[1].role, "user")
+	assert_eq(b.messages[1].content[0], {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,QUJD"}})
+	assert_eq(b.messages[1].content[1], {"type": "text", "text": "D1"})
+	assert_eq(b.messages[2], {"role": "assistant", "content": "{\"title\":\"R1\"}"})
+	assert_eq(b.messages[3], {"role": "user", "content": "NUOVA"})
+	var plain := OpenAICompat.build_request(p, "k", "gpt-x", "SYS", "NUOVA", SCHEMA)
+	assert_eq(JSON.parse_string(plain.body).messages.size(), 2, "without history: as before")

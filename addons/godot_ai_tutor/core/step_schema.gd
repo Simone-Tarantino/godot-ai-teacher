@@ -26,6 +26,7 @@ const MAX_FEEDBACK_CHARS := 600
 const MAX_BULLETS := 3
 const MAX_WHY_CHARS := 400
 const MAX_NOTES_CHARS := 1200
+const MAX_CHAT_SUMMARY_CHARS := 2000
 
 
 static func _obj(props: Dictionary) -> Dictionary:
@@ -106,6 +107,20 @@ static func explain_schema() -> Dictionary:
 ## Risposta a «Chiedi al tutor»: la stessa forma della spiegazione di un controllo.
 static func question_schema() -> Dictionary:
 	return explain_schema()
+
+
+## Riepilogo di compattazione di una chat di «Chiedi al tutor».
+static func chat_summary_schema() -> Dictionary:
+	return _obj({"summary": _str()})
+
+
+static func validate_chat_summary(d: Dictionary) -> Array[String]:
+	var errors: Array[String] = []
+	if not _is_filled(d.get("summary")):
+		errors.append("summary must be a non-empty string")
+	else:
+		_cap(errors, "summary", d.summary, MAX_CHAT_SUMMARY_CHARS)
+	return errors
 
 
 static func validate_outline(d: Dictionary) -> Array[String]:

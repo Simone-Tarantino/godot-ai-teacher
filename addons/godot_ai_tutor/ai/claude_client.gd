@@ -25,8 +25,11 @@ const ERR_UNREADABLE := "Risposta del modello non leggibile. Riprova."
 
 ## `images`: {"media_type", "data" (base64)} sent before the text, in order (TutorAttachments.images).
 ## Without images the user content stays a plain string, as before images existed.
+## `history`: earlier turns of a chat ({"role": "user"/"assistant", "text", "images"}, alternating, the
+## first a user turn, the last an assistant one: TutorChat.history), sent before the new user message,
+## which is always the last one (no assistant prefill).
 static func build_request(api_key: String, model: String, system: String, user: String, schema: Dictionary,
-		images: Array = []) -> Dictionary:
+		images: Array = [], history: Array = []) -> Dictionary:
 	var headers := PackedStringArray([
 		"content-type: application/json",
 		"x-api-key: " + api_key,
@@ -36,13 +39,26 @@ static func build_request(api_key: String, model: String, system: String, user: 
 		"model": model,
 		"max_tokens": 16000,
 		"system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
-		"messages": [{"role": "user", "content": user if images.is_empty() else _content(user, images)}],
+		"messages": turns(history, user, images, ClaudeClient._content),
 		"output_config": {"effort": "medium", "format": {"type": "json_schema", "schema": schema}},
 	}
 	if model in FALLBACK_MODELS:
 		body["fallbacks"] = "default"
 		headers.append("anthropic-beta: " + BETA_FALLBACK)
 	return {"url": URL, "headers": headers, "body": JSON.stringify(body)}
+
+
+## The `messages` list shared by both formats: `history`, then the new user message. A message with
+## images gets `content_of(text, images)`; one without keeps a plain string.
+static func turns(history: Array, user: String, images: Array, content_of: Callable) -> Array:
+	var out: Array = []
+	for m in history:
+		var imgs: Array = m.get("images", []) if m is Dictionary else []
+		var text := str(m.get("text", "")) if m is Dictionary else ""
+		out.append({"role": "assistant" if m is Dictionary and m.get("role") == "assistant" else "user",
+			"content": text if imgs.is_empty() else content_of.call(text, imgs)})
+	out.append({"role": "user", "content": user if images.is_empty() else content_of.call(user, images)})
+	return out
 
 
 static func _content(user: String, images: Array) -> Array:
@@ -125,8 +141,12 @@ static func cache_key(system: String, user: String, schema: Dictionary, version 
 ## served from the cache, "cached": true. `use_cache` false: neither read nor write the cache.
 ## `images` ({"media_type", "data"}, see build_request) go before the text; a request with images
 ## never touches the cache (its answer has no "key"), and the images are never stored anywhere.
-func ask(system: String, user: String, schema: Dictionary, use_cache := true, images: Array = []) -> Dictionary:
-	if not images.is_empty():
+## `history` (see build_request): the earlier turns of a chat; a request with history never touches
+## the cache either (only the first message of a chat does).
+func ask(system: String, user: String, schema: Dictionary, use_cache := true, images: Array = [],
+		history: Array = []) -> Dictionary:
+	var plain := images.is_empty() and history.is_empty()
+	if not plain:
 		use_cache = false
 	var cfg: Dictionary = settings_reader.call()
 	var key := str(cfg.get("api_key", "")).strip_edges()
@@ -148,8 +168,8 @@ func ask(system: String, user: String, schema: Dictionary, use_cache := true, im
 		await get_tree().process_frame
 		return {"ok": true, "data": hit, "error": "", "cached": true, "key": ckey}
 	var compat: bool = p.kind == "openai_compat"
-	var req := OpenAICompat.build_request(p, key, model, system, user, schema, images) if compat \
-		else build_request(key, model, system, user, schema, images)
+	var req := OpenAICompat.build_request(p, key, model, system, user, schema, images, history) if compat \
+		else build_request(key, model, system, user, schema, images, history)
 	# Without a schema enforced by the provider, unreadable JSON is asked for once more. Answers
 	# that parse but break the shape are TutorAI's job (validation and its own retry).
 	var tries := 2 if compat and p.json_mode == "json_object" else 1
@@ -166,7 +186,7 @@ func ask(system: String, user: String, schema: Dictionary, use_cache := true, im
 		if r.ok or r.error != ERR_UNREADABLE:
 			break
 	if r.ok:
-		r["key"] = ckey if images.is_empty() else ""
+		r["key"] = ckey if plain else ""
 		if use_cache and cache != null:
 			cache.put(ckey, r.data)
 	return r

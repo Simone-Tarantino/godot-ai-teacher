@@ -60,7 +60,7 @@ func test_the_question_is_in_the_panel_with_or_without_a_tutorial():
 	assert_true(box.field.is_visible_in_tree())
 	assert_eq(box.heading.text, "Chiedi al tutor")
 	assert_ne(box.field.placeholder_text, dock.request_field.placeholder_text, "distinct from Crea tutorial")
-	assert_false(box.answer_card.visible, "no answer yet")
+	assert_eq(box.message_count(), 0, "no answer yet")
 	assert_false(box.recording_row.visible)
 	assert_false(box.busy_label.visible)
 	var st := TutorialState.from_outline("r", {"title": "T", "steps": [{"id": "s0", "title": "A", "learn": "a"},
@@ -86,7 +86,7 @@ func test_send_emits_the_text_and_the_attachments():
 
 func test_enter_in_the_field_sends():
 	box.field.text = "Cos'è?"
-	box.field.text_submitted.emit("Cos'è?")
+	_enter()
 	assert_signal_emit_count(box, "ask_requested", 1)
 
 
@@ -109,7 +109,7 @@ func test_waiting_for_the_answer():
 	assert_true(box.busy_label.visible)
 	assert_eq(box.busy_label.text, "Il tutor sta pensando…")
 	box.field.text = "Cos'è?"
-	box.field.text_submitted.emit("Cos'è?")
+	_enter()
 	assert_signal_not_emitted(box, "ask_requested")
 	box.set_busy(false)
 	assert_false(box.send_button.disabled)
@@ -205,35 +205,80 @@ func test_recording_shows_seconds_and_a_stop_button():
 	assert_false(box.send_button.disabled)
 
 
-# --- Risposta ---
+# --- Risposta e conversazione ---
 
 
-func test_answer_in_its_own_card_then_closed():
+func _enter(shift := false) -> void:
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_ENTER
+	ev.pressed = true
+	ev.shift_pressed = shift
+	box.field.gui_input.emit(ev)
+
+
+func _chat(n: int, attachments := []) -> TutorChat:
+	var c := TutorChat.create(1)
+	for i in n:
+		c.add_exchange("Domanda %d" % i, attachments if i == 0 else [], _linked() if i == 0 else _answer(), 1)
+	return c
+
+
+func test_the_answer_joins_the_conversation_under_the_question():
 	box.field.text = "Cos'è?"
-	box.add_attachment(_att())
+	var a := _att()
+	box.add_attachment(a)
 	box.send_button.pressed.emit()
 	box.show_answer(_answer())
-	assert_true(box.answer_card.visible)
-	assert_eq(box.answer_title.text, "Il nodo Sprite2D")
-	assert_eq(box.answer_label.text, TutorText.to_bbcode("Mostra un'immagine.\n- Uno.\n- Due.", box.links()))
-	assert_true(box.try_box.visible)
-	assert_eq(box.try_label.text, TutorText.lead("Prova:", "Prova [b]questo[/b].", box.links()))
-	assert_false(box.try_label.text.contains("[b]questo"), "model brackets are made harmless")
+	assert_eq(box.message_count(), 2)
+	var card := box.last_card()
+	assert_not_null(card)
+	assert_true(card.visible)
+	assert_eq(card.title.text, "Il nodo Sprite2D")
+	assert_eq(card.body.text, TutorText.to_bbcode("Mostra un'immagine.\n- Uno.\n- Due.", box.links()))
+	assert_true(card.try_box.visible)
+	assert_eq(card.try_label.text, TutorText.lead("Prova:", "Prova [b]questo[/b].", box.links()))
+	assert_false(card.try_label.text.contains("[b]questo"), "model brackets are made harmless")
+	var bubble := box.messages.get_child(0)
+	assert_true(bubble is TutorAskBox.UserBubble)
+	assert_eq(bubble.text_label.text, "Cos'è?")
+	assert_eq(bubble.thumbs.get_child_count(), 1, "the thumbnail of what was sent")
 	assert_eq(box.field.text, "", "the question is done")
 	assert_eq(box.attachments.count(), 0, "attachments are emptied after the answer")
 	assert_eq(box.thumbs.get_child_count(), 0)
-	box.close_button.pressed.emit()
-	assert_false(box.answer_card.visible)
 
 
-func test_answer_stays_until_another_question():
-	box.show_answer(_answer())
-	dock.show_outline(null)
-	dock.set_busy(true)
-	assert_true(box.answer_card.visible, "tutorial changes leave it")
-	box.field.text = "Altra domanda"
+func test_a_new_question_keeps_the_earlier_answers():
+	box.field.text = "Prima"
 	box.send_button.pressed.emit()
-	assert_false(box.answer_card.visible, "a new question replaces it")
+	box.show_answer(_answer())
+	box.field.text = "Seconda"
+	box.send_button.pressed.emit()
+	box.show_answer(_linked())
+	assert_eq(box.message_count(), 4)
+	assert_eq(box.cards().size(), 2)
+	assert_true(box.cards()[0].visible, "the conversation stays readable")
+
+
+func test_text_typed_while_waiting_is_not_lost():
+	box.field.text = "Prima"
+	box.send_button.pressed.emit()
+	box.field.text = "Sto già scrivendo la prossima"
+	box.show_answer(_answer())
+	assert_eq(box.field.text, "Sto già scrivendo la prossima")
+
+
+func test_enter_sends_and_shift_enter_goes_to_a_new_line():
+	box.field.text = "Cos'è?"
+	_enter(true)
+	assert_signal_not_emitted(box, "ask_requested")
+	_enter()
+	assert_signal_emit_count(box, "ask_requested", 1)
+
+
+func test_the_field_is_capped_like_before():
+	box.field.text = "a".repeat(TutorPrompts.QUESTION_MAX + 20)
+	box.field.text_changed.emit()
+	assert_eq(box.field.text.length(), TutorPrompts.QUESTION_MAX)
 
 
 func test_errors_keep_the_question_and_the_attachments():
@@ -248,6 +293,84 @@ func test_errors_keep_the_question_and_the_attachments():
 	assert_false(box.status_label.visible, "a new attempt clears the error")
 
 
+func test_an_empty_chat_says_what_to_do():
+	assert_eq(box.message_count(), 0)
+	assert_true(box.empty_label.visible)
+	assert_eq(box.empty_label.text, TutorAskBox.EMPTY)
+	box.show_answer(_answer())
+	assert_false(box.empty_label.visible)
+	box.show_chat(TutorChat.create(1))
+	assert_true(box.empty_label.visible, "a new chat is empty again")
+	assert_eq(box.message_count(), 0)
+
+
+func test_a_reloaded_chat_shows_every_message_and_its_links_work():
+	var saved := TutorChat.from_dict(_chat(3).to_dict())
+	box.show_chat(saved)
+	assert_eq(box.message_count(), 6)
+	var first := box.cards()[0]
+	assert_string_contains(first.body.text, "[url=scene_dock.add_node_button]")
+	first.body.meta_clicked.emit("scene_dock.add_node_button")
+	assert_signal_emitted_with_parameters(box, "link_clicked", ["scene_dock.add_node_button"])
+	first.body.meta_clicked.emit("inventato")
+	assert_signal_emit_count(box, "link_clicked", 1, "only catalog ids without argument")
+
+
+func test_a_reloaded_question_says_which_attachments_it_had():
+	var saved := TutorChat.from_dict(_chat(1, [_att(), _att("file")]).to_dict())
+	box.show_chat(saved)
+	var bubble: TutorAskBox.UserBubble = box.messages.get_child(0)
+	assert_eq(bubble.thumbs.get_child_count(), 0, "no images on disk")
+	assert_true(bubble.attachments_label.visible)
+	assert_eq(bubble.attachments_label.text, TutorAskBox.ATTACHED % "1 screenshot dell'editor, 1 immagine dal disco")
+
+
+func test_a_compacted_chat_has_a_divider_and_stays_readable():
+	var c := _chat(5)
+	c.apply_summary("riassunto", 4)
+	box.show_chat(c)
+	assert_eq(box.message_count(), 10, "everything is still on screen")
+	var divider := box.messages.get_child(4)
+	assert_true(divider.has_meta("divider"))
+	assert_eq(divider.get_meta("divider_label").text, TutorAskBox.COMPACTED_LINE)
+	assert_eq(TutorAskBox.COMPACTED_LINE, "Conversazione compattata fin qui")
+
+
+func test_showing_another_chat_drops_the_highlight():
+	box.show_answer(_linked())
+	box.show_chat(_chat(1))
+	assert_signal_emit_count(box, "links_dropped", 2)
+	box.show_chat(_chat(1), false)
+	assert_signal_emit_count(box, "links_dropped", 2, "a re-render after a compaction keeps it")
+
+
+func test_the_view_follows_the_newest_message():
+	box.show_chat(_chat(12))
+	for i in 4:
+		await get_tree().process_frame
+	var bar := box.conversation.get_v_scroll_bar()
+	assert_gt(bar.max_value, bar.page, "the conversation is longer than the window")
+	assert_almost_eq(float(box.conversation.scroll_vertical), bar.max_value - bar.page, 2.0)
+
+
+func test_compacting_says_so_while_waiting():
+	box.set_compacting(true)
+	box.set_busy(true)
+	assert_eq(box.busy_label.text, TutorAskBox.COMPACTING)
+	box.set_compacting(false)
+	box.set_busy(true)
+	assert_eq(box.busy_label.text, TutorAskBox.BUSY)
+
+
+func test_a_notice_is_shown_until_the_next_question():
+	box.show_notice(TutorQuestion.COMPACT_FAILED)
+	assert_true(box.notice_label.visible)
+	assert_eq(box.notice_label.text, TutorQuestion.COMPACT_FAILED)
+	box.field.text = "Altra"
+	box.send_button.pressed.emit()
+	assert_false(box.notice_label.visible)
+
+
 # --- Icone ---
 
 
@@ -258,7 +381,7 @@ func test_icon_buttons_with_italian_tooltips():
 	var b := d.ask_box
 	b.add_attachment(_att())
 	for pair in [[b.attach_button, TutorAskBox.ATTACH_TOOLTIP], [b.stop_button, "Ferma la registrazione"],
-			[b.close_button, "Chiudi la risposta"], [b.remove_button(0), "Togli l'allegato"]]:
+			[b.remove_button(0), "Togli l'allegato"]]:
 		var btn: Button = pair[0]
 		assert_eq(btn.text, "", pair[1])
 		assert_not_null(btn.icon, pair[1])
@@ -271,7 +394,7 @@ func test_icon_buttons_with_italian_tooltips():
 
 func test_without_icons_nothing_is_empty():
 	box.add_attachment(_att())
-	for btn in [box.attach_button, box.stop_button, box.close_button, box.remove_button(0), box.send_button]:
+	for btn in [box.attach_button, box.stop_button, box.remove_button(0), box.send_button]:
 		assert_ne(btn.text, "")
 
 
@@ -333,49 +456,52 @@ func _linked() -> Dictionary:
 
 func test_answer_references_are_links_with_the_accent_colour() -> void:
 	box.show_answer(_linked())
-	var t := box.answer_label.text
+	var card := box.last_card()
+	var t := card.body.text
 	assert_string_contains(t, "[url=scene_dock.add_node_button]")
 	assert_string_contains(t, "[url=create_dialog.search]")
 	assert_string_contains(t, "[color=#%s]" % (dock.palette.accent as Color).to_html(false))
 	assert_false(t.contains("inventato"), "unknown ids lose the marker")
-	assert_string_contains(box.answer_label.get_parsed_text(), "Un nome a caso resta testo.")
-	assert_eq(box.answer_title.text, "Il pannello Scene", "the title shows the visible text only")
-	assert_false(box.try_box.visible, "nothing to try")
-	assert_false(box.answer_label.hint_underlined, "one underline, not two")
+	assert_string_contains(card.body.get_parsed_text(), "Un nome a caso resta testo.")
+	assert_eq(card.title.text, "Il pannello Scene", "the title shows the visible text only")
+	assert_false(card.try_box.visible, "nothing to try")
+	assert_false(card.body.hint_underlined, "one underline, not two")
 
 
 func test_clicking_a_reference_asks_to_show_it() -> void:
 	box.show_answer(_linked())
-	box.answer_label.meta_clicked.emit("scene_dock.add_node_button")
+	box.last_card().body.meta_clicked.emit("scene_dock.add_node_button")
 	assert_signal_emitted_with_parameters(box, "link_clicked", ["scene_dock.add_node_button"])
 	for bad in ["https://example.com", "scene_tree.node", "inventato", 3]:
-		box.answer_label.meta_clicked.emit(bad)
+		box.last_card().body.meta_clicked.emit(bad)
 	assert_signal_emit_count(box, "link_clicked", 1, "only catalog ids without argument")
 
 
 func test_a_cached_answer_has_the_same_links() -> void:
 	box.show_answer(_linked())
-	var fresh := box.answer_label.text
+	var fresh := box.last_card().body.text
 	var cached: Dictionary = JSON.parse_string(JSON.stringify(_linked()))
-	box.close_answer()
 	box.show_answer(cached)
-	assert_eq(box.answer_label.text, fresh)
+	assert_eq(box.last_card().body.text, fresh)
 
 
-func test_a_reference_that_cannot_be_shown_says_so_in_the_card() -> void:
+func test_a_reference_that_cannot_be_shown_says_so_in_its_card() -> void:
 	box.show_answer(_linked())
-	assert_false(box.link_note.visible)
+	box.show_answer(_answer())
+	var first := box.cards()[0]
+	var last := box.last_card()
+	assert_false(first.link_note.visible)
+	first.body.meta_clicked.emit("scene_dock")
 	box.show_link_note(TutorHighlights.LINK_NOT_VISIBLE)
-	assert_true(box.link_note.is_visible_in_tree())
-	assert_eq(box.link_note.text, TutorHighlights.LINK_NOT_VISIBLE)
+	assert_true(first.link_note.is_visible_in_tree(), "under the answer that was clicked")
+	assert_eq(first.link_note.text, TutorHighlights.LINK_NOT_VISIBLE)
+	assert_false(last.link_note.visible)
 	box.show_link_note("")
-	assert_false(box.link_note.visible)
+	assert_false(first.link_note.visible)
 	box.show_link_note("x")
 	box.show_answer(_answer())
-	assert_false(box.link_note.visible, "a new answer starts clean")
-	box.show_link_note("x")
-	box.close_answer()
-	assert_false(box.link_note.visible)
+	assert_false(first.link_note.visible, "a new answer starts clean")
+	assert_false(box.last_card().link_note.visible)
 
 
 func test_theme_change_redraws_the_links_in_the_new_accent() -> void:
@@ -383,10 +509,10 @@ func test_theme_change_redraws_the_links_in_the_new_accent() -> void:
 	var p := TutorStyle.palette()
 	p.accent = Color(0.9, 0.1, 0.1)
 	box.apply_style(p)
-	assert_string_contains(box.answer_label.text, "[color=#%s]" % p.accent.to_html(false))
+	assert_string_contains(box.last_card().body.text, "[color=#%s]" % p.accent.to_html(false))
 
 
-# --- Stessa grafica della scheda del passo ---
+# --- Stessa grafica della scheda del passo, un solo sfondo per blocco ---
 
 
 func _panel(c: Control) -> StyleBoxFlat:
@@ -395,7 +521,8 @@ func _panel(c: Control) -> StyleBoxFlat:
 
 func test_answer_card_looks_like_the_step_card() -> void:
 	box.show_answer(_answer())
-	var a := _panel(box.answer_card)
+	var card := box.last_card()
+	var a := _panel(card)
 	var s := _panel(dock.card)
 	assert_eq(a.bg_color, s.bg_color)
 	assert_eq(a.border_color, s.border_color)
@@ -403,28 +530,51 @@ func test_answer_card_looks_like_the_step_card() -> void:
 	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
 		assert_eq(a.get_content_margin(side), s.get_content_margin(side))
 	assert_eq(a.get_corner_radius(CORNER_TOP_LEFT), s.get_corner_radius(CORNER_TOP_LEFT))
-	assert_eq(box.answer_col.get_theme_constant("separation"), dock.card.get_child(0).get_theme_constant("separation"))
-	for pair in [[box.answer_title, dock.card.title], [box.answer_caption, dock.card.caption]]:
+	assert_eq(card.col.get_theme_constant("separation"), dock.card.get_child(0).get_theme_constant("separation"))
+	for pair in [[card.title, dock.card.title], [card.caption, dock.card.caption]]:
 		assert_eq(pair[0].get_theme_font_size("font_size"), pair[1].get_theme_font_size("font_size"))
 		assert_eq(pair[0].get_theme_color("font_color"), pair[1].get_theme_color("font_color"))
 		assert_eq(pair[0].get_theme_font("font"), pair[1].get_theme_font("font"))
-	assert_eq(box.answer_label.get_theme_font_size("normal_font_size"),
+	assert_eq(card.body.get_theme_font_size("normal_font_size"),
 		dock.card.explanation.get_theme_font_size("normal_font_size"))
-	assert_eq(box.answer_label.get_theme_constant("line_separation"),
+	assert_eq(card.body.get_theme_constant("line_separation"),
 		dock.card.explanation.get_theme_constant("line_separation"))
-	var t := _panel(box.try_box)
+	var t := _panel(card.try_box)
 	var h := _panel(dock.card.hint_box)
 	assert_eq(t.bg_color, h.bg_color)
 	assert_eq(t.border_color, h.border_color)
 	assert_eq(t.get_content_margin(SIDE_LEFT), h.get_content_margin(SIDE_LEFT))
-	assert_eq(box.answer_caption.text, TutorAskBox.ANSWER_CAPTION)
+	assert_eq(card.caption.text, TutorAnswerCard.CAPTION)
+	assert_eq(TutorAnswerCard.CAPTION, "RISPOSTA DEL TUTOR")
 
 
-func test_closing_or_replacing_the_answer_drops_its_highlight() -> void:
+## Il tema dell'editor dà ai RichTextLabel uno sfondo proprio: dentro una scheda o un
+## riquadro diventerebbe un secondo riquadro. I testi non ne hanno nessuno.
+func _no_background(r: RichTextLabel, what: String) -> void:
+	for state in ["normal", "focus"]:
+		assert_true(r.has_theme_stylebox_override(state), "%s %s" % [what, state])
+		assert_true(r.get_theme_stylebox(state) is StyleBoxEmpty, "%s %s" % [what, state])
+
+
+func test_try_it_is_a_single_box_and_the_body_has_no_box_of_its_own() -> void:
+	box.show_answer(_answer())
+	var card := box.last_card()
+	_no_background(card.try_label, "Prova")
+	_no_background(card.body, "body")
+	assert_true(card.try_box.get_theme_stylebox("panel") is StyleBoxFlat, "the one box, with the accent border")
+	assert_gt((card.try_box.get_theme_stylebox("panel") as StyleBoxFlat).border_width_left, 0)
+
+
+func test_the_step_card_texts_have_no_box_of_their_own_either() -> void:
+	for r in [dock.card.explanation, dock.card.hint_label, dock.card.feedback_label]:
+		_no_background(r, str(r.name))
+
+
+func test_a_new_answer_a_new_question_or_another_chat_drop_the_highlight() -> void:
 	box.show_answer(_linked())
 	assert_signal_emit_count(box, "links_dropped", 1, "a new answer replaces the old links")
-	box.close_button.pressed.emit()
-	assert_signal_emit_count(box, "links_dropped", 2)
 	box.field.text = "Altra domanda"
 	box.send_button.pressed.emit()
+	assert_signal_emit_count(box, "links_dropped", 2)
+	box.show_chat(TutorChat.create(1))
 	assert_signal_emit_count(box, "links_dropped", 3)

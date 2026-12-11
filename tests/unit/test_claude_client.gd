@@ -394,3 +394,53 @@ func test_compat_cache_file_holds_no_api_key_nor_schema_prompt():
 	assert_string_contains(text, "risposta")
 	for secret in ["sk-SEGRETA", "SISTEMA-UNICO", "MESSAGGIO-UNICO", "SCHEMA-UNICO"]:
 		assert_false(text.contains(secret), secret)
+
+
+# --- Conversazione a più turni («Chiedi al tutor» come chat) ---
+
+const HISTORY := [{"role": "user", "text": "D1", "images": [{"media_type": "image/jpeg", "data": "QUJD"}]},
+	{"role": "assistant", "text": "{\"title\":\"R1\"}", "images": []},
+	{"role": "user", "text": "D2", "images": []},
+	{"role": "assistant", "text": "{\"title\":\"R2\"}", "images": []}]
+
+
+func test_build_request_with_history_alternates_roles_and_ends_with_the_user():
+	var r := ClaudeClient.build_request("k", "claude-opus-5-5", "SYS", "NUOVA", {"type": "object"}, [], HISTORY)
+	var b: Dictionary = JSON.parse_string(r.body)
+	var roles: Array = b.messages.map(func(m): return m.role)
+	assert_eq(roles, ["user", "assistant", "user", "assistant", "user"])
+	assert_eq(b.messages[0].content[0].type, "image", "a turn's images stay before its text")
+	assert_eq(b.messages[0].content[1], {"type": "text", "text": "D1"})
+	assert_eq(b.messages[1].content, "{\"title\":\"R1\"}")
+	assert_eq(b.messages[2].content, "D2")
+	assert_eq(b.messages[4].content, "NUOVA", "the new message is last: no assistant prefill")
+	assert_eq(b.output_config.format.type, "json_schema", "still structured output")
+	assert_eq(b.system[0].text, "SYS")
+
+
+func test_build_request_without_history_is_unchanged():
+	var a := ClaudeClient.build_request("k", "claude-opus-5-5", "S", "U", {})
+	var b := ClaudeClient.build_request("k", "claude-opus-5-5", "S", "U", {}, [], [])
+	assert_eq(a.body, b.body)
+
+
+func test_a_follow_up_never_touches_the_cache():
+	var c := _cached_client()
+	_replies = [_ok('{"text":"uno"}'), _ok('{"text":"due"}')]
+	var r: Dictionary = await c.ask("s", "u", {}, true, [], HISTORY)
+	assert_true(r.ok); assert_eq(r.key, "")
+	assert_eq(c.cache.size(), 0, "not written")
+	c.cache.put(ClaudeClient.cache_key("s", "u", {}), {"text": "vecchia"})
+	r = await c.ask("s", "u", {}, true, [], HISTORY)
+	assert_eq(r.data.text, "due", "not read either")
+	assert_eq(_sent.size(), 2)
+	assert_eq(JSON.parse_string(_sent[0].body).messages.size(), 5)
+
+
+func test_a_follow_up_reaches_compatible_providers_with_the_history():
+	var c := _compat_client("openai")
+	_replies = [[HTTPRequest.RESULT_SUCCESS, 200, _compat_body('{"text":"ok"}')]]
+	var r: Dictionary = await c.ask("SYS", "NUOVA", {}, true, [], HISTORY)
+	assert_true(r.ok)
+	var roles: Array = JSON.parse_string(_sent[0].body).messages.map(func(m): return m.role)
+	assert_eq(roles, ["system", "user", "assistant", "user", "assistant", "user"])

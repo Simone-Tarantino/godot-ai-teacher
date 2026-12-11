@@ -98,11 +98,22 @@ func rephrase_step(tutorial_outline: Dictionary, step: Dictionary, comment: Stri
 ## ({} without a tutorial), the full snapshot and the attachments (TutorAttachments). Structured like
 ## `explain`. Without attachments it goes through the cache like the other calls; with attachments
 ## the images go to the client and the cache is neither read nor written.
-func question(text: String, step: Dictionary, snap: Dictionary, attachments: Array) -> Dictionary:
-	var user := TutorPrompts.question_user(text, step, snap, TutorAttachments.describe(attachments))
+## `history` (TutorChat.history): the earlier turns when the question continues a chat. Then the
+## message says so, and neither the cache nor the plain call is used; the first question of a chat is
+## the same request as before chats existed.
+func question(text: String, step: Dictionary, snap: Dictionary, attachments: Array, history: Array = []) -> Dictionary:
+	var user := TutorPrompts.question_user(text, step, snap, TutorAttachments.describe(attachments),
+		TutorPrompts.native_menu_bar(), not history.is_empty())
 	var images := TutorAttachments.images(attachments)
 	return await _validated(user, StepSchema.question_schema(), StepSchema.validate_question, false,
-		images.is_empty(), ClaudeClient.ERR_UNREADABLE, images)
+		images.is_empty() and history.is_empty(), ClaudeClient.ERR_UNREADABLE, images, history)
+
+
+## «Chiedi al tutor»: one summary of the chat's older `turns` (TutorChat messages) that also covers the
+## `previous` summary. Never cached: {"ok", "data": {"summary"}, "error"}.
+func compact_chat(previous: String, turns: Array) -> Dictionary:
+	return await _validated(TutorPrompts.chat_summary_user(previous, turns), StepSchema.chat_summary_schema(),
+		StepSchema.validate_chat_summary, false, false, ClaudeClient.ERR_UNREADABLE)
 
 
 # --- Call plumbing ---
@@ -120,10 +131,12 @@ static func _fail(msg: String) -> Dictionary:
 ## and the client's cache "key" ("" if none), which `_reject` uses and `_done` removes.
 ## `images` (TutorAttachments.images) reach the client only when there are some, so clients that
 ## know nothing about images keep working.
-func _ask(user: String, schema: Dictionary, use_cache: bool, images: Array = []) -> Dictionary:
+func _ask(user: String, schema: Dictionary, use_cache: bool, images: Array = [], history: Array = []) -> Dictionary:
 	var system := TutorPrompts.system_prompt(TutorSettings.level())
 	var r: Variant
-	if images.is_empty():
+	if not history.is_empty():
+		r = await _client.ask(system, user, schema, false, images, history)
+	elif images.is_empty():
 		r = await _client.ask(system, user, schema, use_cache)
 	else:
 		r = await _client.ask(system, user, schema, false, images)
@@ -158,15 +171,15 @@ func _typed(user: String, schema: Dictionary, is_well_formed: Callable, use_cach
 
 
 func _validated(user: String, schema: Dictionary, errors_of: Callable, is_step: bool, use_cache: bool,
-		fail_message := ERR_INVALID, images: Array = []) -> Dictionary:
-	var r := await _ask(user, schema, use_cache, images)
+		fail_message := ERR_INVALID, images: Array = [], history: Array = []) -> Dictionary:
+	var r := await _ask(user, schema, use_cache, images, history)
 	if not r.ok:
 		return r
 	var errors: Array[String] = errors_of.call(r.data)
 	if errors.is_empty():
 		return _done(r)
 	_reject(r)
-	r = await _ask(TutorPrompts.retry_user(user, r.data, errors), schema, use_cache, images)
+	r = await _ask(TutorPrompts.retry_user(user, r.data, errors), schema, use_cache, images, history)
 	if not r.ok:
 		return r
 	errors = errors_of.call(r.data)

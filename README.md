@@ -38,10 +38,15 @@ Il lavoro lo fai sempre tu. Il plugin:
   *Salta passo*, *Ho visto* o *L'ho fatto diversamente*);
 - non mostra la soluzione di un passo di codice se non la chiedi.
 
-Nel progetto scrive solo due cose:
+Nel progetto scrive solo tre cose:
 
 - l'avanzamento del tutorial, in `.godot_ai_tutor/progress.json` (insieme a un
   file `.gdignore` nella stessa cartella), cancellato quando il tutorial finisce;
+- le chat di [Chiedi al tutor](#chiedi-al-tutor-domande-e-allegati), una per
+  file JSON in `.godot_ai_tutor/chats/` (al massimo 50; mai immagini né API
+  key). La cartella contiene un `.gitignore` che esclude tutto e un
+  `.gdignore`, così le chat non finiscono nel repository né nel FileSystem di
+  Godot;
 - una riga di autoload in `project.godot`, `TutorGameProbe`, aggiunta quando
   l'editor carica il plugin (se manca) e tolta quando disattivi il plugin. Serve
   a catturare il gioco per gli allegati di
@@ -113,7 +118,9 @@ quindi non finisce nel tuo repository. Non scrivere la chiave in script o in
 file del progetto.
 
 Se usi git nel tuo progetto, aggiungi `.godot_ai_tutor/` al `.gitignore`: è
-l'avanzamento del tutorial, non va nel repository.
+l'avanzamento del tutorial, non va nel repository (le chat in
+`.godot_ai_tutor/chats/` sono già escluse dal `.gitignore` che il plugin mette
+nella loro cartella).
 
 ## Fornitori
 
@@ -224,14 +231,22 @@ la tua chiave. Cosa contengono dipende dall'azione (e non dal fornitore):
     inviati (nell'elenco dei percorsi compare solo il nome).
 - **Chiedi al tutor.** La domanda, il passo corrente (se c'è un tutorial in
   corso) e lo stato del progetto con gli script, come per la verifica di un
-  passo di codice. Se alleghi immagini, anche quelle (vedi sotto).
+  passo di codice. Se alleghi immagini, anche quelle (vedi sotto). Dalla
+  seconda domanda di una chat anche la conversazione fin lì (le tue domande e
+  le risposte del tutor, o il loro riepilogo se è stata compattata); passo e
+  stato del progetto vanno solo con la domanda nuova.
 - **Allegati.** Solo quelli che aggiungi tu a una domanda: screenshot o brevi
   video della finestra principale dell'editor (quindi tutto ciò che vi è
   visibile, compreso il testo degli script aperti) o del gioco in esecuzione,
   oppure un'immagine PNG/JPG scelta dal disco. Un video è inviato come
   fotogrammi a 0,5 s di distanza. Gli allegati restano solo in memoria: non
-  vengono scritti su disco, nell'avanzamento, nella cache o nell'Output, e si
-  svuotano quando arriva la risposta.
+  vengono scritti su disco, nell'avanzamento, nelle chat salvate, nella cache o
+  nell'Output, e si svuotano dal campo quando arriva la risposta. Le immagini
+  di una domanda viaggiano ancora con le domande successive della stessa chat
+  (al massimo 20 immagini per richiesta, le più vecchie lasciano il posto) finché
+  il loro turno non è compattato o la chat non viene riaperta da disco; da lì
+  in poi al loro posto va una nota come «[allegati non più disponibili: 1
+  screenshot dell'editor]».
 - **Esclusi.** Le cartelle `addons` (quindi anche GUT e il plugin stesso),
   `.godot`, `.godot_ai_tutor` e `.git` non sono né elencate né lette. I file
   generati da Godot `.import` e `.uid` (e i `.tmp`) non compaiono nemmeno
@@ -239,8 +254,9 @@ la tua chiave. Cosa contengono dipende dall'azione (e non dal fornitore):
 
 **Consenso.** La prima volta che premi *Crea tutorial* (o *Chiedi*) compare una finestra:
 «Per generare i tutorial e rispondere alle tue domande, il contenuto di
-questo progetto (scene, script, impostazioni) viene inviato ad Anthropic
-tramite la tua API key. Se a una domanda alleghi screenshot o video dello
+questo progetto (scene, script, impostazioni) e le conversazioni con il tutor
+(le tue domande e le sue risposte) vengono inviati ad Anthropic tramite la tua
+API key. Se a una domanda alleghi screenshot o video dello
 schermo dell'editor o del gioco, o immagini dal disco, vengono inviate anche
 quelle immagini. Vuoi continuare?» (con un altro fornitore la finestra nomina
 la sua azienda). Chi aveva già dato il consenso non lo deve ridare: ogni
@@ -275,8 +291,10 @@ pagata due volte:
   nel frattempo non è cambiato nulla (per esempio *Verifica* premuto due volte
   sullo stesso codice, o lo stesso passo richiesto dopo aver riaperto Godot).
   Basta una modifica, anche il nodo selezionato, per avere una risposta nuova.
-- **Chiedi al tutor**: una domanda senza allegati è riusata come le altre
-  (stessa domanda, stesso passo, stesso progetto). Con i riferimenti
+- **Chiedi al tutor**: la prima domanda di una chat, senza allegati, è riusata
+  come le altre (stessa domanda, stesso passo, stesso progetto); le domande
+  successive della chat (che portano la conversazione) e la compattazione non
+  leggono né scrivono mai la cache. Con i riferimenti
   cliccabili il messaggio di questa richiesta è cambiato, quindi le risposte
   salvate prima non vengono più ritrovate (le chiavi delle altre richieste non
   cambiano). Una domanda **con allegati
@@ -321,7 +339,8 @@ tema di Godot: passa il mouse sopra un'icona per leggerne il nome (tooltip).
 Restano scritti per esteso l'azione principale del passo (*Verifica* / *Ho
 visto*, con un segno di spunta davanti), *Crea tutorial*, *Rigenera* accanto
 al campo del commento e i pulsanti per cui nessuna icona è chiara (*L'ho
-fatto diversamente*, *Suggerimento*, *Mostra soluzione*). Fuori dall'editor,
+fatto diversamente*, *Suggerimento*, *Mostra soluzione*, *Compatta* nella
+finestra di «Chiedi al tutor»). Fuori dall'editor,
 o se un'icona mancasse, ogni pulsante mostra il suo testo. Nei punti sotto il
 README usa i nomi dei pulsanti, che sono anche i loro tooltip.
 
@@ -340,8 +359,11 @@ README usa i nomi dei pulsanti, che sono anche i loro tooltip.
 | freccia a destra / in giù accanto a «Passi» | *Mostra tutti i passi* / *Nascondi i passi* |
 | immagine (accanto alla domanda) | *Allega*: menu con screenshot e video dell'editor e del gioco, immagine dal disco |
 | quadrato (stop) | *Ferma la registrazione* (nella finestra; durante il video dell'editor anche nella barra del pannello) |
-| frecce verso una riga / frecce che si allontanano (nella finestra) | *Riduci a una barra* / *Espandi la finestra* |
-| croce (su una miniatura / sulla risposta) | *Togli l'allegato* / *Chiudi la risposta* |
+| frecce verso una riga / frecce che si allontanano (nella finestra) | *Riduci a una barra* / *Espandi la finestra* (da ridotta: pulsante con icona e scritta *Espandi*) |
+| foglio con il più (nella finestra) | *Nuova chat* |
+| orologio con la freccia (nella finestra) | *Chat salvate*: menu per riaprirne una |
+| cestino (nella finestra) | *Elimina questa chat* (con conferma) |
+| croce (su una miniatura) | *Togli l'allegato* |
 
 ## Come sono scritti i testi
 
@@ -401,23 +423,49 @@ tutor**, un separatore, l'interruttore dell'evidenziazione, un separatore e
 porta in primo piano) con un campo per una domanda libera su Godot, sul tuo
 progetto o su quello che vedi; il pannello resta tutto per il tutorial. È
 sempre disponibile, con o senza un tutorial in corso, anche mentre il tutor
-prepara un passo. Premi *Chiedi* (o `Invio`). La risposta compare sotto, in una scheda
-con la stessa grafica della scheda del passo (didascalia «RISPOSTA DEL TUTOR»,
-titolo, una frase, alcuni punti e «Prova:» in un riquadro a parte); resta
-finché non la chiudi (croce) o fai un'altra domanda. Non cambia il tutorial e
-non fa il lavoro al posto tuo: se chiedi il codice di un passo ti rimanda a
-*Suggerimento* e *Mostra soluzione*.
+prepara un passo. È una **chat**: puoi rispondere alla risposta e fare altre
+domande, e il tutor tiene conto di quanto vi siete detti. Scrivi in basso e
+premi *Chiedi* o `Invio` (`Maiusc+Invio` va a capo). I messaggi compaiono in
+ordine, i più recenti in basso, e la vista scorre in fondo quando ne arriva
+uno: la tua domanda (con le miniature degli allegati) e la risposta in una
+scheda con la stessa grafica della scheda del passo (didascalia «RISPOSTA DEL
+TUTOR», titolo, una frase, alcuni punti e «Prova:» in un riquadro unico con il
+bordo d'accento). Non cambia il tutorial e non fa il lavoro al posto tuo: se
+chiedi il codice di un passo ti rimanda a *Suggerimento* e *Mostra soluzione*.
+
+**Le chat.** Nell'intestazione della finestra, dopo il titolo della chat in
+corso (preso dalla prima risposta, «Nuova chat» finché non c'è), ci sono:
+*Compatta* (una parola: nessuna icona lo dice chiaramente), *Nuova chat*
+(foglio con il più), *Chat salvate* (orologio con la freccia: l'elenco con titolo, data e ora, quella
+aperta spuntata; scegline una per riaprirla e continuarla) ed *Elimina questa
+chat* (cestino, con conferma). Ogni chat è salvata a ogni risposta in
+`.godot_ai_tutor/chats/<id>.json`: testi, risposte, riepilogo, titolo e date,
+mai le immagini (solo il tipo di allegato) né la API key. Si tengono le 50 chat
+aggiornate più di recente; un file illeggibile o di una versione sconosciuta
+viene ignorato. Riaprendo l'editor ritrovi l'ultima chat. I riferimenti
+cliccabili funzionano in ogni risposta, anche nelle chat riaperte.
+
+**Compattazione.** Quando la conversazione che va al modello supera circa
+24.000 caratteri, dopo la risposta il tutor la compatta: una chiamata al
+modello riassume i turni vecchi in un riepilogo e gli ultimi 3 scambi restano
+interi (la finestra dice «Compatto la conversazione…»). Con *Compatta* lo fai
+subito, e resta intero solo l'ultimo scambio. Da lì in
+poi il modello riceve il riepilogo più i turni recenti; a schermo la
+conversazione resta tutta leggibile, con una riga «Conversazione compattata
+fin qui». Se la compattazione non riesce la chat continua con la cronologia
+intera e la finestra lo dice.
 
 **La finestra.** Non blocca l'editor: resta aperta mentre lavori, sopra la
 finestra dell'editor ma senza fermarla, e non si chiude cliccando altrove. Puoi
 spostarla e ridimensionarla; il contenuto scorre se la risposta è lunga. Il
-pulsante in alto a destra (*Riduci a una barra*) la riduce alla sola
-intestazione, che dice anche «Il tutor sta pensando…» o «Nuova risposta» /
-«Risposta pronta»; lo stesso pulsante (*Espandi la finestra*) la riporta alla
-dimensione di prima. Posizione, dimensione e stato ridotto si ricordano tra una
+pulsante in alto a destra (*Riduci a una barra*) la riduce a una barra con
+l'icona del tutor (la stessa di *Chiedi al tutor* nel pannello), «Tutor», il
+titolo della chat (accorciato con «…») e lo stato («sta pensando…»,
+«compatta la conversazione…», «nuova risposta» o «nessuna novità»); il
+pulsante *Espandi*, con icona e scritta, la riporta alla dimensione di prima. Posizione, dimensione e stato ridotto si ricordano tra una
 sessione e l'altra (impostazioni dell'editor, `godot_ai_tutor/ask_window/…`);
 se la posizione salvata non è più su nessuno schermo la finestra si ricentra.
-Chiuderla (X) la nasconde soltanto: domanda scritta, allegati, ultima risposta
+Chiuderla (X) la nasconde soltanto: domanda scritta, allegati, conversazione
 e domanda in attesa restano, e riaprendola li ritrovi; un riferimento
 evidenziato non si spegne. Se una risposta arriva mentre la finestra è chiusa
 o ridotta, l'icona *Chiedi al tutor* nel pannello prende il colore d'accento
@@ -436,8 +484,8 @@ visibile]]`; il plugin li trasforma in link dopo aver reso innocuo il testo, e
 un id che non è nel catalogo resta testo normale. Con un tutorial in corso il
 riferimento prende per un momento il posto dell'evidenziazione del passo.
 Il riferimento finisce quando clicchi l'elemento, quando l'elemento sparisce
-(finestra chiusa: la scheda lo dice in una riga) o quando chiudi la risposta o
-ne arriva un'altra; allora quella del passo riparte da dove era (dalla
+(finestra chiusa: la scheda lo dice in una riga), quando fai un'altra domanda,
+quando arriva una risposta nuova o quando cambi chat; allora quella del passo riparte da dove era (dalla
 successiva, se l'elemento cliccato era proprio quello del passo). L'interruttore
 dell'evidenziazione nella barra si accende mentre il riferimento è mostrato:
 spegnerlo (o `Esc`) toglie tutto, riaccenderlo rimette l'evidenziazione del
@@ -465,7 +513,7 @@ si nasconde, così non compare nell'immagine e non copre l'editor, e torna
 subito dopo; per le catture del gioco resta dov'è.
 
 Al massimo **5 allegati** per domanda (un video conta come uno): le miniature
-compaiono sotto il campo, ognuna con una croce per toglierla, e il contatore
+compaiono sopra il campo, ognuna con una croce per toglierla, e il contatore
 `n/5`; a 5 il pulsante si disattiva. Puoi anche inviare solo gli allegati,
 senza testo: la domanda diventa «Cosa vedi e cosa devo fare?». Le immagini
 sono ridotte prima dell'invio (lato lungo 1568 px, 1024 per i fotogrammi dei

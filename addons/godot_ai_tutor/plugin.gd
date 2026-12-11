@@ -2,7 +2,8 @@
 extends EditorPlugin
 ## Radice di composizione: crea le parti e collega i segnali. Le decisioni su
 ## consenso, API key e *Riprova* stanno in TutorFlow. Non scrive scene né
-## script: nel progetto scrive l'avanzamento, tramite il motore, e la riga
+## script: nel progetto scrive l'avanzamento, tramite il motore, le chat di
+## «Chiedi al tutor» in `.godot_ai_tutor/chats/` (ChatStore, mai immagini), e la riga
 ## dell'autoload TutorGameProbe in project.godot (aggiunta se manca, tolta
 ## quando il plugin viene disattivato: serve a catturare il gioco per gli
 ## allegati di «Chiedi al tutor»). Le preferenze vanno nelle impostazioni
@@ -145,8 +146,8 @@ func _build_tutor() -> void:
 	_timer.start()
 
 
-## «Chiedi al tutor»: la domanda passa dal cancello di TutorFlow ma non dal
-## motore; le catture arrivano da TutorCapture (editor) e, per il gioco, dal
+## «Chiedi al tutor»: una chat (TutorQuestion); ogni domanda passa dal cancello
+## di TutorFlow ma non dal motore; le catture arrivano da TutorCapture (editor) e, per il gioco, dal
 ## canale del debugger (TutorDebugger e l'autoload TutorGameProbe). Durante una
 ## cattura dell'editor la finestra si nasconde; lo stop del video è nella barra del pannello.
 func _build_question() -> void:
@@ -181,10 +182,22 @@ func _build_question() -> void:
 	_question.busy_changed.connect(_ask_window.set_busy)
 	_question.answered.connect(_ask_window.show_answer)
 	_question.failed.connect(_ask_window.show_question_error)
+	_question.chat_changed.connect(_ask_window.show_chat)
+	_question.compacting_changed.connect(_ask_window.set_compacting)
+	_question.compacted.connect(_ask_window.show_compacted)
+	_question.notice.connect(_ask_window.show_notice)
+	_ask_window.list_chats = _question.list_chats
+	_ask_window.new_chat_requested.connect(_question.new_chat)
+	_ask_window.chat_open_requested.connect(_question.open_chat)
+	_ask_window.chat_delete_requested.connect(_question.delete_chat)
+	_ask_window.compact_requested.connect(_question.compact_now)
 	box.link_clicked.connect(_on_answer_link)
 	box.links_dropped.connect(_highlights.cancel_link)
 	_highlights.link_note.connect(box.show_link_note)
 	_refresh_vision()
+	# Le chat si salvano nel progetto; all'apertura dell'editor si ritrova l'ultima.
+	_question.store_dir = ChatStore.DEFAULT_DIR
+	_question.restore_last()
 
 
 ## Un riferimento della risposta: lo si evidenzia come nei passi; "Cos'è questo?"

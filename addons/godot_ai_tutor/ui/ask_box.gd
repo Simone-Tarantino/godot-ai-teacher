@@ -1,32 +1,36 @@
 @tool
 class_name TutorAskBox
 extends VBoxContainer
-## «Chiedi al tutor»: una domanda libera, sempre disponibile (con o senza
-## tutorial in corso, anche mentre il motore lavora), con fino a 5 allegati
-## (screenshot e brevi video dell'editor o del gioco, immagini dal disco).
-## Sta nella finestra TutorAskWindow (non nel pannello del tutorial).
+## «Chiedi al tutor» come chat: la conversazione in alto (domande della persona e
+## risposte del tutor, in ordine, le più recenti in basso; scorre da sola in fondo
+## all'arrivo di un messaggio), il campo di scrittura e gli allegati in basso,
+## sempre visibili. Invio manda, Maiusc+Invio va a capo. Domande libere, sempre
+## disponibili (con o senza tutorial in corso, anche mentre il motore lavora), con
+## fino a 5 allegati (screenshot e brevi video dell'editor o del gioco, immagini
+## dal disco). Sta nella finestra TutorAskWindow.
 ## È solo una vista: emette le intenzioni come segnali e il plugin le porta a
-## TutorQuestion e a TutorCapture. La risposta compare qui sotto, in una
-## scheda propria, e resta finché la persona non la chiude o fa un'altra
-## domanda. Gli allegati restano in memoria e si svuotano con la risposta.
-## La scheda della risposta ha la grafica della scheda del passo (TutorStyle.card):
-## didascalia, titolo, testo, «Prova:» in un riquadro a parte. Gli elementi
-## dell'editor che la risposta nomina come `[[id|testo]]` sono link (TutorText):
-## cliccati emettono `link_clicked` e il plugin li evidenzia.
+## TutorQuestion e a TutorCapture. Gli allegati restano in memoria e si svuotano
+## con la risposta. Ogni risposta è una scheda (TutorAnswerCard) con la grafica
+## della scheda del passo; gli elementi dell'editor che nomina come `[[id|testo]]`
+## sono link (TutorText): cliccati emettono `link_clicked` e il plugin li
+## evidenzia, anche nelle chat ricaricate da disco.
 
 signal ask_requested(text: String, attachments: Array)
-## Un riferimento della risposta cliccato: `id` è un id di TutorPrompts.link_targets.
+## Un riferimento di una risposta cliccato: `id` è un id di TutorPrompts.link_targets.
 signal link_clicked(id: String)
-## La risposta mostrata si chiude o cambia: l'evidenziazione di un suo riferimento finisce.
+## Le risposte mostrate cambiano (risposta nuova, domanda nuova, altra chat):
+## l'evidenziazione di un riferimento finisce.
 signal links_dropped()
 ## kind: editor_shot, editor_video, game_shot, game_video, file.
 signal attach_requested(kind: String)
 signal stop_requested()
 
 const HEADING := "Chiedi al tutor"
-const PLACEHOLDER := "Fai una domanda su Godot o su quello che vedi"
+const PLACEHOLDER := "Fai una domanda su Godot o su quello che vedi (Maiusc+Invio per andare a capo)"
+const EMPTY := "Chiedi quello che vuoi su Godot o su ciò che vedi nell'editor: il tutor risponde qui e si ricorda della conversazione."
 const SEND := "Chiedi"
 const BUSY := "Il tutor sta pensando…"
+const COMPACTING := "Compatto la conversazione…"
 const ATTACH_LABEL := "Allega"
 const ATTACH_TOOLTIP := "Allega uno screenshot, un breve video o un'immagine (al massimo 5)"
 const ATTACH_FULL := "Hai già 5 allegati: togline uno per aggiungerne un altro."
@@ -36,8 +40,9 @@ const NO_VISION_SEND := "Il modello scelto (%s) non legge le immagini: scegline 
 const RECORDING := "Registrazione: %s s"
 const STOP := "Ferma la registrazione"
 const REMOVE := "Togli l'allegato"
-const CLOSE := "Chiudi la risposta"
-const ANSWER_CAPTION := "RISPOSTA DEL TUTOR"
+const QUESTION_CAPTION := "LA TUA DOMANDA"
+const ATTACHED := "Allegati: %s"
+const COMPACTED_LINE := "Conversazione compattata fin qui"
 const COUNTER := "%d/%d"
 ## Voci del menu «allega»: tipo, testo, icone dell'editor (verificate in Godot 4.5.1).
 const MENU := [
@@ -53,9 +58,57 @@ const THUMB_TIPS := {"editor_shot": "Screenshot dell'editor", "game_shot": "Scre
 	"file": "Immagine dal disco", "editor_video": "Video dell'editor: %d fotogrammi",
 	"game_video": "Video del gioco: %d fotogrammi"}
 const THUMB_SIZE := 48.0
+## Altezza minima del campo (righe visibili prima che cresca con il testo).
+const FIELD_HEIGHT := 56.0
+
+
+## Una domanda della persona nella conversazione: testo, miniature degli allegati
+## (solo in questa sessione) o, ricaricata da disco, l'elenco di cosa aveva allegato.
+class UserBubble extends PanelContainer:
+	var col := VBoxContainer.new()
+	var caption := Label.new()
+	var text_label := Label.new()
+	var thumbs := HFlowContainer.new()
+	var attachments_label := Label.new()
+
+	func _init(text: String, kinds: Array, pictures: Array) -> void:
+		caption.text = QUESTION_CAPTION
+		text_label.text = text
+		text_label.visible = text != ""
+		for l in [caption, text_label, attachments_label]:
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.custom_minimum_size.x = 1
+			col.add_child(l)
+		for t in pictures:
+			var pic := TextureRect.new()
+			pic.texture = t
+			pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			thumbs.add_child(pic)
+		thumbs.visible = not pictures.is_empty()
+		col.add_child(thumbs)
+		attachments_label.text = ATTACHED % TutorAttachments.label_of(kinds) if not kinds.is_empty() else ""
+		attachments_label.visible = pictures.is_empty() and not kinds.is_empty()
+		add_child(col)
+
+	func apply_style(p: Dictionary) -> void:
+		var s := TutorStyle.box(p, p["box"], Color(0, 0, 0, 0), TutorStyle.CARD_MARGIN * 0.7)
+		add_theme_stylebox_override("panel", s)
+		col.add_theme_constant_override("separation", TutorStyle.px(p, 4))
+		TutorStyle.label(caption, p, "caption")
+		TutorStyle.label(text_label, p, "body")
+		TutorStyle.label(attachments_label, p, "caption")
+		for pic in thumbs.get_children():
+			(pic as Control).custom_minimum_size = Vector2.ONE * TutorStyle.px(p, THUMB_SIZE)
+
 
 var heading := Label.new()
-var field := LineEdit.new()
+## La conversazione: scorre, il resto della finestra resta fermo.
+var conversation := ScrollContainer.new()
+## I messaggi, in ordine: UserBubble, TutorAnswerCard e la riga della compattazione.
+var messages := VBoxContainer.new()
+var empty_label := Label.new()
+var field := TextEdit.new()
 var attach_button := MenuButton.new()
 var send_button := Button.new()
 var thumbs := HFlowContainer.new()
@@ -64,45 +117,66 @@ var recording_row := HBoxContainer.new()
 var recording_label := Label.new()
 var stop_button := Button.new()
 var status_label := Label.new()
+var notice_label := Label.new()
 var busy_label := Label.new()
-var answer_card := PanelContainer.new()
-var answer_col := VBoxContainer.new()
-var answer_caption := Label.new()
-var answer_title := Label.new()
-## Frase e punti della risposta (BBCode di TutorText, con i link).
-var answer_label := RichTextLabel.new()
-## «Prova:», in un riquadro come il suggerimento del passo.
-var try_box := PanelContainer.new()
-var try_label := RichTextLabel.new()
-## Una riga che dice perché un riferimento cliccato non si può evidenziare.
-var link_note := Label.new()
-var close_button := Button.new()
 ## Gli allegati della domanda in preparazione (solo in memoria).
 var attachments := TutorAttachments.new()
 
 var _p: Dictionary
 var _busy := false
+var _compacting := false
 var _recording := ""
 var _game_ready := false
 var _vision := TutorProviders.VISION_YES
 var _vision_model := ""
 ## Perché la cattura del gioco non c'è (per esempio il nome dell'autoload è occupato); "" se c'è.
 var _game_unavailable := ""
-## Gli allegati della domanda in volo: la risposta toglie solo questi.
+## Gli allegati e il testo della domanda in volo: la risposta toglie solo questi.
 var _in_flight: Array = []
-## La risposta mostrata ({} se nessuna): si ridisegna al cambio di tema.
-var _answer := {}
+var _in_flight_text := ""
+## La scheda di cui è stato cliccato un riferimento (lì va la riga «non si può evidenziare»).
+var _link_card: TutorAnswerCard = null
 ## Gli id che possono diventare link (tutti quelli senza argomento: una risposta in
 ## cache resta valida anche su un'altra macchina; i menu di sistema li rifiuta il clic).
 var _link_ids: Array[String] = TutorPrompts.link_targets(false)
+## Un messaggio nuovo è arrivato: la vista va in fondo appena la sua altezza è nota.
+var _follow := false
 
 
 func _init(p := {}) -> void:
 	heading.text = HEADING
 	add_child(heading)
+	conversation.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	conversation.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	messages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	conversation.add_child(messages)
+	conversation.get_v_scroll_bar().changed.connect(_on_scroll_range)
+	empty_label.text = EMPTY
+	for l in [empty_label, status_label, notice_label, busy_label]:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 1
+	add_child(empty_label)
+	add_child(conversation)
+	busy_label.text = BUSY
+	for l in [busy_label, status_label, notice_label]:
+		add_child(l)
+	recording_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	recording_row.add_child(recording_label)
+	stop_button.text = STOP
+	stop_button.pressed.connect(stop_requested.emit)
+	recording_row.add_child(stop_button)
+	add_child(recording_row)
+	var strip := HBoxContainer.new()
+	thumbs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	strip.add_child(thumbs)
+	counter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	strip.add_child(counter)
+	add_child(strip)
 	field.placeholder_text = PLACEHOLDER
-	field.max_length = TutorPrompts.QUESTION_MAX
-	field.text_submitted.connect(func(_t: String) -> void: _on_send())
+	field.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	field.scroll_fit_content_height = true
+	field.gui_input.connect(_on_field_input)
+	field.text_changed.connect(_cap_field)
 	attach_button.text = ATTACH_LABEL
 	attach_button.flat = false
 	var popup := attach_button.get_popup()
@@ -112,31 +186,15 @@ func _init(p := {}) -> void:
 	popup.id_pressed.connect(_on_menu)
 	send_button.text = SEND
 	send_button.pressed.connect(_on_send)
-	add_child(TutorStyle.field_row(field, [attach_button, send_button]))
-	var strip := HBoxContainer.new()
-	thumbs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	strip.add_child(thumbs)
-	counter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	strip.add_child(counter)
-	add_child(strip)
-	recording_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	recording_row.add_child(recording_label)
-	stop_button.text = STOP
-	stop_button.pressed.connect(stop_requested.emit)
-	recording_row.add_child(stop_button)
-	add_child(recording_row)
-	for l in [status_label, busy_label]:
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size.x = 1
-		add_child(l)
-	busy_label.text = BUSY
-	_build_answer_card()
-	add_child(answer_card)
+	var row := TutorStyle.field_row(field, [attach_button, send_button])
+	for b in [attach_button, send_button]:
+		b.size_flags_vertical = Control.SIZE_SHRINK_END
+	add_child(row)
 	apply_style(p if not p.is_empty() else TutorStyle.palette())
-	answer_card.visible = false
 	recording_row.visible = false
 	busy_label.visible = false
 	_set_status("")
+	show_notice("")
 	_refresh()
 
 
@@ -146,22 +204,19 @@ func apply_style(p: Dictionary) -> void:
 	TutorStyle.label(heading, p, "section")
 	TutorStyle.label(counter, p, "caption")
 	TutorStyle.label(busy_label, p, "dim")
+	TutorStyle.label(empty_label, p, "dim")
 	TutorStyle.label(recording_label, p, "body")
+	TutorStyle.label(notice_label, p, "caption")
 	recording_label.add_theme_color_override("font_color", p.error)
 	status_label.add_theme_color_override("font_color", p.error)
-	TutorStyle.card(answer_card, answer_col, p)
-	TutorStyle.label(answer_caption, p, "caption")
-	TutorStyle.label(answer_title, p, "title")
-	TutorStyle.label(answer_label, p, "body")
-	TutorStyle.label(try_label, p, "body")
-	TutorStyle.label(link_note, p, "caption")
-	TutorStyle.tip_box(try_box, p)
-	if not _answer.is_empty():
-		_render_answer()
+	notice_label.add_theme_color_override("font_color", p.warning)
+	messages.add_theme_constant_override("separation", TutorStyle.px(p, TutorStyle.CARD_GAP * 2))
+	field.custom_minimum_size.y = TutorStyle.px(p, FIELD_HEIGHT)
+	for m in messages.get_children():
+		_style_message(m)
 	TutorStyle.primary_button(send_button, p)
 	TutorStyle.icon_button(attach_button, ATTACH_ICONS, _attach_tooltip())
 	TutorStyle.icon_button(stop_button, ["Stop"], STOP)
-	TutorStyle.icon_button(close_button, ["Close"], CLOSE)
 	var popup := attach_button.get_popup()
 	for i in MENU.size():
 		popup.set_item_icon(i, TutorStyle.editor_icon(MENU[i][2]))
@@ -223,26 +278,80 @@ func set_recording(kind: String, seconds: float) -> void:
 
 func set_busy(busy: bool) -> void:
 	_busy = busy
+	busy_label.text = COMPACTING if _compacting else BUSY
 	busy_label.visible = busy
 	if busy:
 		_set_status("")
 	_refresh()
 
 
-## La risposta (forma di StepSchema.question_schema): la domanda è conclusa,
-## campo e allegati si svuotano.
+## La richiesta in volo è una compattazione (cambia la scritta dell'attesa).
+func set_compacting(on: bool) -> void:
+	_compacting = on
+	busy_label.text = COMPACTING if on else BUSY
+
+
+## La risposta (forma di StepSchema.question_schema) entra nella conversazione sotto la
+## domanda che l'ha chiesta: campo e allegati di quella domanda si svuotano.
 func show_answer(data: Dictionary) -> void:
 	links_dropped.emit()
-	_answer = data.duplicate(true)
-	_render_answer()
-	show_link_note("")
-	answer_card.visible = true
-	field.text = ""
+	_clear_link_notes()
+	var question := TutorPrompts.clean_question(_in_flight_text)
+	if question != "" or not _in_flight.is_empty():
+		_add_message(UserBubble.new(question, TutorAttachments.kinds_of(_in_flight), _thumbs_of(_in_flight)))
+	_add_card(data)
+	if field.text == _in_flight_text:
+		field.text = ""
 	for a in _in_flight:
 		attachments.remove_same(a)
 	_in_flight = []
+	_in_flight_text = ""
 	_rebuild_thumbs()
 	_set_status("")
+
+
+## Tutta la chat `chat` (TutorChat), con la riga dove è stata compattata.
+## `drop_links` false: è la stessa chat ridisegnata (dopo una compattazione).
+func show_chat(chat: TutorChat, drop_links := true) -> void:
+	if drop_links:
+		links_dropped.emit()
+	_link_card = null
+	for c in messages.get_children():
+		messages.remove_child(c)
+		c.queue_free()
+	for i in chat.messages.size():
+		if i == chat.compacted and i > 0:
+			_add_message(_divider())
+		var m: Dictionary = chat.messages[i]
+		if m.get("role") == "user":
+			_add_message(UserBubble.new(str(m.get("text", "")), m.get("attachments", []), m.get("_thumbs", [])))
+		else:
+			_add_card(m.get("data", {}))
+	empty_label.visible = chat.is_empty()
+
+
+## Quanti messaggi (domande e risposte) ci sono nella conversazione.
+func message_count() -> int:
+	var n := 0
+	for c in messages.get_children():
+		if c is UserBubble or c is TutorAnswerCard:
+			n += 1
+	return n
+
+
+## Le schede delle risposte, in ordine.
+func cards() -> Array[TutorAnswerCard]:
+	var out: Array[TutorAnswerCard] = []
+	for c in messages.get_children():
+		if c is TutorAnswerCard:
+			out.append(c)
+	return out
+
+
+## L'ultima risposta, o null.
+func last_card() -> TutorAnswerCard:
+	var all := cards()
+	return all[-1] if not all.is_empty() else null
 
 
 ## Un errore della domanda o di una cattura: domanda e allegati restano per riprovare.
@@ -250,23 +359,22 @@ func show_error(message: String) -> void:
 	_set_status(message)
 
 
-func close_answer() -> void:
-	links_dropped.emit()
-	answer_card.visible = false
-	_answer = {}
-	answer_title.text = ""
-	answer_label.text = ""
-	try_label.text = ""
-	show_link_note("")
+## Un avviso che non è un errore (compattazione non riuscita): resta fino alla prossima domanda.
+func show_notice(text: String) -> void:
+	notice_label.text = text
+	notice_label.visible = text != ""
 
 
-## Perché il riferimento cliccato non si può evidenziare ("" toglie la riga).
+## Perché il riferimento cliccato non si può evidenziare ("" toglie la riga): sotto la
+## risposta di cui è stato cliccato (o l'ultima).
 func show_link_note(text: String) -> void:
-	link_note.text = text
-	link_note.visible = text != ""
+	_clear_link_notes()
+	var card := _link_card if is_instance_valid(_link_card) else last_card()
+	if card != null:
+		card.show_link_note(text)
 
 
-## Gli id e il colore dei link della risposta (vedi TutorText.to_bbcode).
+## Gli id e il colore dei link delle risposte (vedi TutorText.to_bbcode).
 func links() -> Dictionary:
 	return {"ids": _link_ids, "color": _p.get("accent", TutorStyle.FALLBACK.accent)}
 
@@ -274,49 +382,88 @@ func links() -> Dictionary:
 # --- Internals ---
 
 
-## Come la scheda del passo: didascalia (con *Chiudi* a destra), titolo, testo,
-## riquadro «Prova:», riga del riferimento non evidenziabile.
-func _build_answer_card() -> void:
-	var top := HBoxContainer.new()
-	answer_caption.text = ANSWER_CAPTION
-	answer_caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	answer_caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	top.add_child(answer_caption)
-	close_button.text = "Chiudi"
-	close_button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	close_button.pressed.connect(close_answer)
-	top.add_child(close_button)
-	answer_col.add_child(top)
-	for l in [answer_caption, answer_title, link_note]:
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size.x = 1
-	answer_col.add_child(answer_title)
-	for r in [answer_label, try_label]:
-		TutorStyle.rich_block(r)
-		r.meta_underlined = true
-		r.hint_underlined = false  # Il link è già sottolineato: niente seconda riga tratteggiata.
-		r.meta_clicked.connect(_on_meta_clicked)
-	answer_col.add_child(answer_label)
-	try_box.add_child(try_label)
-	answer_col.add_child(try_box)
-	answer_col.add_child(link_note)
-	answer_card.add_child(answer_col)
+func _add_message(c: Control) -> void:
+	messages.add_child(c)
+	_style_message(c)
+	empty_label.visible = false
+	_follow = true
+	_on_scroll_range()
 
 
-func _render_answer() -> void:
-	var parts := TutorText.explain_parts(_answer, links())
-	answer_title.text = parts.title
-	answer_title.visible = parts.title != ""
-	answer_label.text = parts.body
-	answer_label.visible = parts.body != ""
-	try_label.text = parts.try_it
-	try_box.visible = parts.try_it != ""
+func _add_card(data: Dictionary) -> void:
+	var card := TutorAnswerCard.new()
+	card.meta_clicked.connect(_on_meta_clicked.bind(card))
+	card.data = data.duplicate(true)
+	_add_message(card)
+
+
+func _style_message(c: Node) -> void:
+	if c is TutorAnswerCard:
+		(c as TutorAnswerCard).apply_style(_p, links())
+	elif c is UserBubble:
+		(c as UserBubble).apply_style(_p)
+	elif c.has_meta("divider"):
+		TutorStyle.label(c.get_meta("divider_label"), _p, "caption")
+
+
+func _divider() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	var label := Label.new()
+	label.text = COMPACTED_LINE
+	for i in 2:
+		var line := HSeparator.new()
+		line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(line)
+	row.add_child(label)
+	row.move_child(label, 1)
+	row.set_meta("divider", true)
+	row.set_meta("divider_label", label)
+	return row
+
+
+## La vista resta in fondo dopo un messaggio nuovo: l'altezza arriva con l'impaginazione.
+func _on_scroll_range() -> void:
+	if _follow:
+		var bar := conversation.get_v_scroll_bar()
+		conversation.scroll_vertical = int(bar.max_value)
+
+
+func _clear_link_notes() -> void:
+	for c in cards():
+		c.show_link_note("")
+
+
+static func _thumbs_of(list: Array) -> Array:
+	var out: Array = []
+	for a in list:
+		if a is Dictionary and a.get("thumb") is Texture2D:
+			out.append(a.thumb)
+	return out
 
 
 ## Solo gli id ammessi: il tag lo scrive TutorText, ma il clic si controlla di nuovo.
-func _on_meta_clicked(meta: Variant) -> void:
+func _on_meta_clicked(meta: Variant, card: TutorAnswerCard) -> void:
 	if meta is String and _link_ids.has(meta):
+		_link_card = card
 		link_clicked.emit(meta)
+
+
+## Invio manda, Maiusc+Invio va a capo (lo fa il campo).
+func _on_field_input(event: InputEvent) -> void:
+	var k := event as InputEventKey
+	if k == null or not k.pressed or k.echo or k.shift_pressed:
+		return
+	if k.keycode == KEY_ENTER or k.keycode == KEY_KP_ENTER:
+		if field.is_inside_tree():
+			field.accept_event()
+		_on_send()
+
+
+func _cap_field() -> void:
+	if field.text.length() > TutorPrompts.QUESTION_MAX:
+		field.text = field.text.left(TutorPrompts.QUESTION_MAX)
+		field.set_caret_line(field.get_line_count() - 1)
+		field.set_caret_column(field.get_line(field.get_line_count() - 1).length())
 
 
 func _on_send() -> void:
@@ -327,9 +474,12 @@ func _on_send() -> void:
 	if attachments.count() > 0 and _vision == TutorProviders.VISION_NO:
 		_set_status(NO_VISION_SEND % _vision_model)
 		return
-	close_answer()
+	links_dropped.emit()
+	_clear_link_notes()
 	_set_status("")
+	show_notice("")
 	_in_flight = attachments.items()
+	_in_flight_text = field.text
 	ask_requested.emit(field.text, _in_flight.duplicate())
 
 
