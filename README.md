@@ -140,8 +140,16 @@ di usare un progetto con contenuti riservati.
 ## Come funziona un tutorial
 
 1. Scrivi cosa vuoi imparare nel campo del pannello e premi *Crea tutorial*.
-   Compare la scaletta: i titoli dei passi. Il passo corrente è segnato •.
-2. Il passo corrente viene dettagliato: una spiegazione e, se possibile,
+   Il pannello ha due zone distinte. In alto il **Percorso**, la mappa del
+   tutorial: il titolo, «Passo 2 di 12» con una barra di avanzamento e
+   l'elenco dei passi dietro *Mostra tutti i passi* (ripiegato finché c'è un
+   passo da fare). Nell'elenco i passi fatti hanno un ✓ verde e il testo
+   attenuato, quelli saltati la nota «(saltato)», il passo corrente è in
+   evidenza con →, i futuri sono numerati («3.»).
+2. Sotto, la scheda del **passo corrente**, con il bordo colorato a sinistra:
+   «PASSO 2 DI 12», il titolo, «Cosa impari», la sezione **Perché** (il
+   concetto) e la sezione **Cosa fare** (le azioni, numerate, una per riga);
+   nei passi di codice anche script, scopo e concetti. Se possibile c'è anche
    un'evidenziazione. L'editor si scurisce attorno al controllo da usare, con
    un fumetto; i click fuori dal ritaglio sono bloccati. I pannelli del tutor
    restano sempre usabili.
@@ -156,12 +164,16 @@ di usare un progetto con contenuti riservati.
      dice se raggiunge lo scopo; se no, spiega cosa non va senza darti la
      soluzione.
    - **`observe`**: da guardare (per esempio il pannello Output). Ha solo *Ho
-     visto* e *Salta passo*. Il passo è segnato 👁.
+     visto* e *Salta passo*. Il passo è segnato «(visto)».
 4. Pulsanti del passo:
    Quali pulsanti compaiono dipende dal tipo di passo: `action` ha
    *Verifica*, *L'ho fatto diversamente* e *Salta passo*; `code` ha anche
    *Suggerimento* e *Mostra soluzione*; `observe` ha solo *Ho visto* e *Salta
-   passo*.
+   passo*. *Verifica* (o *Ho visto*) è il pulsante principale, colorato e per
+   primo; *Salta passo* è il meno evidente. L'esito di *Verifica*, della
+   revisione del codice o del giudizio compare in un riquadro della scheda che
+   comincia con «Non ancora:» (o «Fatto:»); i suggerimenti hanno un riquadro
+   loro.
    - *Verifica*: controlla il passo ora.
    - *Suggerimento*: tre livelli, uno per click. 1, un indizio sul concetto; 2,
      la struttura da seguire a parole; 3, un frammento parziale, mai completo.
@@ -171,22 +183,24 @@ di usare un progetto con contenuti riservati.
      copiare: si ricopia a mano. Dopo averla scritta, *Verifica* chiude il
      passo.
    - *L'ho fatto diversamente*: descrivi cosa hai fatto e perché (facoltativo).
-     Claude giudica. Se l'obiettivo è raggiunto, il passo è segnato ≠ e la
+     Claude giudica. Se l'obiettivo è raggiunto, il passo è segnato «(fatto
+     diversamente)» e la
      scaletta può cambiare per seguire la tua strada. Se no, ti dice cosa manca
      e il passo resta aperto.
    - *Salta passo*: sempre disponibile, anche quando il passo non è stato
-     preparato (accanto a *Riprova*); il passo è segnato ↷. La scaletta può
+     preparato (accanto a *Riprova*); il passo è segnato «(saltato)». La scaletta può
      essere rivista se il passo saltato serviva ai successivi.
 5. *Nascondi evidenziazione* (nella barra in alto del pannello) toglie la
    maschera; il passo resta con il solo testo. Anche il tasto `Esc` la toglie
    (solo quella: l'`Esc` non fa altro nell'editor e non chiude le finestre di
-   dialogo). In entrambi i casi il pannello dice «Hai nascosto
-   l'evidenziazione: segui il testo.» e offre *Mostra evidenziazione*, che la
+   dialogo). In entrambi i casi la scheda mostra la sezione **Dove guardare**:
+   «Hai nascosto l'evidenziazione.» in piccolo, i testi delle evidenziazioni
+   del passo in elenco e il piccolo pulsante *Mostra evidenziazione*, che la
    rimette ripartendo dalla prima evidenziazione del passo. Anche spegnere
    *Cos'è questo?* rimette le evidenziazioni che la modalità aveva fermato.
-6. Se un controllo non si trova, il passo mostra «Evidenziazione non
-   disponibile per questo passo: segui il testo.» con il testo di
-   quell'evidenziazione: niente evidenziazione piuttosto di una sbagliata. Le
+6. Se un controllo non si trova, la sezione **Dove guardare** dice
+   «Evidenziazione non disponibile per questo passo.» ed elenca i testi delle
+   evidenziazioni, compreso quello mancante: niente evidenziazione piuttosto di una sbagliata. Le
    evidenziazioni successive non si fermano: appena il loro controllo si trova
    (per esempio dopo che hai aperto a mano la finestra indicata) compaiono.
 7. Se chiudi Godot a metà, alla riapertura il pannello mostra la stessa

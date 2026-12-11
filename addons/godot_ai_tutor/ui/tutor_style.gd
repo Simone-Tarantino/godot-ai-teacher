@@ -1,0 +1,127 @@
+@tool
+class_name TutorStyle
+extends RefCounted
+## Colori e font del pannello Tutor. Nell'editor vengono dal suo tema (colore
+## d'accento, font in grassetto, colori di base e di stato), così il pannello
+## segue il tema chiaro o scuro; fuori dall'editor (test, avvii con `-s`) si usano
+## le costanti qui sotto. Solo override di tema: niente immagini né emoji.
+
+const FALLBACK := {
+	"accent": Color(0.44, 0.73, 0.98),
+	"success": Color(0.45, 0.86, 0.5),
+	"warning": Color(1.0, 0.78, 0.3),
+	"error": Color(1.0, 0.35, 0.35),
+	"text": Color(0.88, 0.89, 0.91),
+	"base": Color(0.13, 0.15, 0.18),
+	"card": Color(0.1, 0.11, 0.14),
+}
+## Chiave della tavolozza -> nome del colore nel tipo "Editor" del tema dell'editor.
+const EDITOR_COLORS := {
+	"accent": "accent_color", "success": "success_color", "warning": "warning_color",
+	"error": "error_color", "text": "font_color", "base": "base_color", "card": "dark_color_1",
+}
+const TITLE_SCALE := 1.25
+const SMALL_SCALE := 0.85
+## Quanto il testo attenuato si avvicina allo sfondo: abbastanza per distinguerlo,
+## non tanto da perdere contrasto (circa 6:1 sul tema scuro predefinito).
+const DIM_MIX := 0.32
+
+
+## Tavolozza: colori (accent, success, warning, error, text, base, card, dim, box,
+## on_accent), "bold" (Font), "size" (dimensione del testo normale), "scale".
+static func palette() -> Dictionary:
+	var p := FALLBACK.duplicate()
+	p["bold"] = null
+	p["size"] = ThemeDB.fallback_font_size
+	p["scale"] = 1.0
+	var theme: Theme = _editor_theme()
+	if theme != null:
+		for key in EDITOR_COLORS:
+			if theme.has_color(EDITOR_COLORS[key], "Editor"):
+				p[key] = theme.get_color(EDITOR_COLORS[key], "Editor")
+		if not theme.has_color("font_color", "Editor") and theme.has_color("font_color", "Label"):
+			p["text"] = theme.get_color("font_color", "Label")
+		if theme.has_font("bold", "EditorFonts"):
+			p["bold"] = theme.get_font("bold", "EditorFonts")
+		if theme.has_font_size("main_size", "EditorFonts"):
+			p["size"] = theme.get_font_size("main_size", "EditorFonts")
+		p["scale"] = EditorInterface.get_editor_scale()
+	if p["bold"] == null:
+		var bold := FontVariation.new()
+		bold.base_font = ThemeDB.fallback_font
+		bold.variation_embolden = 0.8
+		p["bold"] = bold
+	var text: Color = p["text"]
+	p["dim"] = text.lerp(p["card"], DIM_MIX)
+	p["box"] = (p["card"] as Color).lerp(text, 0.06)
+	p["on_accent"] = Color(0.08, 0.09, 0.11) if (p["accent"] as Color).get_luminance() > 0.5 else Color.WHITE
+	return p
+
+
+static func _editor_theme() -> Theme:
+	if not Engine.is_editor_hint():
+		return null
+	return EditorInterface.get_editor_theme()
+
+
+static func px(p: Dictionary, value: float) -> int:
+	return roundi(value * float(p["scale"]))
+
+
+## Ruoli del testo: title (grassetto, più grande), heading (grassetto), body,
+## dim (attenuato), caption (piccolo e attenuato), small (piccolo, colore normale).
+static func label(l: Control, p: Dictionary, role: String) -> void:
+	var size: int = p["size"]
+	var color: Color = p["text"]
+	match role:
+		"title":
+			size = roundi(size * TITLE_SCALE)
+			l.add_theme_font_override("font", p["bold"])
+		"heading":
+			l.add_theme_font_override("font", p["bold"])
+		"dim":
+			color = p["dim"]
+		"caption":
+			size = roundi(size * SMALL_SCALE)
+			color = p["dim"]
+		"small":
+			size = roundi(size * SMALL_SCALE)
+	l.add_theme_font_size_override("font_size" if l is Label or l is Button else "normal_font_size", size)
+	l.add_theme_color_override("font_color" if l is Label or l is Button else "default_color", color)
+
+
+## Riquadro con sfondo e, se `border` ha alfa, un bordo sinistro di quel colore.
+static func box(p: Dictionary, bg: Color, border := Color(0, 0, 0, 0), margin := 8.0) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.set_corner_radius_all(px(p, 3))
+	s.set_content_margin_all(px(p, margin))
+	if border.a > 0.0:
+		s.border_color = border
+		s.border_width_left = px(p, 4)
+		s.content_margin_left += s.border_width_left
+	return s
+
+
+## Azione principale: sfondo d'accento, testo in grassetto a contrasto.
+static func primary_button(b: Button, p: Dictionary) -> void:
+	var accent: Color = p["accent"]
+	var looks := {"normal": accent, "hover": accent.lightened(0.12), "pressed": accent.darkened(0.15),
+		"disabled": Color(accent, 0.35)}
+	var focus := StyleBoxFlat.new()
+	focus.draw_center = false
+	focus.border_color = p["text"]
+	focus.set_border_width_all(maxi(1, px(p, 1)))
+	focus.set_corner_radius_all(px(p, 3))
+	b.add_theme_stylebox_override("focus", focus)
+	for state in looks:
+		var s := box(p, looks[state], Color(0, 0, 0, 0), 0)
+		s.content_margin_left = px(p, 12)
+		s.content_margin_right = px(p, 12)
+		s.content_margin_top = px(p, 4)
+		s.content_margin_bottom = px(p, 4)
+		b.add_theme_stylebox_override(state, s)
+	b.add_theme_font_override("font", p["bold"])
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(c, p["on_accent"])
+	b.add_theme_color_override("font_disabled_color", Color(p["on_accent"], 0.6))

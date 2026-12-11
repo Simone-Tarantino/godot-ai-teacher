@@ -1,6 +1,7 @@
 extends GutTest
 
-const TEXT_ONLY := "Evidenziazione non disponibile per questo passo: segui il testo."
+const TEXT_ONLY := "Evidenziazione non disponibile per questo passo."
+const HIDDEN := "Hai nascosto l'evidenziazione."
 const VERSION_WARNING := "Plugin provato con Godot 4.5: alcune evidenziazioni potrebbero mancare."
 const SOLUTION_CONFIRM := "Vuoi davvero vedere la soluzione? Provare ancora o chiedere un suggerimento ti insegna di più."
 const CONSENT := "Per generare i tutorial, il contenuto di questo progetto (scene, script, impostazioni) viene inviato ad Anthropic tramite la tua API key. Vuoi continuare?\n\nLa scelta vale per tutti i progetti aperti con questo editor; puoi revocarla in Impostazioni."
@@ -33,6 +34,7 @@ func _step(kind: String, highlights := HL) -> Dictionary:
 	var check_type: String = {"action": "node_exists", "code": "ai_code", "observe": "manual_seen"}[kind]
 	return {"id": "s0", "title": "Aggiungi il personaggio", "learn": "nodi", "status": "pending",
 		"detail": {"explanation": "Crea un nodo CharacterBody2D.", "kind": kind, "highlights": highlights,
+			"instructions": ["Clicca + nel pannello Scene.", "Cerca CharacterBody2D.", "Premi Create."],
 			"check": {"type": check_type},
 			"code": {"script_path": "res://player.gd" if kind == "code" else "", "goal": "muovere il personaggio",
 				"concepts": ["Input.get_vector", "move_and_slide"]}}}
@@ -108,25 +110,77 @@ func test_create_after_finished_needs_no_confirmation() -> void:
 # --- Outline ---
 
 
-func test_outline_shows_every_status_mark() -> void:
+func _rows() -> Array:
+	return dock.outline_list.get_children().filter(func(r: Node) -> bool: return r.has_meta("tutor_row"))
+
+
+func _row_text(row: Node) -> String:
+	return (row.find_child("Mark", true, false) as Label).text + " " + (row.find_child("Title", true, false) as Label).text
+
+
+func test_outline_rows_mark_every_status() -> void:
 	dock.show_outline(_state(["done", "done_differently", "skipped", "seen", "pending", "pending"], 4))
-	var text: String = dock.outline_label.text
-	assert_string_contains(text, "Personaggio 2D")
-	assert_string_contains(text, "✓ Passo 0")
-	assert_string_contains(text, "≠ Passo 1")
-	assert_string_contains(text, "↷ Passo 2")
-	assert_string_contains(text, "👁 Passo 3")
-	assert_string_contains(text, "• Passo 4")
-	assert_false(text.contains("• Passo 5"))
-	assert_string_contains(text, "Passo 5")
+	assert_eq(dock.outline_title.text, "Personaggio 2D")
+	var rows := _rows()
+	assert_eq(rows.map(func(r: Node) -> String: return r.get_meta("tutor_row")),
+		["done", "done_differently", "skipped", "seen", "current", "future"])
+	assert_string_contains(_row_text(rows[0]), "✓ Passo 0")
+	assert_string_contains(_row_text(rows[1]), "Passo 1")
+	assert_string_contains(_row_text(rows[1]), "diversamente")
+	assert_string_contains(_row_text(rows[2]), "saltato")
+	assert_string_contains(_row_text(rows[3]), "visto")
+	assert_string_contains(_row_text(rows[5]), "6. Passo 5")
+	for r in rows:
+		for c in r.find_children("*", "Label", true, false):
+			assert_false((c as Label).text.contains("👁"), "no emoji that needs a fallback font")
+
+
+func test_only_the_current_row_is_marked_current_and_stands_out() -> void:
+	dock.show_outline(_state(["done", "pending", "pending"], 1))
+	var current := _rows().filter(func(r: Node) -> bool: return r.get_meta("tutor_row") == "current")
+	assert_eq(current.size(), 1)
+	var title: Label = current[0].find_child("Title", true, false)
+	assert_eq(title.text, "Passo 1")
+	assert_true(title.has_theme_font_override("font"), "bold")
+	assert_eq(title.get_theme_color("font_color"), dock.palette.accent)
+	assert_true(current[0].get_theme_stylebox("panel") is StyleBoxFlat, "row background")
+	var done_title: Label = _rows()[0].find_child("Title", true, false)
+	assert_ne(done_title.get_theme_color("font_color"), dock.palette.text, "done text is dimmed")
+	var done_mark: Label = _rows()[0].find_child("Mark", true, false)
+	assert_eq(done_mark.get_theme_color("font_color"), dock.palette.success, "green check")
+
+
+func test_outline_progress_and_folded_list_with_an_active_step() -> void:
+	dock.show_outline(_state(["done", "skipped", "pending", "pending"], 2))
+	assert_eq(dock.progress_label.text, "Passo 3 di 4")
+	assert_eq(dock.progress_bar.max_value, 4.0)
+	assert_eq(dock.progress_bar.value, 2.0, "done and skipped steps")
+	var toggle := dock.get_button("outline_toggle")
+	assert_true(toggle.is_visible_in_tree())
+	assert_eq(toggle.text, "Mostra tutti i passi")
+	assert_false(dock.outline_list.is_visible_in_tree(), "folded by default")
+	_press("outline_toggle")
+	assert_true(dock.outline_list.is_visible_in_tree())
+	assert_eq(toggle.text, "Nascondi i passi")
+	dock.show_outline(_state(["done", "skipped", "done", "pending"], 3))
+	assert_true(dock.outline_list.is_visible_in_tree(), "the choice stays while the tutorial goes on")
+	_press("outline_toggle")
+	assert_false(dock.outline_list.is_visible_in_tree())
+	assert_eq(toggle.text, "Mostra tutti i passi")
+
+
+func test_outline_toggle_works_while_busy() -> void:
+	dock.show_outline(_state(["pending", "pending"], 0))
+	dock.set_busy(true)
+	assert_false(dock.get_button("outline_toggle").disabled)
 
 
 func test_outline_null_returns_to_empty_state() -> void:
 	dock.show_outline(_state(["pending", "pending"], 0))
 	dock.show_step(_step("action"))
 	dock.show_outline(null)
-	assert_eq(dock.outline_label.text, "")
-	assert_false(dock.outline_label.is_visible_in_tree())
+	assert_false(dock.outline_box.is_visible_in_tree())
+	assert_eq(_rows(), [])
 	assert_eq(_visible_step_buttons(), [])
 	assert_false(dock.explanation.is_visible_in_tree())
 	dock.request_field.text = "nuovo"
@@ -167,6 +221,74 @@ func test_step_shows_title_and_explanation() -> void:
 	dock.show_step(_step("action"))
 	assert_string_contains(dock.step_title.text, "Aggiungi il personaggio")
 	assert_eq(dock.explanation.text, "Crea un nodo CharacterBody2D.")
+	assert_false(dock.explanation.bbcode_enabled)
+
+
+func test_card_caption_learn_and_bold_title() -> void:
+	dock.show_outline(_state(["done", "pending", "pending"], 1))
+	var step: Dictionary = _step("action")
+	step.id = "s1"
+	dock.show_step(step)
+	var card: TutorStepCard = dock.card
+	assert_eq(card.caption.text, "PASSO 2 DI 3")
+	assert_true(card.title.has_theme_font_override("font"), "bold title")
+	assert_gt(card.title.get_theme_font_size("font_size"), card.learn.get_theme_font_size("font_size"))
+	assert_true(card.learn.is_visible_in_tree())
+	assert_eq(card.learn.text, "Cosa impari: nodi")
+	assert_ne(card.learn.get_theme_color("font_color"), dock.palette.text, "dimmed")
+	var panel := card.get_theme_stylebox("panel") as StyleBoxFlat
+	assert_not_null(panel, "card has its own background")
+	assert_gt(panel.border_width_left, 0)
+	assert_eq(panel.border_color, dock.palette.accent)
+
+
+func test_why_and_numbered_instructions() -> void:
+	dock.show_step(_step("action"))
+	var card: TutorStepCard = dock.card
+	assert_eq(card.why_heading.text, "Perché")
+	assert_true(card.why_heading.is_visible_in_tree())
+	assert_eq(card.todo_heading.text, "Cosa fare")
+	assert_true(card.todo_heading.is_visible_in_tree())
+	var lines: Array = card.instructions.get_children().map(func(l: Label) -> String: return l.text)
+	assert_eq(lines, ["1. Clicca + nel pannello Scene.", "2. Cerca CharacterBody2D.", "3. Premi Create."])
+	dock.show_step(_step("observe"))
+	assert_eq(card.instructions.get_child_count(), 3, "rebuilt, not appended")
+
+
+func test_old_detail_without_instructions_shows_one_section() -> void:
+	var step := _step("action")
+	step.detail.erase("instructions")
+	step.detail.explanation = "Apri il menu Scene, scegli Save Scene e premi Save."
+	dock.show_step(step)
+	var card: TutorStepCard = dock.card
+	assert_eq(dock.explanation.text, "Apri il menu Scene, scegli Save Scene e premi Save.")
+	assert_true(card.why_heading.is_visible_in_tree())
+	assert_eq(card.why_heading.text, "Spiegazione")
+	assert_false(card.todo_heading.is_visible_in_tree())
+	assert_false(card.instructions.is_visible_in_tree())
+	assert_eq(_visible_step_buttons(), ["verify", "different", "skip"])
+
+
+func test_code_section_has_its_own_heading() -> void:
+	dock.show_step(_step("code"))
+	assert_true(dock.card.code_heading.is_visible_in_tree())
+	dock.show_step(_step("action"))
+	assert_false(dock.card.code_heading.is_visible_in_tree())
+
+
+func test_primary_button_per_kind() -> void:
+	for kind in ["action", "code"]:
+		dock.show_step(_step(kind))
+		assert_eq(dock.get_button("verify").get_meta("tutor_role"), "primary", kind)
+	dock.show_step(_step("observe"))
+	assert_eq(dock.get_button("observed").get_meta("tutor_role"), "primary")
+	assert_true(dock.get_button("observed").has_theme_stylebox_override("normal"), "accent background")
+	for id in ["different", "hint", "solution"]:
+		assert_eq(dock.get_button(id).get_meta("tutor_role"), "secondary", id)
+	assert_eq(dock.get_button("skip").get_meta("tutor_role"), "least")
+	assert_true(dock.get_button("skip").flat)
+	var flow := dock.get_button("verify").get_parent()
+	assert_eq(flow.get_child(0), dock.get_button("verify"), "primary first")
 
 
 func test_step_buttons_emit_intents() -> void:
@@ -225,26 +347,41 @@ func test_buttons_disabled_while_busy() -> void:
 # --- Text only ---
 
 
-func test_text_only_line_for_step_without_highlights() -> void:
+func _where_items() -> Array:
+	return dock.card.where_list.get_children().map(func(l: Label) -> String: return l.text)
+
+
+func test_text_only_section_for_step_without_highlights() -> void:
 	dock.show_step(_step("action", []))
-	assert_true(dock.text_only_label.is_visible_in_tree())
-	assert_string_contains(dock.text_only_label.text, TEXT_ONLY)
+	assert_true(dock.card.where_box.is_visible_in_tree())
+	assert_eq(dock.card.where_heading.text, "Dove guardare")
+	assert_eq(dock.card.where_reason.text, TEXT_ONLY)
+	assert_eq(_where_items(), [])
 
 
-func test_text_only_line_appears_on_signal() -> void:
+func test_text_only_section_appears_on_signal() -> void:
 	dock.show_step(_step("action"))
-	assert_false(dock.text_only_label.is_visible_in_tree())
+	assert_false(dock.card.where_box.is_visible_in_tree())
 	dock.show_text_only()
-	assert_true(dock.text_only_label.is_visible_in_tree())
-	assert_string_contains(dock.text_only_label.text, TEXT_ONLY)
+	assert_true(dock.card.where_box.is_visible_in_tree())
+	assert_eq(dock.card.where_reason.text, TEXT_ONLY)
 	dock.show_step(_step("action"))
-	assert_false(dock.text_only_label.is_visible_in_tree())
+	assert_false(dock.card.where_box.is_visible_in_tree())
 
 
-func test_text_only_keeps_highlight_text() -> void:
-	dock.show_step(_step("action"))
+func test_where_section_lists_highlight_texts_as_bullets() -> void:
+	var hl := [{"target": "scene_dock.add_node_button", "arg": "", "text": "Clicca +"},
+		{"target": "create_dialog.search", "arg": "", "text": "Scrivi CharacterBody2D"}]
+	dock.show_step(_step("action", hl))
 	dock.show_text_only("Clicca + per aggiungere un nodo.")
-	assert_string_contains(dock.text_only_label.text, "Clicca + per aggiungere un nodo.")
+	assert_eq(_where_items(), ["• Clicca +", "• Scrivi CharacterBody2D", "• Clicca + per aggiungere un nodo."])
+	var item: Label = dock.card.where_list.get_child(0)
+	assert_eq(item.get_theme_color("font_color"), dock.palette.text, "normal text colour")
+	assert_ne(dock.card.where_reason.get_theme_color("font_color"), dock.palette.warning, "not a yellow line")
+	assert_ne(dock.card.where_reason.get_theme_color("font_color"), dock.palette.text, "small dimmed reason")
+	var button := dock.get_button("show_highlight")
+	assert_true(dock.card.where_box.is_ancestor_of(button), "inside Dove guardare")
+	assert_ne(button.size_flags_horizontal & Control.SIZE_EXPAND, Control.SIZE_EXPAND, "not a full-width bar")
 
 
 # --- Different ---
@@ -320,11 +457,38 @@ func test_new_step_hides_previous_hint_and_solution() -> void:
 
 
 func test_feedback_and_notice_are_shown() -> void:
+	dock.show_step(_step("action"))
 	dock.show_feedback("Manca il nodo Player.")
-	assert_true(dock.message_label.is_visible_in_tree())
-	assert_string_contains(dock.message_label.text, "Manca il nodo Player.")
+	assert_true(dock.card.feedback_box.is_visible_in_tree())
+	assert_eq(dock.card.feedback_label.text, "Non ancora: Manca il nodo Player.")
+	assert_false(dock.message_label.is_visible_in_tree(), "feedback lives in the step card")
 	dock.show_notice("Avviso.")
+	assert_true(dock.message_label.is_visible_in_tree())
 	assert_string_contains(dock.message_label.text, "Avviso.")
+
+
+func test_feedback_success_and_not_yet_differ_by_word_and_colour() -> void:
+	dock.show_step(_step("code"))
+	dock.show_feedback("Lo script muove il personaggio.", true)
+	assert_eq(dock.card.feedback_label.text, "Fatto: Lo script muove il personaggio.")
+	var ok_border: Color = (dock.card.feedback_box.get_theme_stylebox("panel") as StyleBoxFlat).border_color
+	dock.show_feedback("Manca move_and_slide.")
+	assert_eq(dock.card.feedback_label.text, "Non ancora: Manca move_and_slide.")
+	var no_border: Color = (dock.card.feedback_box.get_theme_stylebox("panel") as StyleBoxFlat).border_color
+	assert_ne(ok_border, no_border)
+	dock.set_busy(true)
+	assert_false(dock.card.feedback_box.is_visible_in_tree(), "a new request clears it")
+	dock.set_busy(false)
+	dock.show_feedback("x")
+	dock.show_step(_step("action"))
+	assert_false(dock.card.feedback_box.is_visible_in_tree(), "a new step clears it")
+
+
+func test_hint_has_its_own_box() -> void:
+	dock.show_step(_step("code"))
+	dock.show_hint(1, "Pensa al nodo Timer.")
+	assert_true(dock.card.hint_box.is_visible_in_tree())
+	assert_true(dock.card.hint_box.get_theme_stylebox("panel") is StyleBoxFlat)
 
 
 func test_error_is_red_with_retry() -> void:
@@ -461,14 +625,14 @@ func test_undetailed_step_while_busy_says_preparing_without_retry() -> void:
 func test_hidden_highlight_line_and_show_again() -> void:
 	dock.show_step(_step("action"))
 	dock.show_highlight_hidden()
-	assert_true(dock.text_only_label.is_visible_in_tree())
-	assert_string_contains(dock.text_only_label.text, "Hai nascosto l'evidenziazione")
-	assert_false(dock.text_only_label.text.contains(TEXT_ONLY))
+	assert_true(dock.card.where_box.is_visible_in_tree())
+	assert_eq(dock.card.where_reason.text, HIDDEN)
+	assert_eq(_where_items(), ["• Clicca +"])
 	assert_true(dock.get_button("show_highlight").is_visible_in_tree())
 	_press("show_highlight")
 	assert_signal_emitted(dock, "show_highlight_requested")
 	assert_false(dock.get_button("show_highlight").is_visible_in_tree())
-	assert_false(dock.text_only_label.is_visible_in_tree())
+	assert_false(dock.card.where_box.is_visible_in_tree())
 
 
 func test_hidden_highlight_without_highlights_offers_no_show_button() -> void:
@@ -487,9 +651,8 @@ func test_new_step_hides_show_highlight_button() -> void:
 func test_hidden_by_escape_keeps_the_highlight_text_and_offers_show_again() -> void:
 	dock.show_step(_step("action"))
 	dock.show_highlight_hidden("Clicca +")
-	assert_string_contains(dock.text_only_label.text, "Hai nascosto l'evidenziazione")
-	assert_string_contains(dock.text_only_label.text, "Clicca +")
-	assert_false(dock.text_only_label.text.contains(TEXT_ONLY), "not 'non disponibile'")
+	assert_eq(dock.card.where_reason.text, HIDDEN, "not 'non disponibile'")
+	assert_eq(_where_items(), ["• Clicca +"], "the text is not listed twice")
 	assert_true(dock.get_button("show_highlight").is_visible_in_tree())
 
 
@@ -532,6 +695,12 @@ func test_minimum_height_stays_small_with_code_step_hint_and_solution() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_lt(d.get_combined_minimum_size().y, 250.0)
+	d.get_button("outline_toggle").pressed.emit()
+	d.show_feedback("Non va ancora.")
+	d.show_highlight_hidden("Clicca +")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_lt(d.get_combined_minimum_size().y, 250.0, "unfolded outline and every section still scroll")
 	assert_true(d.solution_view.is_visible_in_tree())
 	assert_true(d.get_button("verify").is_visible_in_tree())
 

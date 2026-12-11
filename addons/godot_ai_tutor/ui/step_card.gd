@@ -1,0 +1,247 @@
+@tool
+class_name TutorStepCard
+extends PanelContainer
+## Scheda «Passo corrente»: cosa fare adesso, in sezioni distinte (Perché, Cosa
+## fare, Codice da scrivere, Dove guardare), con il riscontro in un riquadro a
+## parte e i pulsanti in ordine d'importanza. È solo una vista: i pulsanti li
+## collega TutorDock, che decide quando sono visibili e attivi.
+## Il testo del modello va solo in Label e in RichTextLabel senza BBCode.
+
+const KIND_BUTTONS := {
+	"action": ["verify", "different", "skip"],
+	"code": ["verify", "different", "skip", "hint", "solution"],
+	"observe": ["observed", "skip"],
+}
+## Ruolo di ogni pulsante: primary (azione principale, d'accento), secondary, least (piatto).
+const ROLES := {"verify": "primary", "observed": "primary", "different": "secondary", "hint": "secondary",
+	"solution": "secondary", "skip": "least"}
+const WHY := "Perché"
+const OLD_SECTION := "Spiegazione"
+const TODO := "Cosa fare"
+const CODE := "Codice da scrivere"
+const WHERE := "Dove guardare"
+const LEARN := "Cosa impari: %s"
+const CAPTION := "PASSO %d DI %d"
+const PASSED := "Fatto: %s"
+const NOT_YET := "Non ancora: %s"
+
+var caption := Label.new()
+var title := Label.new()
+var learn := Label.new()
+var why_heading := Label.new()
+var explanation := RichTextLabel.new()
+var todo_heading := Label.new()
+var instructions := VBoxContainer.new()
+var code_heading := Label.new()
+var code_info := Label.new()
+var where_box := VBoxContainer.new()
+var where_heading := Label.new()
+var where_reason := Label.new()
+var where_list := VBoxContainer.new()
+var feedback_box := PanelContainer.new()
+var feedback_label := Label.new()
+var hint_box := PanelContainer.new()
+var hint_label := Label.new()
+var solution_view := RichTextLabel.new()
+## Pulsanti per id: verify, observed, different, hint, solution, skip, show_highlight, detail_retry.
+var buttons := {}
+
+var _p: Dictionary
+var _passed := false
+var _actions := HFlowContainer.new()
+
+
+## `p`: la tavolozza di TutorStyle.palette() (calcolata qui se manca).
+func _init(p := {}) -> void:
+	var col := VBoxContainer.new()
+	add_child(col)
+	for l in [caption, title, learn, why_heading, todo_heading, code_heading, code_info, where_heading,
+			where_reason, feedback_label, hint_label]:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 1
+	explanation.bbcode_enabled = false
+	explanation.fit_content = true
+	explanation.scroll_active = false
+	why_heading.text = WHY
+	todo_heading.text = TODO
+	code_heading.text = CODE
+	where_heading.text = WHERE
+	for w in [caption, title, learn, why_heading, explanation, todo_heading, instructions, code_heading, code_info]:
+		col.add_child(w)
+	for w in [where_heading, where_reason, where_list]:
+		where_box.add_child(w)
+	var show := _make("show_highlight", "Mostra evidenziazione")
+	show.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	where_box.add_child(show)
+	col.add_child(where_box)
+	var retry := _make("detail_retry", "Riprova")
+	retry.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	col.add_child(retry)
+	feedback_box.add_child(feedback_label)
+	col.add_child(feedback_box)
+	for id in ["verify", "observed", "different", "hint", "solution", "skip"]:
+		_actions.add_child(_make(id, {"verify": "Verifica", "observed": "Ho visto",
+			"different": "L'ho fatto diversamente", "hint": "Suggerimento", "solution": "Mostra soluzione",
+			"skip": "Salta passo"}[id]))
+		buttons[id].set_meta("tutor_role", ROLES[id])
+	buttons.skip.flat = true
+	col.add_child(_actions)
+	hint_box.add_child(hint_label)
+	col.add_child(hint_box)
+	# Sola lettura e niente selezione: il testo della soluzione si ricopia a mano.
+	solution_view.bbcode_enabled = false
+	solution_view.selection_enabled = false
+	solution_view.context_menu_enabled = false
+	solution_view.custom_minimum_size = Vector2(0, 240)
+	col.add_child(solution_view)
+	apply_style(p if not p.is_empty() else TutorStyle.palette())
+	clear()
+
+
+func _make(id: String, text: String) -> Button:
+	var b := Button.new()
+	b.text = text
+	buttons[id] = b
+	return b
+
+
+func apply_style(p: Dictionary) -> void:
+	_p = p
+	add_theme_stylebox_override("panel", TutorStyle.box(p, p.card, p.accent, 10))
+	(get_child(0) as VBoxContainer).add_theme_constant_override("separation", TutorStyle.px(p, 6))
+	TutorStyle.label(caption, p, "caption")
+	TutorStyle.label(title, p, "title")
+	TutorStyle.label(learn, p, "caption")
+	TutorStyle.label(explanation, p, "body")
+	for h in [why_heading, todo_heading, code_heading, where_heading]:
+		TutorStyle.label(h, p, "heading")
+	TutorStyle.label(code_info, p, "body")
+	TutorStyle.label(where_reason, p, "caption")
+	TutorStyle.label(feedback_label, p, "body")
+	TutorStyle.label(hint_label, p, "body")
+	for l in instructions.get_children() + where_list.get_children():
+		TutorStyle.label(l, p, "body")
+	hint_box.add_theme_stylebox_override("panel", TutorStyle.box(p, p.box, Color(p.accent, 0.6)))
+	_style_feedback()
+	TutorStyle.primary_button(buttons.verify, p)
+	TutorStyle.primary_button(buttons.observed, p)
+	TutorStyle.label(buttons.skip, p, "dim")
+	TutorStyle.label(buttons.show_highlight, p, "small")
+
+
+## Tutto nascosto e vuoto: la scheda torna pronta per un passo nuovo.
+func clear() -> void:
+	for w in [caption, learn, why_heading, explanation, todo_heading, instructions, code_heading, code_info,
+			where_box, feedback_box, hint_box, solution_view]:
+		w.visible = false
+	for b in buttons.values():
+		b.visible = false
+	title.text = ""
+	explanation.text = ""
+	hint_label.text = ""
+	solution_view.text = ""
+	_fill(instructions, [])
+	_fill(where_list, [])
+
+
+## `index` parte da 0; con `total` 0 la didascalia «PASSO n DI m» non compare.
+func show_header(index: int, total: int, title_text: String, learn_text: String) -> void:
+	caption.text = CAPTION % [index + 1, total]
+	caption.visible = total > 0
+	title.text = title_text
+	learn.text = LEARN % learn_text
+	learn.visible = learn_text.strip_edges() != ""
+
+
+## Passo non ancora dettagliato: solo una riga di stato.
+func show_pending(text: String) -> void:
+	explanation.text = text
+	explanation.visible = true
+
+
+## Il dettaglio del passo: sezioni e pulsanti del suo tipo. Un dettaglio salvato
+## prima di `instructions` ha solo la spiegazione, in un'unica sezione.
+func show_detail(detail: Dictionary) -> void:
+	var steps: Variant = detail.get("instructions", [])
+	var actions: Array = []
+	for a in (steps if steps is Array else []):
+		if str(a).strip_edges() != "":
+			actions.append(str(a).strip_edges())
+	explanation.text = str(detail.get("explanation", ""))
+	explanation.visible = explanation.text != ""
+	why_heading.text = WHY if not actions.is_empty() else OLD_SECTION
+	why_heading.visible = explanation.visible
+	var lines: Array = []
+	for i in actions.size():
+		lines.append("%d. %s" % [i + 1, actions[i]])
+	_fill(instructions, lines)
+	todo_heading.visible = not lines.is_empty()
+	instructions.visible = todo_heading.visible
+	var kind := str(detail.get("kind", ""))
+	for id in KIND_BUTTONS.get(kind, ["skip"]):
+		buttons[id].visible = true
+	var code: Variant = detail.get("code", {})
+	if kind == "code" and code is Dictionary:
+		var concepts: Variant = code.get("concepts", [])
+		code_info.text = "Script: %s\nScopo: %s\nConcetti: %s" % [str(code.get("script_path", "")),
+			str(code.get("goal", "")), ", ".join(PackedStringArray(concepts)) if concepts is Array else ""]
+		code_info.visible = true
+		code_heading.visible = true
+
+
+## «Dove guardare»: il motivo in piccolo, poi i testi delle evidenziazioni come elenco.
+func show_where(reason: String, texts: Array, can_show: bool) -> void:
+	where_reason.text = reason
+	var bullets: Array = []
+	for t in texts:
+		bullets.append("• " + str(t))
+	_fill(where_list, bullets)
+	where_list.visible = not bullets.is_empty()
+	buttons.show_highlight.visible = can_show
+	where_box.visible = true
+
+
+func hide_where() -> void:
+	where_box.visible = false
+	buttons.show_highlight.visible = false
+
+
+func show_feedback(text: String, passed: bool) -> void:
+	_passed = passed
+	feedback_label.text = (PASSED if passed else NOT_YET) % text
+	_style_feedback()
+	feedback_box.visible = text != ""
+
+
+func clear_feedback() -> void:
+	feedback_label.text = ""
+	feedback_box.visible = false
+
+
+func show_hint(text: String) -> void:
+	hint_label.text = text
+	hint_box.visible = text != ""
+
+
+func show_solution(text: String) -> void:
+	solution_view.text = text
+	solution_view.visible = true
+
+
+func _style_feedback() -> void:
+	var color: Color = _p.success if _passed else _p.warning
+	feedback_box.add_theme_stylebox_override("panel", TutorStyle.box(_p, (_p.card as Color).lerp(color, 0.14), color))
+
+
+## Sostituisce le righe di `box` con una Label per testo.
+func _fill(box: VBoxContainer, texts: Array) -> void:
+	for c in box.get_children():
+		box.remove_child(c)
+		c.queue_free()
+	for t in texts:
+		var l := Label.new()
+		l.text = t
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 1
+		TutorStyle.label(l, _p, "body")
+		box.add_child(l)

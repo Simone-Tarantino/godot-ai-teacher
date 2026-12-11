@@ -1,10 +1,11 @@
 @tool
 class_name TutorDock
 extends VBoxContainer
-## Pannello "Tutor". Mostra richiesta, scaletta, passo corrente, messaggi; non
-## tocca il motore né l'editor: emette le intenzioni della persona come segnali
-## e il plugin chiama i metodi `show_*` a partire dai segnali del motore.
-## Nessun pulsante copia o inserisce la soluzione: la si ricopia a mano.
+## Pannello "Tutor". Mostra richiesta, «Percorso» (la mappa del tutorial: titolo,
+## avanzamento, passi ripiegabili) e la scheda del passo corrente (TutorStepCard),
+## poi i messaggi. Non tocca il motore né l'editor: emette le intenzioni della
+## persona come segnali e il plugin chiama i metodi `show_*` a partire dai segnali
+## del motore. Nessun pulsante copia o inserisce la soluzione: la si ricopia a mano.
 
 signal create_requested(text: String)
 signal verify_requested()
@@ -21,37 +22,39 @@ signal explore_toggled(on: bool)
 
 const VERSION_WARNING := "Plugin provato con Godot 4.5: alcune evidenziazioni potrebbero mancare."
 const LANGUAGE_WARNING := "L'editor non è in inglese: alcune evidenziazioni potrebbero mancare e le spiegazioni usano i nomi inglesi dell'interfaccia."
-const TEXT_ONLY := "Evidenziazione non disponibile per questo passo: segui il testo."
+const TEXT_ONLY := "Evidenziazione non disponibile per questo passo."
 const SOLUTION_CONFIRM := "Vuoi davvero vedere la soluzione? Provare ancora o chiedere un suggerimento ti insegna di più."
 const REPLACE_CONFIRM := "C'è un tutorial in corso. Vuoi sostituirlo con quello nuovo? L'avanzamento attuale andrà perso."
 const DIFFERENT_PROMPT := "Descrivi cosa hai fatto e perché (facoltativo)."
 const NOT_DETAILED := "Questo passo non è ancora pronto."
 const PREPARING := "Preparo il passo…"
-const HIGHLIGHT_HIDDEN := "Hai nascosto l'evidenziazione: segui il testo."
+const HIGHLIGHT_HIDDEN := "Hai nascosto l'evidenziazione."
 const FINISHED := "Tutorial completato! Puoi scrivere una nuova richiesta."
 const BUSY := "Attendi la risposta…"
 const REQUEST_PLACEHOLDER := "Cosa vuoi imparare a fare? Es.: un personaggio 2D che muovo con le frecce"
-const STATUS_MARKS := {"done": "✓", "done_differently": "≠", "skipped": "↷", "seen": "👁"}
-const CURRENT_MARK := "•"
-const KIND_BUTTONS := {
-	"action": ["verify", "different", "skip"],
-	"code": ["verify", "different", "skip", "hint", "solution"],
-	"observe": ["observed", "skip"],
-}
+const KIND_BUTTONS := TutorStepCard.KIND_BUTTONS
 const FILE_ACTIONS := {"create": "da creare", "modify": "da modificare"}
-const ERROR_COLOR := Color(1.0, 0.35, 0.35)
-const WARNING_COLOR := Color(1.0, 0.78, 0.3)
+## Pulsanti che restano attivi anche durante l'attesa.
+const ALWAYS_ENABLED := ["settings", "hide_highlight", "show_highlight", "outline_toggle"]
 
 var version_warning := Label.new()
 var language_warning := Label.new()
 var request_field := LineEdit.new()
-var outline_label := Label.new()
-var step_title := Label.new()
-var explanation := RichTextLabel.new()
-var code_info := Label.new()
-var text_only_label := Label.new()
-var hint_label := Label.new()
-var solution_view := RichTextLabel.new()
+## La zona «Percorso» e, per comodità, alcuni suoi controlli.
+var outline_box: TutorOutlineView
+var outline_title: Label
+var progress_label: Label
+var progress_bar: ProgressBar
+var outline_list: VBoxContainer
+## La scheda del passo corrente e, per comodità, alcuni suoi controlli.
+var card: TutorStepCard
+var step_title: Label
+var explanation: RichTextLabel
+var code_info: Label
+var hint_label: Label
+var solution_view: RichTextLabel
+## Colori e font in uso (TutorStyle.palette()).
+var palette: Dictionary
 var message_label := Label.new()
 var error_label := Label.new()
 var busy_label := Label.new()
@@ -64,12 +67,13 @@ var different_field := TextEdit.new()
 var _buttons := {}
 var _scroll := ScrollContainer.new()
 var _content := VBoxContainer.new()
-var _step_box := VBoxContainer.new()
-var _step_buttons := HFlowContainer.new()
 var _has_tutorial := false
 var _busy := false
 var _undetailed := false
 var _has_highlights := false
+var _highlight_texts: Array = []
+# Lo stato mostrato (solo letto): serve per «PASSO n DI m».
+var _state = null
 # Cresce a ogni cambio di passo: una conferma aperta su un passo vecchio si ignora.
 var _step_serial := 0
 var _dialog_serial := -1
@@ -78,6 +82,7 @@ var _dialog_serial := -1
 func _init() -> void:
 	name = "Tutor"
 	custom_minimum_size = Vector2(220, 0)
+	palette = TutorStyle.palette()
 	var toolbar := HFlowContainer.new()
 	explore_switch.text = "Cos'è questo?"
 	explore_switch.toggled.connect(func(on: bool) -> void: explore_toggled.emit(on))
@@ -91,9 +96,9 @@ func _init() -> void:
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_content)
 	add_child(_scroll)
+	_content.add_theme_constant_override("separation", TutorStyle.px(palette, 8))
 	for w in [version_warning, language_warning]:
 		_wrap(w)
-		w.add_theme_color_override("font_color", WARNING_COLOR)
 		w.visible = false
 		_content.add_child(w)
 	version_warning.text = VERSION_WARNING
@@ -105,50 +110,58 @@ func _init() -> void:
 	_content.add_child(_button("create", "Crea tutorial", _on_create_pressed))
 	_content.add_child(HSeparator.new())
 
-	_wrap(outline_label)
-	_content.add_child(outline_label)
-	_build_step_box()
-	_content.add_child(_step_box)
+	outline_box = TutorOutlineView.new(palette)
+	outline_title = outline_box.title
+	progress_label = outline_box.progress_label
+	progress_bar = outline_box.progress_bar
+	outline_list = outline_box.list
+	_buttons["outline_toggle"] = outline_box.toggle
+	_content.add_child(outline_box)
+	_build_card()
+	_content.add_child(card)
 
 	for w in [message_label, error_label, busy_label]:
 		_wrap(w)
 		_content.add_child(w)
-	error_label.add_theme_color_override("font_color", ERROR_COLOR)
 	busy_label.text = BUSY
 	_content.add_child(_button("retry", "Riprova", retry_requested.emit))
 	_build_dialogs()
+	_apply_style()
 	_reset_view()
 
 
-func _build_step_box() -> void:
-	_wrap(step_title)
-	_step_box.add_child(step_title)
-	explanation.bbcode_enabled = false
-	explanation.fit_content = true
-	explanation.scroll_active = false
-	_step_box.add_child(explanation)
-	_wrap(code_info)
-	_step_box.add_child(code_info)
-	_wrap(text_only_label)
-	text_only_label.add_theme_color_override("font_color", WARNING_COLOR)
-	_step_box.add_child(text_only_label)
-	_step_box.add_child(_button("show_highlight", "Mostra evidenziazione", _on_show_highlight_pressed))
-	_step_box.add_child(_button("detail_retry", "Riprova", retry_requested.emit))
-	_step_buttons.add_child(_button("verify", "Verifica", verify_requested.emit))
-	_step_buttons.add_child(_button("observed", "Ho visto", observed_requested.emit))
-	_step_buttons.add_child(_button("different", "L'ho fatto diversamente", _on_different_pressed))
-	_step_buttons.add_child(_button("hint", "Suggerimento", hint_requested.emit))
-	_step_buttons.add_child(_button("solution", "Mostra soluzione", _on_solution_pressed))
-	_step_buttons.add_child(_button("skip", "Salta passo", skip_requested.emit))
-	_step_box.add_child(_step_buttons)
-	_wrap(hint_label)
-	_step_box.add_child(hint_label)
-	# Sola lettura e niente selezione: il testo della soluzione si ricopia a mano.
-	solution_view.bbcode_enabled = false
-	solution_view.selection_enabled = false
-	solution_view.context_menu_enabled = false
-	solution_view.custom_minimum_size = Vector2(0, 240)
-	_step_box.add_child(solution_view)
+func _build_card() -> void:
+	card = TutorStepCard.new(palette)
+	step_title = card.title
+	explanation = card.explanation
+	code_info = card.code_info
+	hint_label = card.hint_label
+	solution_view = card.solution_view
+	var handlers := {"verify": verify_requested.emit, "observed": observed_requested.emit,
+		"different": _on_different_pressed, "hint": hint_requested.emit, "solution": _on_solution_pressed,
+		"skip": skip_requested.emit, "show_highlight": _on_show_highlight_pressed,
+		"detail_retry": retry_requested.emit}
+	for id in handlers:
+		var b: Button = card.buttons[id]
+		b.pressed.connect(handlers[id])
+		_buttons[id] = b
+
+
+## Colori e font dal tema dell'editor (o di ripiego): vedi TutorStyle.
+func _apply_style() -> void:
+	for w in [version_warning, language_warning]:
+		w.add_theme_color_override("font_color", palette.warning)
+	error_label.add_theme_color_override("font_color", palette.error)
+	TutorStyle.label(busy_label, palette, "dim")
+	outline_box.apply_style(palette)
+	card.apply_style(palette)
+
+
+## Il tema dell'editor è cambiato (per esempio da scuro a chiaro): si rilegge.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_THEME_CHANGED and Engine.is_editor_hint() and card != null:
+		palette = TutorStyle.palette()
+		_apply_style()
 
 
 func _build_dialogs() -> void:
@@ -193,7 +206,7 @@ func _wrap(label: Label) -> void:
 
 
 ## Pulsanti per id: create, settings, hide_highlight, retry, detail_retry,
-## verify, observed, different, hint, solution, skip.
+## verify, observed, different, hint, solution, skip, show_highlight, outline_toggle.
 func get_button(id: String) -> Button:
 	return _buttons[id]
 
@@ -216,16 +229,13 @@ func show_warnings(version_ok: bool, language_ok: bool) -> void:
 func show_outline(state) -> void:
 	if state == null:
 		_has_tutorial = false
+		_state = null
 		_reset_view()
 		return
+	_state = state
 	_has_tutorial = not state.is_finished()
-	var lines := PackedStringArray([state.title])
-	for i in state.steps.size():
-		var s: Dictionary = state.steps[i]
-		var mark: String = STATUS_MARKS.get(s.status, CURRENT_MARK if i == state.current else " ")
-		lines.append("%s %s" % [mark, s.title])
-	outline_label.text = "\n".join(lines)
-	outline_label.visible = true
+	outline_box.show_state(state)
+	outline_box.visible = true
 	if _has_tutorial:
 		var current: Dictionary = state.current_step()
 		if not has_detail(current):
@@ -235,25 +245,21 @@ func show_outline(state) -> void:
 ## `step` è il Dictionary del passo del motore: lo si legge e basta.
 func show_step(step: Dictionary) -> void:
 	_clear_step()
-	_step_box.visible = true
-	step_title.text = str(step.get("title", ""))
-	var detail: Variant = step.get("detail", {})
+	card.visible = true
+	var index := _index_of(step)
+	card.show_header(index, _state.steps.size() if index >= 0 else 0, str(step.get("title", "")),
+		str(step.get("learn", "")))
 	if not has_detail(step):
 		_undetailed = true
 		_refresh_undetailed()
 		_apply_busy()
 		return
-	explanation.text = str(detail.get("explanation", ""))
-	var kind := str(detail.get("kind", ""))
-	for id in KIND_BUTTONS.get(kind, ["skip"]):
-		_buttons[id].visible = true
-	var code: Variant = detail.get("code", {})
-	if kind == "code" and code is Dictionary:
-		var concepts: Variant = code.get("concepts", [])
-		code_info.text = "Script: %s\nScopo: %s\nConcetti: %s" % [str(code.get("script_path", "")),
-			str(code.get("goal", "")), ", ".join(PackedStringArray(concepts)) if concepts is Array else ""]
-		code_info.visible = true
+	var detail: Dictionary = step.detail
+	card.show_detail(detail)
 	var highlights: Variant = detail.get("highlights", [])
+	for h in (highlights if highlights is Array else []):
+		if h is Dictionary and str(h.get("text", "")).strip_edges() != "":
+			_highlight_texts.append(str(h.text).strip_edges())
 	_has_highlights = highlights is Array and not highlights.is_empty()
 	if not _has_highlights:
 		show_text_only()
@@ -265,14 +271,17 @@ func set_busy(busy: bool) -> void:
 	if busy:
 		_set_message(error_label, "")
 		_set_message(message_label, "")
+		card.clear_feedback()
 		_buttons.retry.visible = false
 	busy_label.visible = busy
 	_refresh_undetailed()
 	_apply_busy()
 
 
-func show_feedback(text: String) -> void:
-	_set_message(message_label, text)
+## Esito di *Verifica*, della revisione del codice o del giudizio: `passed` dice
+## se il passo è riuscito («Fatto:») o non ancora («Non ancora:»).
+func show_feedback(text: String, passed := false) -> void:
+	card.show_feedback(text, passed)
 
 
 func show_notice(text: String) -> void:
@@ -285,7 +294,7 @@ func show_error(message: String) -> void:
 
 
 func show_hint(level: int, text: String) -> void:
-	_set_message(hint_label, "Suggerimento %d di 3: %s" % [level, text])
+	card.show_hint("Suggerimento %d di 3: %s" % [level, text])
 
 
 func show_solution(data: Dictionary) -> void:
@@ -300,28 +309,25 @@ func show_solution(data: Dictionary) -> void:
 	var notes := str(data.get("notes", ""))
 	if notes != "":
 		parts.append("Note: " + notes)
-	solution_view.text = "\n\n".join(parts)
-	solution_view.visible = true
+	card.show_solution("\n\n".join(parts))
 
 
 ## L'evidenziazione non si può mostrare; `text` è il testo dell'evidenziazione.
+## La sezione «Dove guardare» elenca a parole le evidenziazioni del passo.
 func show_text_only(text := "") -> void:
-	text_only_label.text = TEXT_ONLY if text == "" else TEXT_ONLY + "\n" + text
-	text_only_label.visible = true
+	_show_where(TEXT_ONLY, text, _buttons.show_highlight.visible)
 
 
 ## La persona ha nascosto l'evidenziazione (pulsante o Esc): lo si dice e si
 ## offre di rimostrarla; `text` è il testo dell'evidenziazione tolta, se c'è.
 func show_highlight_hidden(text := "") -> void:
-	text_only_label.text = HIGHLIGHT_HIDDEN if text == "" else HIGHLIGHT_HIDDEN + "\n" + text
-	text_only_label.visible = true
-	_buttons.show_highlight.visible = _has_highlights
+	_show_where(HIGHLIGHT_HIDDEN, text, _has_highlights)
 
 
 func show_finished() -> void:
 	_has_tutorial = false
 	_clear_step()
-	_step_box.visible = false
+	card.visible = false
 	_set_message(message_label, FINISHED)
 
 
@@ -355,9 +361,24 @@ func _on_solution_pressed() -> void:
 
 
 func _on_show_highlight_pressed() -> void:
-	_buttons.show_highlight.visible = false
-	text_only_label.visible = false
+	card.hide_where()
 	show_highlight_requested.emit()
+
+
+func _show_where(reason: String, text: String, can_show: bool) -> void:
+	var texts := _highlight_texts.duplicate()
+	if text.strip_edges() != "" and not texts.has(text.strip_edges()):
+		texts.append(text.strip_edges())
+	card.show_where(reason, texts, can_show)
+
+
+func _index_of(step: Dictionary) -> int:
+	if _state == null:
+		return -1
+	for i in _state.steps.size():
+		if _state.steps[i].id == str(step.get("id", "")):
+			return i
+	return -1
 
 
 ## Passo senza dettaglio: durante l'attesa lo si sta preparando, altrimenti
@@ -366,7 +387,7 @@ func _on_show_highlight_pressed() -> void:
 func _refresh_undetailed() -> void:
 	if not _undetailed:
 		return
-	explanation.text = PREPARING if _busy else NOT_DETAILED
+	card.show_pending(PREPARING if _busy else NOT_DETAILED)
 	_buttons.detail_retry.visible = not _busy
 	_buttons.skip.visible = not _busy
 
@@ -384,7 +405,7 @@ func _set_message(label: Label, text: String) -> void:
 
 func _apply_busy() -> void:
 	for id in _buttons:
-		if id not in ["settings", "hide_highlight", "show_highlight"]:
+		if id not in ALWAYS_ENABLED:
 			_buttons[id].disabled = _busy
 
 
@@ -392,25 +413,17 @@ func _clear_step() -> void:
 	_step_serial += 1
 	_undetailed = false
 	_has_highlights = false
+	_highlight_texts = []
 	for d in [different_dialog, solution_dialog]:
 		d.hide()
-	_buttons.show_highlight.visible = false
-	step_title.text = ""
-	explanation.text = ""
-	for b in _step_buttons.get_children():
-		b.visible = false
-	_buttons.detail_retry.visible = false
-	for w in [code_info, text_only_label, hint_label, solution_view]:
-		w.visible = false
-	solution_view.text = ""
-	hint_label.text = ""
+	card.clear()
 
 
 func _reset_view() -> void:
-	outline_label.text = ""
-	outline_label.visible = false
+	outline_box.visible = false
+	outline_box.clear()
 	_clear_step()
-	_step_box.visible = false
+	card.visible = false
 	_set_message(message_label, "")
 	_set_message(error_label, "")
 	_buttons.retry.visible = false

@@ -317,18 +317,19 @@ Windows.
   impostazioni) viene inviato ad Anthropic tramite la tua API key. Vuoi
   continuare?» seguito da «La scelta vale per tutti i progetti aperti con
   questo editor; puoi revocarla in Impostazioni.»; con *Continua* compare l'indicatore di attesa, i pulsanti sono
-  disattivati, poi la scaletta con il titolo e i passi (il primo segnato •) e
-  il primo passo con spiegazione ed evidenziazione.
+  disattivati, poi il Percorso (titolo, «Passo 1 di N», barra di avanzamento,
+  passi ripiegati) e la scheda del primo passo con *Perché*, *Cosa fare* ed
+  evidenziazione.
 - [ ] **Passi `action` che si chiudono da soli.** Seguire ogni passo `action`
   facendo l'azione evidenziata. Atteso: entro circa 1 secondo dall'azione il
-  passo si chiude da solo (segnato ✓ nella scaletta) senza premere *Verifica*,
+  passo si chiude da solo (✓ verde nel Percorso) senza premere *Verifica*,
   e arriva il passo successivo.
 - [ ] **Evidenziazioni sul controllo giusto.** A ogni evidenziazione il
   ritaglio cade sul controllo indicato dal testo, anche nelle finestre di
   dialogo (*Create New Node*, *Attach Node Script*, *Project Settings → Input
-  Map*). Se un bersaglio non si trova, il passo mostra la riga «Evidenziazione
-  non disponibile per questo passo: segui il testo.» e mai un ritaglio sul
-  controllo sbagliato.
+  Map*). Se un bersaglio non si trova, la sezione *Dove guardare* dice
+  «Evidenziazione non disponibile per questo passo.» ed elenca i testi delle
+  evidenziazioni; mai un ritaglio sul controllo sbagliato.
 - [ ] **Il click sul controllo evidenziato arriva al controllo.** Nei passi
   con più evidenziazioni di fila (per esempio nodo nell'albero della scena →
   pulsante per allegare lo script; nodo → proprietà nell'Inspector; campo
@@ -350,12 +351,12 @@ Windows.
   serve fermarlo e avviarlo di nuovo.
 - [ ] **Pannello usabile sotto la maschera.** Con un'evidenziazione attiva i
   pulsanti del pannello *Tutor* rispondono ai click. *Nascondi
-  evidenziazione* toglie la maschera e il pannello mostra «Hai nascosto
-  l'evidenziazione: segui il testo.» con il pulsante *Mostra
-  evidenziazione*, che rimette l'evidenziazione del passo corrente. Con `Esc`
-  sulla maschera: stessa riga «Hai nascosto l'evidenziazione…» seguita dal
-  testo dell'evidenziazione tolta, e lo stesso *Mostra evidenziazione* (mai
-  «Evidenziazione non disponibile»).
+  evidenziazione* toglie la maschera e la scheda mostra *Dove guardare* con
+  «Hai nascosto l'evidenziazione.», i testi delle evidenziazioni in elenco e
+  il piccolo pulsante *Mostra evidenziazione*, che rimette l'evidenziazione
+  del passo corrente. Con `Esc` sulla maschera: stessa sezione, con il testo
+  dell'evidenziazione tolta nell'elenco, e lo stesso *Mostra evidenziazione*
+  (mai «Evidenziazione non disponibile»).
 - [ ] **Finestre del plugin sopra la maschera (finestre separate).** Con
   un'evidenziazione attiva aprire una alla volta: *Impostazioni*, la finestra
   del consenso (prima volta, o dopo aver tolto `godot_ai_tutor/consent` da
@@ -393,13 +394,38 @@ Windows.
 - [ ] ***L'ho fatto diversamente*.** In un passo che chiede un
   `CharacterBody2D`, aggiungere invece un `Area2D`, premere *L'ho fatto
   diversamente* e descrivere cosa si è fatto e perché. Atteso: l'AI giudica;
-  se accetta, il passo è segnato ≠ e la scaletta cambia per seguire la strada
+  se accetta, il passo è segnato «(fatto diversamente)» e la scaletta cambia per seguire la strada
   scelta (le modifiche si vedono nel pannello); se non accetta, il pannello
   spiega cosa manca e il passo resta aperto.
 - [ ] ***Salta passo*.** Premere *Salta passo* su un passo. Atteso: il passo
-  è segnato ↷, si passa al successivo (la scaletta può essere rivista).
+  è segnato «(saltato)», si passa al successivo (la scaletta può essere rivista).
 - [ ] **Passo di sola osservazione.** Se il tutorial ha un passo `observe`,
-  ha solo *Ho visto* e *Salta passo*; *Ho visto* lo segna 👁.
+  ha solo *Ho visto* (pulsante principale) e *Salta passo*; *Ho visto* lo
+  segna «(visto)».
+- [ ] **Percorso e passo corrente si distinguono.** Con il pannello alla
+  larghezza predefinita (colonna di destra), a colpo d'occhio: il Percorso in
+  alto (titolo in grassetto più grande, «Passo n di N», barra) e sotto la
+  scheda del passo con sfondo proprio e bordo d'accento a sinistra. Nella
+  scheda si leggono senza scorrere di lato «PASSO n DI N», il titolo,
+  «Cosa impari», *Perché* (solo il concetto) e *Cosa fare* (azioni numerate,
+  una per riga); *Verifica* (o *Ho visto*) spicca, *Salta passo* è piatto.
+- [ ] **Passi ripiegati e aperti.** Con un passo in corso l'elenco dei passi
+  è ripiegato; *Mostra tutti i passi* lo apre (il pulsante diventa *Nascondi
+  i passi*): fatti con ✓ verde e testo attenuato, saltati con «(saltato)», il
+  corrente con → in colore d'accento e grassetto su sfondo evidenziato, i
+  futuri numerati. Il passo corrente si riconosce subito; i segni si vedono
+  (nessun quadratino al posto di un carattere).
+- [ ] **Contrasto sul tema scuro e su quello chiaro.** Con il tema
+  predefinito (scuro) e poi con *Editor Settings → Interface → Theme →
+  Preset* «Light» (riavviando se serve): testo attenuato («Cosa impari», la
+  didascalia, i passi fatti) leggibile, riquadro «Non ancora:» e riquadro del
+  suggerimento distinguibili dalla scheda, testo di *Verifica* leggibile sul
+  colore d'accento. Alla fine rimettere il tema di prima.
+- [ ] **Avanzamento salvato prima di questa versione.** Riprendere un
+  tutorial salvato con una versione precedente del plugin. Atteso: si riapre
+  allo stesso passo; il passo già dettagliato mostra la sua spiegazione in
+  un'unica sezione *Spiegazione*, senza *Cosa fare*; i passi successivi
+  arrivano con *Perché* e *Cosa fare*.
 - [ ] **Ripresa dopo la chiusura di Godot.** A metà tutorial chiudere Godot e
   riaprire il progetto. Atteso: il pannello mostra la stessa scaletta con gli
   stessi segni e riprende dal passo corrente.
@@ -441,7 +467,7 @@ controllare che nell'Output non compaiano errori di script.
   pronto.» con un altro *Riprova* e *Salta passo* al posto degli altri
   pulsanti del passo (durante l'attesa, invece, il passo dice «Preparo il
   passo…» senza *Riprova* né *Salta passo*). Con la rete di nuovo attiva,
-  *Riprova* prepara il passo; *Salta passo* lo segna ↷ e passa al successivo.
+  *Riprova* prepara il passo; *Salta passo* lo segna «(saltato)» e passa al successivo.
 - [ ] ***Crea tutorial* fallito sopra un tutorial in corso.** Con un tutorial
   in corso e un'evidenziazione attiva, staccare la rete e premere *Crea
   tutorial* con una nuova richiesta, confermando la sostituzione. Atteso:
