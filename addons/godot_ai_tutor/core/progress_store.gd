@@ -68,7 +68,23 @@ static func _parse(text: String) -> Dictionary:
 	if json.parse(text) != OK:
 		return {"state": null, "corrupt": true}
 	var st := TutorialState.from_dict(json.data)
+	if st != null:
+		_drop_old_detail(st)
 	return {"state": st, "corrupt": st == null}
+
+
+## A current step detailed before `instructions` existed is one wall of text: forget its
+## detail so it is asked again in the current shape. Closed steps are left as they are.
+static func _drop_old_detail(st: TutorialState) -> void:
+	if st.is_finished():
+		return
+	var step := st.current_step()
+	var detail: Variant = step.get("detail", {})
+	if not (detail is Dictionary) or str(detail.get("kind", "")) == "":
+		return
+	var items: Variant = detail.get("instructions")
+	if not (items is Array) or items.is_empty():
+		step["detail"] = {}
 
 
 static func clear(path := DEFAULT_PATH) -> void:

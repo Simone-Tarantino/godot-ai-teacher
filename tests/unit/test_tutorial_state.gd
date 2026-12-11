@@ -21,10 +21,19 @@ func test_replace_remaining_keeps_closed_steps():
 	s.replace_remaining([{"id": "x", "title": "X", "learn": ""}])
 	assert_eq(s.steps.size(), 2); assert_eq(s.steps[0].id, "a"); assert_eq(s.steps[1].status, "pending"); assert_eq(s.current, 1)
 func test_round_trip_through_store():
-	var s := _state(); s.close_current("done"); s.steps[1].detail = {"kind": "action"}
+	var s := _state(); s.close_current("done"); s.steps[1].detail = {"kind": "action", "instructions": ["Premi Save."]}
 	ProgressStore.save(s, P)
 	var r := ProgressStore.load_state(P)
 	assert_false(r.corrupt); assert_eq(r.state.to_dict(), s.to_dict())
+func test_current_step_detailed_before_instructions_is_asked_again():
+	var s := _state(); s.steps[0].detail = {"kind": "action"}; s.close_current("done")
+	s.steps[1].detail = {"kind": "action", "explanation": "vecchio testo unico"}
+	ProgressStore.save(s, P)
+	var r := ProgressStore.load_state(P)
+	assert_false(r.corrupt)
+	assert_eq(r.state.steps[1].detail, {}, "current step loses its old-shape detail")
+	assert_eq(r.state.steps[0].detail, {"kind": "action"}, "closed steps are left alone")
+	assert_eq(r.state.current, 1); assert_eq(r.state.steps[0].status, "done")
 func test_missing_file_is_not_corrupt():
 	ProgressStore.clear(P); var r := ProgressStore.load_state(P)
 	assert_null(r.state); assert_false(r.corrupt)

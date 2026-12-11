@@ -50,7 +50,7 @@ func _ok(data: Dictionary) -> Dictionary:
 
 
 func _detail(kind: String, check: Dictionary) -> Dictionary:
-	return {"explanation": "spiegazione", "kind": kind, "highlights": [], "check": check,
+	return {"explanation": "spiegazione", "instructions": ["Fai questo."], "kind": kind, "highlights": [], "check": check,
 		"code": {"script_path": "res://player.gd" if kind == "code" else "", "goal": "", "concepts": []}}
 
 
@@ -317,8 +317,8 @@ func test_resume_restores_current_step():
 	assert_false(ai2.calls.has("outline"))
 
 
-## Avanzamento salvato prima di `instructions`: il passo si riapre così com'è.
-func test_resume_old_detail_without_instructions_keeps_the_tutorial():
+## Avanzamento salvato prima di `instructions`: il tutorial resta e il passo corrente viene chiesto di nuovo.
+func test_resume_old_detail_without_instructions_keeps_the_tutorial_and_asks_the_step_again():
 	DirAccess.make_dir_recursive_absolute(P.get_base_dir())
 	var old := {"request": "r", "title": "Personaggio 2D", "current": 1, "hint_level": 0, "steps": [
 		{"id": "a", "title": "Aggiungi il nodo", "learn": "nodi", "status": "done", "detail": {}},
@@ -328,13 +328,16 @@ func test_resume_old_detail_without_instructions_keeps_the_tutorial():
 	var f := FileAccess.open(P, FileAccess.WRITE)
 	f.store_string(JSON.stringify(old))
 	f.close()
+	_q("step_detail", _ok(_action()))
 	var ok: bool = await engine.resume()
 	assert_true(ok)
-	assert_true(ai.calls.is_empty(), "no new detail asked")
+	assert_eq(ai.calls, ["step_detail"], "only the current step is asked again")
+	assert_eq(engine.state.current, 1)
+	assert_eq(engine.state.steps[0].status, "done")
 	var step: Dictionary = get_signal_parameters(engine, "step_ready")[0]
 	assert_eq(step.id, "b")
-	assert_false(step.detail.has("instructions"))
-	assert_string_contains(step.detail.explanation, "Save Scene")
+	assert_true(step.detail.has("instructions"))
+	assert_eq(step.detail.explanation, "spiegazione", "the new detail replaces the old text")
 
 
 func test_resume_with_corrupt_file_notifies_and_returns_false():

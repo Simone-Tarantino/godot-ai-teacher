@@ -107,7 +107,7 @@ func _make(id: String, text: String) -> Button:
 
 func apply_style(p: Dictionary) -> void:
 	_p = p
-	add_theme_stylebox_override("panel", TutorStyle.box(p, p.card, p.accent, 10))
+	add_theme_stylebox_override("panel", TutorStyle.box(p, p.card, p.accent, 14))
 	(get_child(0) as VBoxContainer).add_theme_constant_override("separation", TutorStyle.px(p, 6))
 	TutorStyle.label(caption, p, "caption")
 	TutorStyle.label(title, p, "title")

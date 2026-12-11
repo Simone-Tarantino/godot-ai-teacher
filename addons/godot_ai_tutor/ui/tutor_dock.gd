@@ -22,6 +22,7 @@ signal explore_toggled(on: bool)
 
 const VERSION_WARNING := "Plugin provato con Godot 4.5: alcune evidenziazioni potrebbero mancare."
 const LANGUAGE_WARNING := "L'editor non è in inglese: alcune evidenziazioni potrebbero mancare e le spiegazioni usano i nomi inglesi dell'interfaccia."
+const PADDING := 10.0
 const TEXT_ONLY := "Evidenziazione non disponibile per questo passo."
 const SOLUTION_CONFIRM := "Vuoi davvero vedere la soluzione? Provare ancora o chiedere un suggerimento ti insegna di più."
 const REPLACE_CONFIRM := "C'è un tutorial in corso. Vuoi sostituirlo con quello nuovo? L'avanzamento attuale andrà perso."
@@ -89,12 +90,12 @@ func _init() -> void:
 	toolbar.add_child(explore_switch)
 	toolbar.add_child(_button("hide_highlight", "Nascondi evidenziazione", hide_highlight_requested.emit))
 	toolbar.add_child(_button("settings", "Impostazioni", settings_requested.emit))
-	add_child(toolbar)
+	add_child(_pad(toolbar))
 	# Tutto il resto scorre: il pannello non impone la sua altezza all'editor.
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_scroll.add_child(_content)
+	_scroll.add_child(_pad(_content))
 	add_child(_scroll)
 	_content.add_theme_constant_override("separation", TutorStyle.px(palette, 8))
 	for w in [version_warning, language_warning]:
@@ -393,6 +394,16 @@ func _refresh_undetailed() -> void:
 
 
 ## Stessa nozione del motore: un passo è dettagliato quando il dettaglio ha un `kind`.
+## Stacca il contenuto dal bordo della finestra.
+func _pad(inner: Control) -> MarginContainer:
+	var m := MarginContainer.new()
+	m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for side in ["left", "right", "top", "bottom"]:
+		m.add_theme_constant_override("margin_" + side, TutorStyle.px(palette, PADDING))
+	m.add_child(inner)
+	return m
+
+
 static func has_detail(step: Dictionary) -> bool:
 	var detail: Variant = step.get("detail", {})
 	return detail is Dictionary and str(detail.get("kind", "")) != ""
