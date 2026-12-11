@@ -276,7 +276,10 @@ pagata due volte:
   sullo stesso codice, o lo stesso passo richiesto dopo aver riaperto Godot).
   Basta una modifica, anche il nodo selezionato, per avere una risposta nuova.
 - **Chiedi al tutor**: una domanda senza allegati è riusata come le altre
-  (stessa domanda, stesso passo, stesso progetto). Una domanda **con allegati
+  (stessa domanda, stesso passo, stesso progetto). Con i riferimenti
+  cliccabili il messaggio di questa richiesta è cambiato, quindi le risposte
+  salvate prima non vengono più ritrovate (le chiavi delle altre richieste non
+  cambiano). Una domanda **con allegati
   non legge né scrive mai la cache**: le immagini non vi finiscono.
 - **Non vengono mai riusate**: la scaletta di *Crea tutorial* (riscrivere la
   stessa richiesta significa volerne un'altra) e la sua revisione dopo un
@@ -394,10 +397,29 @@ Sotto *Crea tutorial* il pannello ha **Chiedi al tutor**: un campo per una
 domanda libera su Godot, sul tuo progetto o su quello che vedi. È sempre
 disponibile, con o senza un tutorial in corso, anche mentre il tutor prepara
 un passo. Premi *Chiedi* (o `Invio`). La risposta compare sotto, in una scheda
-con titolo, una frase, alcuni punti e «Prova:»; resta finché non la chiudi
-(croce) o fai un'altra domanda. Non cambia il tutorial e non fa il lavoro al
-posto tuo: se chiedi il codice di un passo ti rimanda a *Suggerimento* e
-*Mostra soluzione*.
+con la stessa grafica della scheda del passo (didascalia «RISPOSTA DEL TUTOR»,
+titolo, una frase, alcuni punti e «Prova:» in un riquadro a parte); resta
+finché non la chiudi (croce) o fai un'altra domanda. Non cambia il tutorial e
+non fa il lavoro al posto tuo: se chiedi il codice di un passo ti rimanda a
+*Suggerimento* e *Mostra soluzione*.
+
+**Riferimenti cliccabili.** Quando la risposta nomina un elemento dell'editor
+che il tutor sa evidenziare (un pannello, un pulsante, una scheda: gli id del
+catalogo senza argomento), quel nome è sottolineato, nel colore d'accento, con
+il tooltip «Mostra dov'è». Cliccalo: l'elemento viene evidenziato
+sull'editor come nei passi, e `Esc` toglie l'evidenziazione. Il modello riceve
+l'elenco degli elementi (id e descrizione) e li segna come `[[id|testo
+visibile]]`; il plugin li trasforma in link dopo aver reso innocuo il testo, e
+un id che non è nel catalogo resta testo normale. Con un tutorial in corso il
+riferimento prende per un momento il posto dell'evidenziazione del passo:
+cliccato l'elemento, quella del passo riparte. L'interruttore
+dell'evidenziazione nella barra si accende mentre il riferimento è mostrato:
+spegnerlo (o `Esc`) toglie tutto, riaccenderlo rimette l'evidenziazione del
+passo. Se l'elemento adesso non si vede (pannello chiuso, finestra non aperta)
+o è un menu della barra di sistema di macOS, la scheda lo dice in una riga. Le
+risposte già in cache funzionano allo stesso modo; *Cos'è questo?* si spegne
+quando clicchi un riferimento. Gli elementi che richiedono un argomento (un
+nodo, una proprietà, un file) restano solo testo.
 
 **Allegati.** Il pulsante con l'immagine accanto al campo apre un menu:
 

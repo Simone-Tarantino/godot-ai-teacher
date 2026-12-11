@@ -8,9 +8,23 @@ extends RefCounted
 ## un elenco puntato con rientro sporgente, gli a capo restano e tre o più si
 ## riducono a una riga vuota. Solo le stringhe prodotte qui vanno nei
 ## RichTextLabel con BBCode attivo.
+##
+## Riferimenti cliccabili (solo se chi chiama passa `links`, per ora le risposte di
+## «Chiedi al tutor»): `[[id|testo visibile]]` diventa un link `[url=id]` sul
+## testo visibile, sottolineato, nel colore d'accento e con il tooltip LINK_HINT.
+## Si trasforma *dopo* l'escape: il testo visibile resta innocuo e l'id finisce
+## nel tag solo se rispetta LINK_ID ed è tra `links.ids`; altrimenti resta il solo
+## testo visibile. Senza `links` i marcatori restano scritti come sono.
 
 const TRY_IT := "Prova:"
+const LINK_HINT := "Mostra dov'è"
+## Forma di un id del catalogo (TutorIds.TARGETS): parti minuscole separate da punti.
+const LINK_ID := "^[a-z0-9_]+(\\.[a-z0-9_]+)*$"
 const _BULLETS := ["- ", "• "]
+## Un marcatore dopo l'escape: `[lb][lb]id|testo]]` (id senza `|`, `[` o `]`).
+const _ESCAPED_MARKER := "\\[lb\\]\\[lb\\]([^|\\[\\]]*)\\|(.*?)\\]\\]"
+## Un marcatore nel testo grezzo del modello.
+const _RAW_MARKER := "\\[\\[([^|\\[\\]]*)\\|(.*?)\\]\\]"
 
 
 ## Un `[` letterale per RichTextLabel.
@@ -18,7 +32,8 @@ static func escape(text: String) -> String:
 	return text.replace("[", "[lb]")
 
 
-static func to_bbcode(text: String) -> String:
+## `links`: {"ids": gli id che possono diventare link, "color": Color}; {} = nessun link.
+static func to_bbcode(text: String, links := {}) -> String:
 	var lines := text.replace("\r\n", "\n").replace("\r", "\n").strip_edges().split("\n")
 	var out: Array[String] = []
 	var items: Array[String] = []
@@ -27,7 +42,7 @@ static func to_bbcode(text: String) -> String:
 		var line := raw.strip_edges()
 		var item := _bullet_text(line)
 		if item != "":
-			items.append(_inline(item))
+			items.append(_inline(item, links))
 			continue
 		_flush(out, items)
 		if line == "":
@@ -36,14 +51,14 @@ static func to_bbcode(text: String) -> String:
 			blank = true
 			continue
 		blank = false
-		out.append(_inline(line))
+		out.append(_inline(line, links))
 	_flush(out, items)
 	return "\n".join(out)
 
 
 ## «Fatto:», «Suggerimento 1 di 3:»: la parola d'apertura in grassetto, poi il testo.
-static func lead(word: String, text: String) -> String:
-	var body := to_bbcode(text)
+static func lead(word: String, text: String, links := {}) -> String:
+	var body := to_bbcode(text, links)
 	return "[b]%s[/b]" % escape(word) + (" " + body if body != "" else "")
 
 
@@ -54,21 +69,44 @@ static func numbered(n: int, text: String, accent: Color) -> String:
 
 ## Spiegazione di un controllo: titolo in grassetto, la frase, i punti, poi
 ## «Prova:» su una riga a parte. Una risposta vecchia con solo `text` è un blocco unico.
-static func explain(data: Dictionary) -> String:
+static func explain(data: Dictionary, links := {}) -> String:
 	if not data.has("summary") and not data.has("title"):
-		return to_bbcode(_str(data.get("text")))
+		return to_bbcode(_str(data.get("text")), links)
 	var parts: Array[String] = []
 	if _str(data.get("title")) != "":
-		parts.append("[b]%s[/b]" % _inline(_str(data.get("title"))))
+		parts.append("[b]%s[/b]" % _inline(_str(data.get("title")), links))
+	var body: String = explain_parts(data, links).body
+	if body != "":
+		parts.append(body)
+	var out := "\n".join(parts)
+	if _str(data.get("try_it")) != "":
+		out += ("\n\n" if out != "" else "") + lead(TRY_IT, _str(data.get("try_it")), links)
+	return out
+
+
+## La stessa spiegazione divisa per una scheda: `title` in testo semplice (marcatori
+## e `**` ridotti al testo visibile, per una Label), `body` (frase e punti) e
+## `try_it` («Prova:» in grassetto, "" se non c'è) in BBCode. Una risposta vecchia
+## con solo `text` è tutta in `body`.
+static func explain_parts(data: Dictionary, links := {}) -> Dictionary:
+	if not data.has("summary") and not data.has("title"):
+		return {"title": "", "body": to_bbcode(_str(data.get("text")), links), "try_it": ""}
+	var parts: Array[String] = []
 	if _str(data.get("summary")) != "":
-		parts.append(to_bbcode(_str(data.get("summary"))))
+		parts.append(to_bbcode(_str(data.get("summary")), links))
 	var points := _points(data)
 	if not points.is_empty():
-		parts.append(to_bbcode("- " + "\n- ".join(points)))
-	var body := "\n".join(parts)
-	if _str(data.get("try_it")) != "":
-		body += ("\n\n" if body != "" else "") + lead(TRY_IT, _str(data.get("try_it")))
-	return body
+		parts.append(to_bbcode("- " + "\n- ".join(points), links))
+	var try_it := _str(data.get("try_it"))
+	return {"title": strip_links(_str(data.get("title"))).replace("**", ""), "body": "\n".join(parts),
+		"try_it": lead(TRY_IT, try_it, links) if try_it != "" else ""}
+
+
+## Il testo grezzo con ogni marcatore `[[id|testo]]` ridotto al testo visibile
+## (per contare la lunghezza di ciò che la persona legge).
+static func strip_links(text: String) -> String:
+	var re := RegEx.create_from_string(_RAW_MARKER)
+	return re.sub(text, "$2", true)
 
 
 ## La stessa spiegazione in testo semplice (per chiederne una nuova a Claude).
@@ -112,10 +150,14 @@ static func _flush(out: Array[String], items: Array[String]) -> void:
 		items.clear()
 
 
-## Una riga: `[` reso innocuo, poi le coppie di `**` in grassetto. Un `**`
-## spaiato o una coppia vuota restano scritti come sono.
-static func _inline(line: String) -> String:
-	var parts := escape(line).split("**")
+## Una riga: `[` reso innocuo, poi i marcatori (se ci sono `links`), poi le
+## coppie di `**` in grassetto. Un `**` spaiato o una coppia vuota restano
+## scritti come sono.
+static func _inline(line: String, links := {}) -> String:
+	var safe := escape(line)
+	if not links.is_empty():
+		safe = _links(safe, links)
+	var parts := safe.split("**")
 	if parts.size() < 3:
 		return "**".join(parts)
 	var out := parts[0]
@@ -129,3 +171,28 @@ static func _inline(line: String) -> String:
 			out += "**" + parts[i]
 		i += 2
 	return out
+
+
+## I marcatori di una riga già resa innocua: link per gli id ammessi, il solo
+## testo visibile per gli altri. Nel testo visibile i `**` si tolgono, così il
+## grassetto non si incrocia con il link.
+static func _links(safe: String, links: Dictionary) -> String:
+	var re := RegEx.create_from_string(_ESCAPED_MARKER)
+	var id_re := RegEx.create_from_string(LINK_ID)
+	var ids: Variant = links.get("ids", [])
+	var color: Color = links.get("color", Color.WHITE)
+	var out := ""
+	var from := 0
+	for m in re.search_all(safe):
+		out += safe.substr(from, m.get_start() - from)
+		from = m.get_end()
+		var id := m.get_string(1)
+		var visible := m.get_string(2).replace("**", "").strip_edges()
+		if visible == "":
+			continue
+		if id_re.search(id) != null and ids is Array and (ids as Array).has(id):
+			out += "[url=%s][hint=\"%s\"][color=#%s][u]%s[/u][/color][/hint][/url]" % [id, LINK_HINT,
+				color.to_html(false), visible]
+		else:
+			out += visible
+	return out + safe.substr(from)

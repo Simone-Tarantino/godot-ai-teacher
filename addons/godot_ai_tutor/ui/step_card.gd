@@ -123,8 +123,7 @@ func _make(id: String, text: String) -> Button:
 
 func apply_style(p: Dictionary) -> void:
 	_p = p
-	add_theme_stylebox_override("panel", TutorStyle.box(p, p.card, p.accent, 14))
-	(get_child(0) as VBoxContainer).add_theme_constant_override("separation", TutorStyle.px(p, 6))
+	TutorStyle.card(self, get_child(0) as VBoxContainer, p)
 	TutorStyle.label(caption, p, "caption")
 	TutorStyle.label(title, p, "title")
 	TutorStyle.label(learn, p, "caption")
@@ -140,7 +139,7 @@ func apply_style(p: Dictionary) -> void:
 	for l in where_list.get_children():
 		TutorStyle.label(l, p, "body")
 	TutorStyle.number_rows(instructions, _p)
-	hint_box.add_theme_stylebox_override("panel", TutorStyle.box(p, p.box, Color(p.accent, 0.6)))
+	TutorStyle.tip_box(hint_box, p)
 	_style_feedback()
 	TutorStyle.primary_button(buttons.verify, p)
 	TutorStyle.primary_button(buttons.observed, p)

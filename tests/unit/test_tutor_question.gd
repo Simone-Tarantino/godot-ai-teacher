@@ -66,6 +66,38 @@ func test_the_system_prompt_is_unchanged_by_the_new_task():
 	assert_false(TutorPrompts.system_prompt("beginner").contains("domanda libera"))
 
 
+func test_question_message_lists_the_linkable_elements_and_the_marker_syntax():
+	var u := TutorPrompts.question_user("Dove aggiungo un nodo?", {}, {}, "", false)
+	assert_string_contains(u, "[[id|testo visibile]]")
+	assert_string_contains(u, "<editor_elements>")
+	assert_string_contains(u, "- scene_dock.add_node_button: " + TutorIds.TARGETS["scene_dock.add_node_button"].desc)
+	assert_false(u.contains("- scene_tree.node:"), "elements that need an argument cannot be links")
+	assert_string_contains(u, "- menu.project:")
+	var native := TutorPrompts.question_user("Dove aggiungo un nodo?", {}, {}, "", true)
+	assert_false(native.contains("- menu.project:"), "the system menu bar cannot be highlighted")
+	assert_lt(u.find("Compito: domanda libera"), u.find("<editor_elements>"))
+	assert_lt(u.find("<editor_elements>"), u.find("<question>"))
+
+
+func test_link_targets_are_the_catalog_ids_without_argument():
+	var ids := TutorPrompts.link_targets(false)
+	assert_true(ids.has("scene_dock"))
+	assert_true(ids.has("menu.scene"))
+	for id in ids:
+		assert_true(TutorIds.TARGETS.has(id))
+		assert_false(TutorIds.TARGETS[id]["arg"], id)
+	assert_false(TutorPrompts.link_targets(true).has("menu.scene"))
+	assert_eq(TutorPrompts.link_targets(true).size(), ids.size() - 2)
+
+
+func test_other_requests_do_not_get_the_marker_syntax():
+	# Solo «Chiedi al tutor» cambia: prompt di sistema e messaggi delle altre chiamate (e le loro
+	# chiavi di cache) restano quelli di prima.
+	assert_false(TutorPrompts.system_prompt("beginner").contains("[[id|"))
+	assert_false(TutorPrompts.explain_user({"id": "scene_dock"}, false).contains("[[id|"))
+	assert_false(TutorPrompts.step_detail_user({}, "s1", {}, {}).contains("<editor_elements>"))
+
+
 # --- Schema e validazione ---
 
 
@@ -87,6 +119,16 @@ func test_question_validation():
 	var long := _answer()
 	long.summary = "x".repeat(StepSchema.MAX_SUMMARY_CHARS + 1)
 	assert_false(StepSchema.validate_question(long).is_empty())
+
+
+func test_length_caps_count_only_the_visible_text_of_the_markers():
+	var a := _answer()
+	var marker := "[[scene_dock.add_node_button|+]] "
+	a.points = [marker.repeat(10), "Due."]
+	assert_gt(a.points[0].length(), StepSchema.MAX_POINT_CHARS)
+	assert_eq(StepSchema.validate_question(a), [] as Array[String])
+	a.points = ["[[scene_dock|%s]]" % "x".repeat(StepSchema.MAX_POINT_CHARS + 1), "Due."]
+	assert_false(StepSchema.validate_question(a).is_empty())
 
 
 # --- TutorAI.question ---

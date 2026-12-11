@@ -209,8 +209,11 @@ func test_answer_in_its_own_card_then_closed():
 	box.send_button.pressed.emit()
 	box.show_answer(_answer())
 	assert_true(box.answer_card.visible)
-	assert_eq(box.answer_label.text, TutorText.explain(_answer()))
-	assert_false(box.answer_label.text.contains("[b]questo"), "model brackets are made harmless")
+	assert_eq(box.answer_title.text, "Il nodo Sprite2D")
+	assert_eq(box.answer_label.text, TutorText.to_bbcode("Mostra un'immagine.\n- Uno.\n- Due.", box.links()))
+	assert_true(box.try_box.visible)
+	assert_eq(box.try_label.text, TutorText.lead("Prova:", "Prova [b]questo[/b].", box.links()))
+	assert_false(box.try_label.text.contains("[b]questo"), "model brackets are made harmless")
 	assert_eq(box.field.text, "", "the question is done")
 	assert_eq(box.attachments.count(), 0, "attachments are emptied after the answer")
 	assert_eq(box.thumbs.get_child_count(), 0)
@@ -312,3 +315,101 @@ func test_game_capture_unavailable_is_said_in_the_menu():
 	for kind in ["game_shot", "game_video"]:
 		assert_true(popup.is_item_disabled(_menu_index(kind)), kind)
 		assert_eq(popup.get_item_tooltip(_menu_index(kind)), TutorProbeSetup.MSG_TAKEN)
+
+
+# --- Riferimenti cliccabili ---
+
+
+func _linked() -> Dictionary:
+	return {"title": "Il pannello [[scene_dock|Scene]]", "summary": "Premi [[scene_dock.add_node_button|il pulsante +]].",
+		"points": ["Poi cerca il tipo in [[create_dialog.search|Search]].", "Un [[inventato|nome a caso]] resta testo."],
+		"try_it": ""}
+
+
+func test_answer_references_are_links_with_the_accent_colour() -> void:
+	box.show_answer(_linked())
+	var t := box.answer_label.text
+	assert_string_contains(t, "[url=scene_dock.add_node_button]")
+	assert_string_contains(t, "[url=create_dialog.search]")
+	assert_string_contains(t, "[color=#%s]" % (dock.palette.accent as Color).to_html(false))
+	assert_false(t.contains("inventato"), "unknown ids lose the marker")
+	assert_string_contains(box.answer_label.get_parsed_text(), "Un nome a caso resta testo.")
+	assert_eq(box.answer_title.text, "Il pannello Scene", "the title shows the visible text only")
+	assert_false(box.try_box.visible, "nothing to try")
+	assert_false(box.answer_label.hint_underlined, "one underline, not two")
+
+
+func test_clicking_a_reference_asks_to_show_it() -> void:
+	box.show_answer(_linked())
+	box.answer_label.meta_clicked.emit("scene_dock.add_node_button")
+	assert_signal_emitted_with_parameters(box, "link_clicked", ["scene_dock.add_node_button"])
+	for bad in ["https://example.com", "scene_tree.node", "inventato", 3]:
+		box.answer_label.meta_clicked.emit(bad)
+	assert_signal_emit_count(box, "link_clicked", 1, "only catalog ids without argument")
+
+
+func test_a_cached_answer_has_the_same_links() -> void:
+	box.show_answer(_linked())
+	var fresh := box.answer_label.text
+	var cached: Dictionary = JSON.parse_string(JSON.stringify(_linked()))
+	box.close_answer()
+	box.show_answer(cached)
+	assert_eq(box.answer_label.text, fresh)
+
+
+func test_a_reference_that_cannot_be_shown_says_so_in_the_card() -> void:
+	box.show_answer(_linked())
+	assert_false(box.link_note.visible)
+	box.show_link_note(TutorHighlights.LINK_NOT_VISIBLE)
+	assert_true(box.link_note.is_visible_in_tree())
+	assert_eq(box.link_note.text, TutorHighlights.LINK_NOT_VISIBLE)
+	box.show_link_note("")
+	assert_false(box.link_note.visible)
+	box.show_link_note("x")
+	box.show_answer(_answer())
+	assert_false(box.link_note.visible, "a new answer starts clean")
+	box.show_link_note("x")
+	box.close_answer()
+	assert_false(box.link_note.visible)
+
+
+func test_theme_change_redraws_the_links_in_the_new_accent() -> void:
+	box.show_answer(_linked())
+	var p := TutorStyle.palette()
+	p.accent = Color(0.9, 0.1, 0.1)
+	box.apply_style(p)
+	assert_string_contains(box.answer_label.text, "[color=#%s]" % p.accent.to_html(false))
+
+
+# --- Stessa grafica della scheda del passo ---
+
+
+func _panel(c: Control) -> StyleBoxFlat:
+	return c.get_theme_stylebox("panel") as StyleBoxFlat
+
+
+func test_answer_card_looks_like_the_step_card() -> void:
+	box.show_answer(_answer())
+	var a := _panel(box.answer_card)
+	var s := _panel(dock.card)
+	assert_eq(a.bg_color, s.bg_color)
+	assert_eq(a.border_color, s.border_color)
+	assert_eq(a.border_width_left, s.border_width_left)
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		assert_eq(a.get_content_margin(side), s.get_content_margin(side))
+	assert_eq(a.get_corner_radius(CORNER_TOP_LEFT), s.get_corner_radius(CORNER_TOP_LEFT))
+	assert_eq(box.answer_col.get_theme_constant("separation"), dock.card.get_child(0).get_theme_constant("separation"))
+	for pair in [[box.answer_title, dock.card.title], [box.answer_caption, dock.card.caption]]:
+		assert_eq(pair[0].get_theme_font_size("font_size"), pair[1].get_theme_font_size("font_size"))
+		assert_eq(pair[0].get_theme_color("font_color"), pair[1].get_theme_color("font_color"))
+		assert_eq(pair[0].get_theme_font("font"), pair[1].get_theme_font("font"))
+	assert_eq(box.answer_label.get_theme_font_size("normal_font_size"),
+		dock.card.explanation.get_theme_font_size("normal_font_size"))
+	assert_eq(box.answer_label.get_theme_constant("line_separation"),
+		dock.card.explanation.get_theme_constant("line_separation"))
+	var t := _panel(box.try_box)
+	var h := _panel(dock.card.hint_box)
+	assert_eq(t.bg_color, h.bg_color)
+	assert_eq(t.border_color, h.border_color)
+	assert_eq(t.get_content_margin(SIDE_LEFT), h.get_content_margin(SIDE_LEFT))
+	assert_eq(box.answer_caption.text, TutorAskBox.ANSWER_CAPTION)

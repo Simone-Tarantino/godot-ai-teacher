@@ -72,6 +72,8 @@ func _build_tutor() -> void:
 	add_child(_runner)
 	_highlights = TutorHighlights.new()
 	_highlights.setup(_runner, _dock, _explore_on, _ensure_tutor_overlay)
+	_highlights.catalog = _catalog
+	_highlights.native_menu = TutorPrompts.native_menu_bar()
 	_ensure_tutor_overlay()
 	_settings_dialog = TutorSettingsDialog.new()
 	_consent_dialog = TutorConsentDialog.new()
@@ -101,8 +103,9 @@ func _build_tutor() -> void:
 	_engine.error.connect(_dock.show_error)
 	_engine.hint_ready.connect(_dock.show_hint)
 	_engine.solution_ready.connect(_dock.show_solution)
-	_runner.text_only.connect(_dock.show_text_only)
+	_runner.text_only.connect(_highlights.text_only)
 	_runner.dismissed.connect(_highlights.dismissed)
+	_runner.finished.connect(_highlights.finished)
 
 	_dock.create_requested.connect(_flow.create)
 	_dock.verify_requested.connect(_flow.request.bind(_engine.verify))
@@ -165,7 +168,16 @@ func _build_question() -> void:
 	_question.busy_changed.connect(box.set_busy)
 	_question.answered.connect(box.show_answer)
 	_question.failed.connect(box.show_error)
+	box.link_clicked.connect(_on_answer_link)
 	_refresh_vision()
+
+
+## Un riferimento della risposta: lo si evidenzia come nei passi; "Cos'è questo?"
+## si spegne (fermerebbe l'evidenziazione); se non si può, la scheda dice perché.
+func _on_answer_link(id: String) -> void:
+	if _explore_on():
+		_set_explore(false)
+	_dock.ask_box.show_link_note(_highlights.show_link(id))
 
 
 func _on_attach_requested(kind: String) -> void:

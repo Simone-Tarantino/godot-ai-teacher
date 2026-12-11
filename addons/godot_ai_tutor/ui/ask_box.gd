@@ -8,8 +8,14 @@ extends VBoxContainer
 ## TutorQuestion e a TutorCapture. La risposta compare qui sotto, in una
 ## scheda propria, e resta finché la persona non la chiude o fa un'altra
 ## domanda. Gli allegati restano in memoria e si svuotano con la risposta.
+## La scheda della risposta ha la grafica della scheda del passo (TutorStyle.card):
+## didascalia, titolo, testo, «Prova:» in un riquadro a parte. Gli elementi
+## dell'editor che la risposta nomina come `[[id|testo]]` sono link (TutorText):
+## cliccati emettono `link_clicked` e il plugin li evidenzia.
 
 signal ask_requested(text: String, attachments: Array)
+## Un riferimento della risposta cliccato: `id` è un id di TutorPrompts.link_targets.
+signal link_clicked(id: String)
 ## kind: editor_shot, editor_video, game_shot, game_video, file.
 signal attach_requested(kind: String)
 signal stop_requested()
@@ -28,6 +34,7 @@ const RECORDING := "Registrazione: %s s"
 const STOP := "Ferma la registrazione"
 const REMOVE := "Togli l'allegato"
 const CLOSE := "Chiudi la risposta"
+const ANSWER_CAPTION := "RISPOSTA DEL TUTOR"
 const COUNTER := "%d/%d"
 ## Voci del menu «allega»: tipo, testo, icone dell'editor (verificate in Godot 4.5.1).
 const MENU := [
@@ -56,7 +63,16 @@ var stop_button := Button.new()
 var status_label := Label.new()
 var busy_label := Label.new()
 var answer_card := PanelContainer.new()
+var answer_col := VBoxContainer.new()
+var answer_caption := Label.new()
+var answer_title := Label.new()
+## Frase e punti della risposta (BBCode di TutorText, con i link).
 var answer_label := RichTextLabel.new()
+## «Prova:», in un riquadro come il suggerimento del passo.
+var try_box := PanelContainer.new()
+var try_label := RichTextLabel.new()
+## Una riga che dice perché un riferimento cliccato non si può evidenziare.
+var link_note := Label.new()
 var close_button := Button.new()
 ## Gli allegati della domanda in preparazione (solo in memoria).
 var attachments := TutorAttachments.new()
@@ -71,6 +87,11 @@ var _vision_model := ""
 var _game_unavailable := ""
 ## Gli allegati della domanda in volo: la risposta toglie solo questi.
 var _in_flight: Array = []
+## La risposta mostrata ({} se nessuna): si ridisegna al cambio di tema.
+var _answer := {}
+## Gli id che possono diventare link (tutti quelli senza argomento: una risposta in
+## cache resta valida anche su un'altra macchina; i menu di sistema li rifiuta il clic).
+var _link_ids: Array[String] = TutorPrompts.link_targets(false)
 
 
 func _init(p := {}) -> void:
@@ -106,17 +127,7 @@ func _init(p := {}) -> void:
 		l.custom_minimum_size.x = 1
 		add_child(l)
 	busy_label.text = BUSY
-	var card_col := VBoxContainer.new()
-	var card_top := HBoxContainer.new()
-	TutorStyle.rich_block(answer_label)
-	answer_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card_top.add_child(answer_label)
-	close_button.text = "Chiudi"
-	close_button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	close_button.pressed.connect(close_answer)
-	card_top.add_child(close_button)
-	card_col.add_child(card_top)
-	answer_card.add_child(card_col)
+	_build_answer_card()
 	add_child(answer_card)
 	apply_style(p if not p.is_empty() else TutorStyle.palette())
 	answer_card.visible = false
@@ -135,8 +146,15 @@ func apply_style(p: Dictionary) -> void:
 	TutorStyle.label(recording_label, p, "body")
 	recording_label.add_theme_color_override("font_color", p.error)
 	status_label.add_theme_color_override("font_color", p.error)
+	TutorStyle.card(answer_card, answer_col, p)
+	TutorStyle.label(answer_caption, p, "caption")
+	TutorStyle.label(answer_title, p, "title")
 	TutorStyle.label(answer_label, p, "body")
-	answer_card.add_theme_stylebox_override("panel", TutorStyle.box(p, p.box, p.accent))
+	TutorStyle.label(try_label, p, "body")
+	TutorStyle.label(link_note, p, "caption")
+	TutorStyle.tip_box(try_box, p)
+	if not _answer.is_empty():
+		_render_answer()
 	TutorStyle.primary_button(send_button, p)
 	TutorStyle.icon_button(attach_button, ATTACH_ICONS, _attach_tooltip())
 	TutorStyle.icon_button(stop_button, ["Stop"], STOP)
@@ -211,7 +229,9 @@ func set_busy(busy: bool) -> void:
 ## La risposta (forma di StepSchema.question_schema): la domanda è conclusa,
 ## campo e allegati si svuotano.
 func show_answer(data: Dictionary) -> void:
-	answer_label.text = TutorText.explain(data)
+	_answer = data.duplicate(true)
+	_render_answer()
+	show_link_note("")
 	answer_card.visible = true
 	field.text = ""
 	for a in _in_flight:
@@ -228,10 +248,70 @@ func show_error(message: String) -> void:
 
 func close_answer() -> void:
 	answer_card.visible = false
+	_answer = {}
+	answer_title.text = ""
 	answer_label.text = ""
+	try_label.text = ""
+	show_link_note("")
+
+
+## Perché il riferimento cliccato non si può evidenziare ("" toglie la riga).
+func show_link_note(text: String) -> void:
+	link_note.text = text
+	link_note.visible = text != ""
+
+
+## Gli id e il colore dei link della risposta (vedi TutorText.to_bbcode).
+func links() -> Dictionary:
+	return {"ids": _link_ids, "color": _p.get("accent", TutorStyle.FALLBACK.accent)}
 
 
 # --- Internals ---
+
+
+## Come la scheda del passo: didascalia (con *Chiudi* a destra), titolo, testo,
+## riquadro «Prova:», riga del riferimento non evidenziabile.
+func _build_answer_card() -> void:
+	var top := HBoxContainer.new()
+	answer_caption.text = ANSWER_CAPTION
+	answer_caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	answer_caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(answer_caption)
+	close_button.text = "Chiudi"
+	close_button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	close_button.pressed.connect(close_answer)
+	top.add_child(close_button)
+	answer_col.add_child(top)
+	for l in [answer_caption, answer_title, link_note]:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 1
+	answer_col.add_child(answer_title)
+	for r in [answer_label, try_label]:
+		TutorStyle.rich_block(r)
+		r.meta_underlined = true
+		r.hint_underlined = false  # Il link è già sottolineato: niente seconda riga tratteggiata.
+		r.meta_clicked.connect(_on_meta_clicked)
+	answer_col.add_child(answer_label)
+	try_box.add_child(try_label)
+	answer_col.add_child(try_box)
+	answer_col.add_child(link_note)
+	answer_card.add_child(answer_col)
+
+
+func _render_answer() -> void:
+	var parts := TutorText.explain_parts(_answer, links())
+	answer_title.text = parts.title
+	answer_title.visible = parts.title != ""
+	answer_label.text = parts.body
+	answer_label.visible = parts.body != ""
+	try_label.text = parts.try_it
+	try_box.visible = parts.try_it != ""
+
+
+## Solo gli id ammessi: il tag lo scrive TutorText, ma il clic si controlla di nuovo.
+func _on_meta_clicked(meta: Variant) -> void:
+	if meta is String and _link_ids.has(meta):
+		link_clicked.emit(meta)
 
 
 func _on_send() -> void:

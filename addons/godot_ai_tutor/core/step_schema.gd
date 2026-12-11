@@ -213,9 +213,19 @@ static func validate_explain(d: Dictionary, deep: bool) -> Array[String]:
 	return errors
 
 
-## Come una spiegazione ampia (fino a MAX_POINTS_DEEP punti).
+## Come una spiegazione ampia (fino a MAX_POINTS_DEEP punti). I limiti di lunghezza
+## contano il testo che la persona legge: ogni riferimento `[[id|testo]]` vale il suo testo.
 static func validate_question(d: Dictionary) -> Array[String]:
-	return validate_explain(d, true)
+	var visible := d.duplicate(true)
+	for key in ["title", "summary", "try_it"]:
+		if visible.get(key) is String:
+			visible[key] = TutorText.strip_links(visible[key])
+	var points: Variant = visible.get("points")
+	if points is Array:
+		for i in points.size():
+			if points[i] is String:
+				points[i] = TutorText.strip_links(points[i])
+	return validate_explain(visible, true)
 
 
 static func validate_hint(d: Dictionary) -> Array[String]:

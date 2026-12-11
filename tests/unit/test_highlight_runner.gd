@@ -454,3 +454,24 @@ func test_forward_skip_past_a_rejected_highlight() -> void:
 	assert_lt(rej.calls, 5)
 	assert_eq(rej.shown[-1].text, "C")
 	bad.free()
+
+
+func test_finished_after_the_last_click_only() -> void:
+	catalog.resolvable = {"a": true, "b": true}
+	watch_signals(runner)
+	runner.run([_hl("a", "A"), _hl("b", "B")])
+	await _clicked(overlay)
+	assert_signal_not_emitted(runner, "finished")
+	await _clicked(overlay)
+	assert_signal_emit_count(runner, "finished", 1)
+	runner.poll()
+	assert_signal_emit_count(runner, "finished", 1, "once")
+
+
+func test_stop_and_empty_list_are_not_finished() -> void:
+	catalog.resolvable = {"a": true}
+	watch_signals(runner)
+	runner.run([_hl("a", "A")])
+	runner.stop()
+	runner.run([])
+	assert_signal_not_emitted(runner, "finished")

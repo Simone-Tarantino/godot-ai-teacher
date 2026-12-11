@@ -41,6 +41,9 @@ const ICON_META := "tutor_label"
 ## Solo per i test, che passano un tema finto; è una risorsa, mai una Callable.
 static var icon_theme: Theme = null
 const ACTION_META := "tutor_action"
+## Margine interno e spazio tra le righe delle schede (TutorStyle.card).
+const CARD_MARGIN := 14.0
+const CARD_GAP := 6.0
 const COMMENT_PLACEHOLDER := "Cosa non ti è chiaro? (facoltativo)"
 
 
@@ -127,6 +130,18 @@ static func box(p: Dictionary, bg: Color, border := Color(0, 0, 0, 0), margin :=
 		s.border_width_left = px(p, 4)
 		s.content_margin_left += s.border_width_left
 	return s
+
+
+## Scheda del pannello (passo corrente, risposta di «Chiedi al tutor»): sfondo
+## scuro, bordo d'accento, margini ampi; `col` è la colonna del contenuto.
+static func card(panel: PanelContainer, col: VBoxContainer, p: Dictionary) -> void:
+	panel.add_theme_stylebox_override("panel", box(p, p["card"], p["accent"], CARD_MARGIN))
+	col.add_theme_constant_override("separation", px(p, CARD_GAP))
+
+
+## Riquadro dentro una scheda per un testo a parte (suggerimento, «Prova:»).
+static func tip_box(panel: PanelContainer, p: Dictionary) -> void:
+	panel.add_theme_stylebox_override("panel", box(p, p["box"], Color(p["accent"], 0.6)))
 
 
 ## La prima icona di `names` che c'è nel tema dell'editor (tipo "EditorIcons"), o null.

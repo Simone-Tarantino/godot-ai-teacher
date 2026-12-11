@@ -1055,3 +1055,39 @@ func test_old_saved_step_with_a_long_paragraph_still_renders() -> void:
 	dock.show_step(step)
 	assert_eq(dock.explanation.get_parsed_text(), step.detail.explanation)
 	assert_eq(dock.card.why_heading.text, "Spiegazione")
+
+
+# --- Evidenziazione di un riferimento di «Chiedi al tutor» ---
+
+
+func test_link_highlight_turns_the_switch_on_even_without_a_tutorial() -> void:
+	dock.show_link_highlight()
+	assert_true(dock.highlight_switch.button_pressed)
+	assert_false(dock.highlight_switch.disabled, "the switch can take it away")
+	assert_signal_not_emitted(dock, "show_highlight_requested")
+	dock.highlight_switch.button_pressed = false
+	assert_signal_emitted(dock, "hide_highlight_requested")
+	dock.show_highlight_hidden()
+	assert_true(dock.highlight_switch.disabled, "no step to highlight: off again")
+
+
+func test_link_highlight_over_a_step_and_back() -> void:
+	dock.show_step(_step("action"))
+	dock.show_highlight_hidden("Clicca +")
+	dock.show_link_highlight()
+	assert_true(dock.highlight_switch.button_pressed)
+	assert_false(dock.card.where_box.visible, "the hidden line no longer holds")
+	dock.end_link_highlight(true)
+	assert_true(dock.highlight_switch.button_pressed)
+	dock.end_link_highlight(false)
+	assert_false(dock.highlight_switch.button_pressed)
+	assert_false(dock.highlight_switch.disabled)
+	assert_signal_not_emitted(dock, "show_highlight_requested")
+	assert_signal_not_emitted(dock, "hide_highlight_requested")
+
+
+func test_link_end_without_a_tutorial_disables_the_switch() -> void:
+	dock.show_link_highlight()
+	dock.end_link_highlight(false)
+	assert_false(dock.highlight_switch.button_pressed)
+	assert_true(dock.highlight_switch.disabled)

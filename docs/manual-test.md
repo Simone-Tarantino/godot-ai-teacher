@@ -843,6 +843,35 @@ cartella della cache nessun file nuovo con le immagini.
   mentre il pannello dice «Attendi la risposta…»: il campo «Chiedi al tutor» e
   *Chiedi* rispondono. Una domanda (`cos'è un nodo?`) dà una scheda con
   titolo, frase, punti e «Prova:»; il tutorial non cambia. La croce la chiude.
+- [ ] **Grafica della risposta.** Con un tutorial in corso, la scheda della
+  risposta e quella del passo si somigliano: stesso sfondo, bordo d'accento a
+  sinistra, stessi margini interni, titolo grande, didascalia piccola e
+  attenuata («RISPOSTA DEL TUTOR» come «PASSO n DI m»), «Prova:» in un
+  riquadro come il suggerimento. La scheda del passo non è cambiata. Tema
+  chiaro e scuro: entrambe seguono i colori.
+- [ ] **Riferimenti cliccabili.** Domanda `dove aggiungo un nodo?`. Atteso:
+  nella risposta alcuni nomi (per esempio il pulsante + o il pannello Scene)
+  sono sottolineati nel colore d'accento; il puntatore diventa la mano e il
+  tooltip dice «Mostra dov'è». Clic: l'elemento è evidenziato con la stessa
+  maschera e lo stesso fumetto dei passi. `Esc` la toglie.
+- [ ] **Riferimento e passo.** Con un passo che ha un'evidenziazione: clic su
+  un riferimento della risposta → l'evidenziazione del passo lascia il posto a
+  quella del riferimento, l'interruttore nella barra resta acceso. Clic
+  sull'elemento evidenziato → torna l'evidenziazione del passo. Di nuovo un
+  riferimento, poi l'interruttore spento → niente evidenziato, la scheda del
+  passo dice «Hai nascosto l'evidenziazione.»; interruttore acceso → torna
+  quella del passo (non il riferimento).
+- [ ] **Riferimento senza tutorial.** Senza tutorial, clic su un riferimento:
+  l'interruttore si accende; spento, torna grigio.
+- [ ] **Riferimento non visibile.** Riferimento alla scheda «Input Map» con
+  *Project Settings* chiuso: niente maschera, nella scheda della risposta una
+  riga «Adesso questo elemento non si vede…». Su macOS con la barra dei menu
+  di sistema, un riferimento a un menu (se il modello lo scrive) dà la riga
+  sulla barra dei menu di sistema.
+- [ ] **Riferimenti dalla cache.** La stessa domanda senza allegati due
+  volte: la seconda risposta arriva subito e i link funzionano come la prima.
+- [ ] **«Cos'è questo?» acceso.** Clic su un riferimento con *Cos'è questo?*
+  attivo: la modalità si spegne e il riferimento è evidenziato.
 - [ ] **Autoload.** Al primo caricamento del plugin `project.godot` riceve la
   riga `TutorGameProbe="*res://addons/godot_ai_tutor/runtime/tutor_game_probe.gd"`
   (*Project Settings → Globals → Autoload*). Disattivando il plugin la riga

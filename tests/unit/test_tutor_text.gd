@@ -83,3 +83,89 @@ func test_plain_explanation_for_the_regeneration_prompt() -> void:
 	assert_eq(TutorText.explain_plain({"text": " vecchio "}), "vecchio")
 	assert_eq(TutorText.explain_plain({"summary": "Frase."}), "Frase.")
 	assert_eq(TutorText.explain_plain({}), "")
+
+
+# --- Riferimenti cliccabili: [[id|testo visibile]] ---
+
+const ACCENT := Color(0.2, 0.4, 0.6)
+
+
+func _links() -> Dictionary:
+	return {"ids": ["scene_dock", "scene_dock.add_node_button", "main_screen.2d"], "color": ACCENT}
+
+
+func _link_label(bbcode: String) -> RichTextLabel:
+	var r := RichTextLabel.new()
+	r.bbcode_enabled = true
+	r.text = bbcode
+	return autofree(r)
+
+
+func test_marker_with_a_known_id_becomes_an_underlined_accent_link_with_a_hint() -> void:
+	var out := TutorText.to_bbcode("Premi [[scene_dock.add_node_button|il pulsante +]] in alto.", _links())
+	assert_string_contains(out, "[url=scene_dock.add_node_button]")
+	assert_string_contains(out, "[color=#%s]" % ACCENT.to_html(false))
+	assert_string_contains(out, "[u]il pulsante +[/u]")
+	assert_string_contains(out, "[hint=\"%s\"]" % TutorText.LINK_HINT)
+	assert_eq(TutorText.LINK_HINT, "Mostra dov'è")
+	assert_eq(_parsed(out), "Premi il pulsante + in alto.", "only the visible text is shown")
+
+
+func test_link_text_is_escaped_and_cannot_inject_bbcode() -> void:
+	var out := TutorText.to_bbcode("Vedi [[scene_dock|Scene [url=https://x]clic[/url] [img]a[/img]]] ora.", _links())
+	assert_false(out.contains("[url=https"), out)
+	assert_false(out.contains("[img]"), out)
+	var bad := TutorText.to_bbcode("[[scene_dock]evil[url=x]|Scene]]", _links())
+	assert_false(bad.contains("[url=scene_dock]evil"), bad)
+	assert_false(bad.contains("[url=x]"), bad)
+
+
+func test_unknown_or_malformed_ids_become_plain_visible_text() -> void:
+	for raw in ["[[inventato.del_tutto|Pannello X]]", "[[Scene Dock|Pannello X]]", "[[scene_dock;x|Pannello X]]",
+			"[[|Pannello X]]", "[[scene_tree.node|Pannello X]]"]:
+		var out := TutorText.to_bbcode("Apri " + raw + ".", _links())
+		assert_false(out.contains("[url"), raw + " -> " + out)
+		assert_eq(_parsed(out), "Apri Pannello X.", raw)
+
+
+func test_without_links_markers_are_left_as_written() -> void:
+	# Testi dei passi e fumetto «Cos'è questo?»: nessuna trasformazione.
+	var raw := "Premi [[scene_dock|Scene]]."
+	assert_false(TutorText.to_bbcode(raw).contains("[url"))
+	assert_eq(_parsed(TutorText.to_bbcode(raw)), raw)
+	assert_eq(_parsed(TutorText.explain({"title": "T", "summary": raw, "points": [], "try_it": ""})), "T\n" + raw)
+
+
+func test_links_live_with_bold_and_lists() -> void:
+	var out := TutorText.to_bbcode("Prima riga con **Scene**.\n- Apri [[scene_dock|**Scene**]] e poi **[[main_screen.2d|2D]]**.\n- Fine.",
+		_links())
+	assert_string_contains(out, "[b]Scene[/b]")
+	assert_string_contains(out, "[ul]")
+	assert_string_contains(out, "[u]Scene[/u]", "stars inside the visible text are dropped")
+	assert_string_contains(out, "[b][url=main_screen.2d]")
+	assert_eq(_parsed(out).count("**"), 0)
+	assert_eq(out.count("[url="), 2)
+
+
+func test_two_links_on_a_line_and_meta_is_the_id() -> void:
+	var r := _link_label(TutorText.to_bbcode("[[scene_dock|Scene]] e [[main_screen.2d|2D]]", _links()))
+	assert_eq(r.get_parsed_text(), "Scene e 2D")
+
+
+func test_explain_and_lead_pass_the_links_through() -> void:
+	var data := {"title": "Il [[scene_dock|pannello]]", "summary": "Vedi [[scene_dock|Scene]].",
+		"points": ["Premi [[scene_dock.add_node_button|+]].", "Due."], "try_it": "Apri [[main_screen.2d|2D]]."}
+	var out := TutorText.explain(data, _links())
+	assert_eq(out.count("[url="), 4)
+	assert_string_contains(TutorText.lead("Prova:", "Apri [[main_screen.2d|2D]].", _links()), "[url=main_screen.2d]")
+
+
+func test_strip_links_keeps_only_the_visible_text() -> void:
+	assert_eq(TutorText.strip_links("Premi [[scene_dock.add_node_button|il pulsante +]] e [[x y|Z]]."),
+		"Premi il pulsante + e Z.")
+	assert_eq(TutorText.strip_links("Nessun marcatore [qui]."), "Nessun marcatore [qui].")
+
+
+func test_old_answers_without_markers_render_as_before() -> void:
+	var data := {"title": "Il nodo", "summary": "Mostra **un'immagine**.", "points": ["Uno.", "Due."], "try_it": "Prova."}
+	assert_eq(TutorText.explain(data, _links()), TutorText.explain(data))

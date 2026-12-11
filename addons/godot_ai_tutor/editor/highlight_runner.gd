@@ -15,6 +15,8 @@ extends Node
 signal text_only(text: String)
 ## La persona ha tolto l'evidenziazione con Esc; `text` è quello dell'evidenziazione tolta.
 signal dismissed(text: String)
+## La persona ha cliccato il bersaglio dell'ultima evidenziazione: la sequenza è finita.
+signal finished()
 
 const POLL_SECONDS := 0.3
 ## Un secondo click entro questo intervallo dall'avanzamento precedente (doppio
@@ -106,6 +108,7 @@ func poll() -> void:
 		return
 	if _index >= _list.size():
 		_finish()
+		finished.emit()
 		return
 	for i in range(mini(_index, _list.size() - 1), -1, -1):
 		if _rejected.has(i):

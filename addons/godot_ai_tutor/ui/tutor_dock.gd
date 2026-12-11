@@ -381,6 +381,19 @@ func show_highlight_hidden(text := "") -> void:
 	_show_where(HIGHLIGHT_HIDDEN, text)
 
 
+## Un riferimento di «Chiedi al tutor» è evidenziato (al posto di quella del
+## passo): l'interruttore si accende e resta attivo, anche senza tutorial, così
+## lo si può togliere. Nessun segnale.
+func show_link_highlight() -> void:
+	card.hide_where()
+	_set_highlight_state(true, true)
+
+
+## Il riferimento è finito (elemento cliccato): `on` se l'evidenziazione del passo riparte.
+func end_link_highlight(on: bool) -> void:
+	_set_highlight_state(on and _has_highlights, _has_highlights)
+
+
 func show_finished() -> void:
 	_has_tutorial = false
 	_clear_step()
