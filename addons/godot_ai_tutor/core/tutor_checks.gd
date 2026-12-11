@@ -28,6 +28,33 @@ static func run(check: Dictionary, snap: Dictionary, read_property: Callable) ->
 			return _fail("Tipo di verifica sconosciuto.")
 
 
+const MSG_INVALID_CHECK := "Questa verifica non è valida: usa «L'ho fatto diversamente» o «Salta passo»."
+const _NUM := "[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?"
+const _STR := "&?\"(?:[^\"\\\\]|\\\\.)*\""
+const _CTORS := "Vector2i?|Vector3i?|Vector4i?|Color|Rect2i?"
+const VALUE_TYPES := [TYPE_NIL, TYPE_BOOL, TYPE_INT, TYPE_FLOAT, TYPE_STRING, TYPE_STRING_NAME,
+	TYPE_VECTOR2, TYPE_VECTOR2I, TYPE_VECTOR3, TYPE_VECTOR3I, TYPE_VECTOR4, TYPE_VECTOR4I,
+	TYPE_COLOR, TYPE_RECT2, TYPE_RECT2I]
+
+static var _literal: RegEx = null
+
+
+## Parses the `value` of a property_equals check, written by the model. Only plain literals are
+## accepted (null, true/false, numbers, quoted strings, Vector*/Color/Rect2 with numbers), so
+## str_to_var never sees Object(...) or Resource(...) and cannot construct or load anything.
+## Returns {"ok": bool, "value": Variant}; value is null when ok is false.
+static func parse_value(text: String) -> Dictionary:
+	if _literal == null:
+		_literal = RegEx.create_from_string("^\\s*(?:null|true|false|%s|%s|(?:%s)\\(\\s*%s(?:\\s*,\\s*%s)*\\s*\\))\\s*$"
+			% [_NUM, _STR, _CTORS, _NUM, _NUM])
+	if _literal.search(text) == null:
+		return {"ok": false, "value": null}
+	var value: Variant = str_to_var(text.strip_edges())
+	if typeof(value) not in VALUE_TYPES or (value == null and text.strip_edges() != "null"):
+		return {"ok": false, "value": null}
+	return {"ok": true, "value": value}
+
+
 static func _ok(message: String) -> Dictionary:
 	return {"passed": true, "message": message}
 
@@ -105,7 +132,7 @@ static func _input_action_exists(check: Dictionary, snap: Dictionary) -> Diction
 	var action := str(check.get("action", ""))
 	var actions: Variant = snap.get("input_actions", {})
 	if not (actions is Dictionary) or not actions.has(action):
-		return _fail("Nella Mappa input non c'è ancora l'azione «%s»." % action)
+		return _fail("Nella Input Map non c'è ancora l'azione «%s»." % action)
 	if int(actions[action]) < 1:
 		return _fail("L'azione «%s» esiste ma non ha ancora nessun tasto assegnato." % action)
 	return _ok("L'azione c'è.")
@@ -118,9 +145,11 @@ static func _property_equals(check: Dictionary, snap: Dictionary, read_property:
 		return _fail("Non c'è nessuna scena aperta: creane o aprine una.")
 	if not read_property.is_valid():
 		return _fail("Non riesco a leggere le proprietà dei nodi in questo momento.")
-	var expected: Variant = str_to_var(str(check.get("value", "")))
-	if expected == null and str(check.get("value", "")).strip_edges() != "null":
-		return _fail("Il valore atteso «%s» non è valido." % str(check.get("value", "")))
+	var parsed := parse_value(str(check.get("value", "")))
+	if not parsed.ok:
+		# Difetto del passo prodotto dal tutor, non della persona.
+		return _fail(MSG_INVALID_CHECK)
+	var expected: Variant = parsed.value
 	var actual: Variant = read_property.call(node_name, property)
 	if actual == null:
 		return _fail("Non trovo la proprietà «%s» sul nodo «%s»." % [property, node_name])

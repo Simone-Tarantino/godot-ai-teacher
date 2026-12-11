@@ -73,11 +73,53 @@ func test_light_outside_editor_is_valid():
 	assert_null(l.scene.root)
 	assert_eq(l.scene.path, "")
 	assert_false(l.game_ran)
-	s.mark_game_running()
-	assert_true(s.light().game_ran)
+	assert_null(s.read_property("Main", "position"))
+
+
+func _playing_snapshot(playing: Array) -> ProjectSnapshot:
+	var s := ProjectSnapshot.new()
+	s.is_playing = func() -> bool: return playing[0]
+	return s
+
+
+func test_game_ran_needs_a_start_after_the_step_opens():
+	var playing := [false]
+	var s := _playing_snapshot(playing)
+	s.reset_game_ran()
+	s.observe_game()
+	assert_false(s.light().game_ran)
+	playing[0] = true
+	s.observe_game()
+	assert_true(s.light().game_ran, "not playing -> playing: the game was started")
+	playing[0] = false
+	s.observe_game()
+	assert_true(s.light().game_ran, "stays true for the step once seen")
 	s.reset_game_ran()
 	assert_false(s.light().game_ran)
-	assert_null(s.read_property("Main", "position"))
+
+
+func test_game_already_running_when_step_opens_does_not_count():
+	var playing := [true]
+	var s := _playing_snapshot(playing)
+	s.observe_game()
+	s.reset_game_ran()
+	for i in 3:
+		s.observe_game()
+	assert_false(s.light().game_ran, "a game left running from an earlier step does not close this one")
+	playing[0] = false
+	s.observe_game()
+	assert_false(s.light().game_ran)
+	playing[0] = true
+	s.observe_game()
+	assert_true(s.light().game_ran, "stopped and started again: counts")
+
+
+func test_game_running_at_reset_without_prior_observation_does_not_count():
+	var playing := [true]
+	var s := _playing_snapshot(playing)
+	s.reset_game_ran()
+	s.observe_game()
+	assert_false(s.light().game_ran)
 
 
 func test_settings_defaults_outside_editor():

@@ -83,6 +83,7 @@ func _build_tutor() -> void:
 	_engine.hint_ready.connect(_dock.show_hint)
 	_engine.solution_ready.connect(_dock.show_solution)
 	_runner.text_only.connect(_dock.show_text_only)
+	_runner.dismissed.connect(_on_highlight_dismissed)
 
 	_dock.create_requested.connect(_flow.create)
 	_dock.verify_requested.connect(_flow.request.bind(_engine.verify))
@@ -188,6 +189,12 @@ func _on_hide_highlight() -> void:
 	_dock.show_highlight_hidden()
 
 
+## Esc sulla maschera: come "Nascondi evidenziazione", con il testo di quella tolta.
+func _on_highlight_dismissed(text: String) -> void:
+	_paused = false
+	_dock.show_highlight_hidden(text)
+
+
 func _on_show_highlight() -> void:
 	_ensure_tutor_overlay()
 	if _explore_on():
@@ -261,6 +268,5 @@ func _on_main_screen_changed(screen_name: String) -> void:
 
 
 func _on_tick() -> void:
-	if EditorInterface.is_playing_scene():
-		_snapshot.mark_game_running()
+	_snapshot.observe_game()
 	_flow.tick()

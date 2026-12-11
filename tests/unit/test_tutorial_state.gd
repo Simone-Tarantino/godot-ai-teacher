@@ -94,3 +94,66 @@ func test_save_leaves_no_temp_and_writes_gdignore():
 func test_clear_missing_does_not_crash():
 	ProgressStore.clear("user://state_test/nope/progress.json")
 	assert_true(true)
+
+
+# --- Save result and safe overwrite (I5) ---
+
+const BLOCKED_DIR := "user://state_test_blocked"
+
+
+func _block_dir() -> String:
+	# Un file al posto della cartella: la cartella non si può creare, il salvataggio fallisce.
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(BLOCKED_DIR))
+	var f := FileAccess.open(BLOCKED_DIR, FileAccess.WRITE)
+	f.store_string("x")
+	f.close()
+	return BLOCKED_DIR.path_join("progress.json")
+
+
+func test_save_reports_success():
+	assert_eq(ProgressStore.save(_state(), P), OK)
+
+
+func test_save_reports_failure_when_the_folder_cannot_be_created():
+	var path := _block_dir()
+	assert_ne(ProgressStore.save(_state(), path), OK)
+	assert_false(FileAccess.file_exists(path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(BLOCKED_DIR))
+
+
+func test_save_overwrites_an_existing_file():
+	var s := _state()
+	assert_eq(ProgressStore.save(s, P), OK)
+	s.close_current("done")
+	assert_eq(ProgressStore.save(s, P), OK)
+	assert_eq(ProgressStore.load_state(P).state.current, 1)
+	assert_false(FileAccess.file_exists(P + ".tmp"))
+
+
+func test_load_recovers_from_temp_when_interrupted_between_remove_and_rename():
+	# Stato lasciato da un processo morto tra la rimozione del vecchio file e il rename.
+	var s := _state()
+	s.close_current("seen")
+	ProgressStore.save(s, P)
+	DirAccess.rename_absolute(ProjectSettings.globalize_path(P), ProjectSettings.globalize_path(P + ".tmp"))
+	var r := ProgressStore.load_state(P)
+	assert_false(r.corrupt)
+	assert_eq(r.state.current, 1)
+
+
+func test_half_written_temp_without_file_is_ignored_not_corrupt():
+	ProgressStore.clear(P)
+	DirAccess.make_dir_recursive_absolute(P.get_base_dir())
+	var f := FileAccess.open(P + ".tmp", FileAccess.WRITE); f.store_string("{\"tit"); f.close()
+	var r := ProgressStore.load_state(P)
+	assert_null(r.state)
+	assert_false(r.corrupt)
+	assert_false(FileAccess.file_exists(P + ".tmp"))
+
+
+func test_clear_removes_the_temp_too():
+	ProgressStore.save(_state(), P)
+	var f := FileAccess.open(P + ".tmp", FileAccess.WRITE); f.store_string("{}"); f.close()
+	ProgressStore.clear(P)
+	assert_false(FileAccess.file_exists(P))
+	assert_false(FileAccess.file_exists(P + ".tmp"))

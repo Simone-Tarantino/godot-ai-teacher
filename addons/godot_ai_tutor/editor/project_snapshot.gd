@@ -10,7 +10,10 @@ const MAX_FILE_BYTES := 200_000
 const MAX_TOTAL_BYTES := 1_500_000
 
 var main_screen := ""
+## Whether the game is running now; replaceable in tests.
+var is_playing: Callable = func() -> bool: return Engine.is_editor_hint() and EditorInterface.is_playing_scene()
 var _game_ran := false
+var _was_playing := false
 
 
 static func node_to_dict(n: Node, scene_root: Node) -> Dictionary:
@@ -67,12 +70,21 @@ static func collect_files(root_dir: String, max_file := MAX_FILE_BYTES, max_tota
 	return {"contents": contents, "omitted": omitted}
 
 
-func mark_game_running() -> void:
-	_game_ran = true
+## Called every second by the plugin. `game_ran` becomes true only on a not playing -> playing
+## transition seen after the last `reset_game_ran()`: a game still running from an earlier step
+## does not satisfy a new "avvia il gioco" step.
+func observe_game() -> void:
+	var playing: bool = is_playing.call()
+	if playing and not _was_playing:
+		_game_ran = true
+	_was_playing = playing
 
 
+## Called when a step's detail has arrived, just before it is shown. The current play state is the
+## baseline: if the game is running now, it must be stopped and started again to count.
 func reset_game_ran() -> void:
 	_game_ran = false
+	_was_playing = is_playing.call()
 
 
 static func _in_editor() -> bool:

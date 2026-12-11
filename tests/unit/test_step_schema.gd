@@ -59,3 +59,14 @@ func test_wrong_container_types_do_not_crash():
 	assert_ne(StepSchema.validate_step(s), [])
 	assert_ne(StepSchema.validate_outline({"title": "t", "steps": [1, 2, 3]}), [])
 	assert_ne(StepSchema.validate_outline({"title": "t", "steps": [{"id": 1}, {"id": 2}, {"id": 3}]}), [])
+func test_property_equals_value_that_can_never_match_is_rejected():
+	var p := _step("action", "property_equals")
+	p.check.node_name = "Label"; p.check.property = "text"
+	for bad in ["Ciao", "Object(Node)", "Vector2(("]:
+		p.check.value = bad
+		var errors := StepSchema.validate_step(p)
+		assert_eq(errors.size(), 1, bad)
+		assert_false(errors[0].begins_with("target:"), "not a highlight error: the step is retried, not stripped")
+	for good in ['"Ciao"', "300", "Vector2(10, 20)", "null"]:
+		p.check.value = good
+		assert_eq(StepSchema.validate_step(p), [], good)

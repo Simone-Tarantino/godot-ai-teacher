@@ -6,12 +6,15 @@ extends Node
 ## Si mostra l'evidenziazione corrente; un click sul bersaglio passa alla
 ## successiva (a fine frame, così il click arriva al controllo). Se il bersaglio corrente non si trova (per esempio la persona
 ## ha chiuso una finestra) si mostra la prima evidenziazione precedente che si
-## trova; se non se ne trova nessuna si toglie la maschera e si emette
+## trova, altrimenti la prima successiva che si trova (dando il testo di quelle
+## saltate); se non se ne trova nessuna si toglie la maschera e si emette
 ## `text_only`. Finite le evidenziazioni la maschera resta spenta: il passo lo
 ## chiude il motore.
 
 ## L'evidenziazione corrente non si può mostrare: solo il testo.
 signal text_only(text: String)
+## La persona ha tolto l'evidenziazione con Esc; `text` è quello dell'evidenziazione tolta.
+signal dismissed(text: String)
 
 const POLL_SECONDS := 0.3
 ## Un secondo click entro questo intervallo dall'avanzamento precedente (doppio
@@ -116,11 +119,37 @@ func poll() -> void:
 			return
 		if _show(i, control, rect):
 			return
+	if _skip_forward():
+		return
 	if _shown_index != -1 or not _text_only_sent:
 		_forget_shown()
 		_text_only_sent = true
 		_overlay.clear()
 		text_only.emit(str(_list[_index].get("text", "")))
+
+
+## Nulla dalla corrente in giù si può mostrare: se un'evidenziazione successiva
+## si trova (la persona ha fatto a mano quelle prima, o il loro controllo non
+## esiste su questa piattaforma, come i menu con la barra di sistema di macOS) si
+## salta lì e si dà il testo di quelle saltate. Vero se ne ha mostrata una.
+func _skip_forward() -> bool:
+	for j in range(_index + 1, _list.size()):
+		if _rejected.has(j):
+			continue
+		var found: Dictionary = _resolve(_list[j])
+		if found.is_empty():
+			continue
+		if not _show(j, found.control, found.get("rect", Rect2())):
+			continue
+		if not _running:
+			return true
+		var skipped: Array[String] = []
+		for k in range(_index, j):
+			skipped.append(str(_list[k].get("text", "")) if _list[k] is Dictionary else "")
+		_index = j
+		text_only.emit("\n".join(skipped))
+		return true
+	return false
 
 
 ## Mostra l'evidenziazione `i`; false se la maschera l'ha rifiutata subito
@@ -182,15 +211,15 @@ func _on_target_lost() -> void:
 	poll()
 
 
-## La persona ha tolto l'evidenziazione con Esc: non la si rimostra, resta
-## solo il testo dell'evidenziazione corrente.
+## La persona ha tolto l'evidenziazione con Esc: non la si rimostra da sola;
+## il pannello lo dice e offre *Mostra evidenziazione*.
 func _on_dismissed() -> void:
 	if not _running:
 		return
 	var i := _shown_index if _shown_index >= 0 else _index
 	var text := str(_list[i].get("text", "")) if i < _list.size() else ""
 	stop()
-	text_only.emit(text)
+	dismissed.emit(text)
 
 
 func _finish() -> void:

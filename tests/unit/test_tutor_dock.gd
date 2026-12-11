@@ -482,3 +482,12 @@ func test_new_step_hides_show_highlight_button() -> void:
 	dock.show_highlight_hidden()
 	dock.show_step(_step("action"))
 	assert_false(dock.get_button("show_highlight").is_visible_in_tree())
+
+
+func test_hidden_by_escape_keeps_the_highlight_text_and_offers_show_again() -> void:
+	dock.show_step(_step("action"))
+	dock.show_highlight_hidden("Clicca +")
+	assert_string_contains(dock.text_only_label.text, "Hai nascosto l'evidenziazione")
+	assert_string_contains(dock.text_only_label.text, "Clicca +")
+	assert_false(dock.text_only_label.text.contains(TEXT_ONLY), "not 'non disponibile'")
+	assert_true(dock.get_button("show_highlight").is_visible_in_tree())

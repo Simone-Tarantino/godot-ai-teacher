@@ -33,6 +33,7 @@ class FakeSnap:
 
 	func reset_game_ran() -> void:
 		resets += 1
+		snap["game_ran"] = false
 
 
 var ai: FakeAI
@@ -222,6 +223,30 @@ func test_revise_failure_keeps_outline_and_notifies():
 	assert_eq(_last_step_id(), "b")
 
 
+func test_empty_revision_is_a_failed_revision_not_the_end():
+	await _start_with(_action())
+	_q("revise_outline", _ok({"steps": []}))
+	_q("step_detail", _ok(_code()))
+	await engine.skip()
+	assert_signal_emitted_with_parameters(engine, "notice", [MSG_REVISE_FAILED])
+	assert_signal_not_emitted(engine, "finished")
+	assert_eq(engine.state.steps.size(), 3)
+	assert_eq(_last_step_id(), "b")
+
+
+func test_skip_works_on_a_step_whose_detail_never_arrived():
+	_q("outline", _ok(OUTLINE))
+	await engine.start("personaggio")  # dettaglio non arrivato
+	assert_signal_not_emitted(engine, "step_ready")
+	_q("revise_outline", _ok({"steps": [{"id": "b", "title": "Scrivi lo script", "learn": "script"},
+		{"id": "c", "title": "Guarda l'Output", "learn": "output"}]}))
+	_q("step_detail", _ok(_code()))
+	await engine.skip()
+	assert_signal_emitted_with_parameters(engine, "step_closed", ["skipped"])
+	assert_eq(engine.state.steps[0].status, "skipped")
+	assert_eq(_last_step_id(), "b")
+
+
 func test_observed_only_closes_observe_steps():
 	await _start_with(_action())
 	await engine.observed()
@@ -288,6 +313,43 @@ func test_resume_with_corrupt_file_notifies_and_returns_false():
 	assert_false(ok)
 	assert_signal_emitted_with_parameters(engine, "notice", [MSG_CORRUPT])
 	assert_null(engine.state)
+
+
+func test_game_started_before_the_step_was_shown_does_not_close_it():
+	# Il gioco parte (o è già in corsa) mentre il dettaglio del passo è in preparazione.
+	engine.outline_changed.connect(func(_s) -> void:
+		get_tree().process_frame.connect(func() -> void: snap.snap["game_ran"] = true, CONNECT_ONE_SHOT),
+		CONNECT_ONE_SHOT)
+	await _start_with(_detail("action", {"type": "game_ran"}))
+	assert_eq(snap.resets, 1)
+	await engine.tick()
+	assert_signal_not_emitted(engine, "step_closed")
+	# Avviato dopo che il passo è comparso: si chiude.
+	snap.snap["game_ran"] = true
+	_q("step_detail", _ok(_code()))
+	await engine.tick()
+	assert_signal_emitted_with_parameters(engine, "step_closed", ["done"])
+
+
+func test_save_failure_is_reported_once_and_does_not_block():
+	var blocked := "user://engine_test_blocked"
+	var f := FileAccess.open(blocked, FileAccess.WRITE)
+	f.store_string("x")
+	f.close()
+	var e2: TutorialEngine = add_child_autofree(TutorialEngine.new())
+	e2.setup(ai, snap, blocked.path_join("progress.json"))
+	watch_signals(e2)
+	_q("outline", _ok(OUTLINE))
+	_q("step_detail", _ok(_action()))
+	await e2.start("personaggio")
+	_add_player()
+	_q("step_detail", _ok(_code()))
+	await e2.tick()
+	assert_signal_emit_count(e2, "notice", 1, "several failed saves, one notice")
+	assert_string_contains(str(get_signal_parameters(e2, "notice")[0]), "Non riesco a salvare i progressi: ")
+	assert_signal_emit_count(e2, "step_ready", 2, "the tutorial goes on")
+	assert_eq(e2.state.current, 1)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(blocked))
 
 
 func test_calls_ignored_while_busy():

@@ -10,10 +10,10 @@ const MSG_REVISE_FAILED := "Non sono riuscito ad aggiornare la scaletta; continu
 const MSG_CORRUPT := "L'avanzamento salvato non era leggibile: si riparte da zero."
 const MSG_OMITTED := "Questi file non sono stati inviati a Claude: %s."
 const MSG_UNKNOWN_ERROR := "Errore sconosciuto."
+const MSG_SAVE_FAILED := "Non riesco a salvare i progressi: %s (%s). Puoi continuare, ma se chiudi Godot l'avanzamento recente andrà perso."
 const OMITTED_REASONS := {"too_large": "troppo grande", "total_limit": "oltre il limite totale"}
 
 signal busy_changed(busy: bool)
-## `state` is null after abandon().
 signal outline_changed(state: TutorialState)
 ## `step` is the state's step Dictionary: {"id", "title", "learn", "status", "detail"}, where
 ## `detail` is the AI's detailed step {explanation, kind, highlights, check, code}.
@@ -32,6 +32,8 @@ var busy := false
 var _ai
 var _snap
 var _store_path := ProgressStore.DEFAULT_PATH
+# A failed save is reported once, until a save succeeds again.
+var _save_failure_reported := false
 
 
 ## ai: TutorAI or anything with the same awaitable methods.
@@ -69,7 +71,7 @@ func resume() -> bool:
 	elif _kind() == "":
 		await _run(_detail_current)
 	else:
-		step_ready.emit(state.current_step())
+		_open_step(state.current_step())
 	return true
 
 
@@ -114,14 +116,6 @@ func solution() -> void:
 	if busy or not _active() or _kind() != "code":
 		return
 	await _run(_do_solution)
-
-
-func abandon() -> void:
-	if busy:
-		return
-	state = null
-	ProgressStore.clear(_store_path)
-	outline_changed.emit(null)
 
 
 # --- Bodies run under busy ---
@@ -231,7 +225,8 @@ func _close(status: String, revise: bool) -> void:
 	if revise and not state.is_finished():
 		var result: Variant = await _ai.revise_outline(state.outline(), state.statuses(), _snap.light())
 		var data: Variant = result.get("data") if result is Dictionary and result.get("ok") == true else null
-		if data is Dictionary and data.get("steps") is Array:
+		# No steps left would end the tutorial as "completato" without a word: treat it as a failure.
+		if data is Dictionary and data.get("steps") is Array and not data.steps.is_empty():
 			state.replace_remaining(data.steps)
 			_save()
 			outline_changed.emit(state)
@@ -250,12 +245,17 @@ func _advance() -> void:
 ## Asks the AI to detail the current step; on success stores it, saves and emits step_ready.
 func _detail_current() -> void:
 	var step := state.current_step()
-	_snap.reset_game_ran()
 	var data: Variant = _unwrap(await _ai.step_detail(state.outline(), step.id, state.statuses(), _snap.light()))
 	if data == null:
 		return
 	step["detail"] = data
 	_save()
+	_open_step(step)
+
+
+## The step becomes visible now: a `game_ran` check counts only a start seen from here on.
+func _open_step(step: Dictionary) -> void:
+	_snap.reset_game_ran()
 	step_ready.emit(step)
 
 
@@ -264,8 +264,14 @@ func _finish() -> void:
 	finished.emit()
 
 
+## Saving never blocks the tutorial: a failure becomes one notice.
 func _save() -> void:
-	ProgressStore.save(state, _store_path)
+	var err := ProgressStore.save(state, _store_path)
+	if err == OK:
+		_save_failure_reported = false
+	elif not _save_failure_reported:
+		_save_failure_reported = true
+		notice.emit(MSG_SAVE_FAILED % [error_string(err), ProjectSettings.globalize_path(_store_path)])
 
 
 func _active() -> bool:

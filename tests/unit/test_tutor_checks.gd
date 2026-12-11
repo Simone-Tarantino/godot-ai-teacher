@@ -87,3 +87,34 @@ func test_script_attached_without_scene():
 	var r := TutorChecks.run(_chk("script_attached", {"node_name": "Player"}), _snap(), Callable())
 	assert_false(r.passed)
 	assert_ne(r.message, "")
+
+# --- Literal values only (I9, M16) ---
+func test_parse_value_accepts_the_literal_forms_checks_need():
+	var cases := {"100": 100, "-2.5": -2.5, "true": true, "false": false, "null": null,
+		'"Ciao"': "Ciao", "Vector2(10, 20)": Vector2(10, 20), "Vector2i(1, -2)": Vector2i(1, -2),
+		"Vector3(1, 2, 3)": Vector3(1, 2, 3), "Color(1, 0, 0, 1)": Color(1, 0, 0, 1),
+		"Rect2(0, 0, 10, 5)": Rect2(0, 0, 10, 5), " 3 ": 3, "1e3": 1000.0}
+	for text in cases:
+		var r := TutorChecks.parse_value(text)
+		assert_true(r.ok, "accepted: %s" % text)
+		assert_eq(r.value, cases[text], text)
+func test_parse_value_rejects_unquoted_text_and_garbage():
+	for text in ["Ciao", "", "Vector2((", "Vector2(1, 2", "\"aperta", "[1, 2]", "{\"a\": 1}", "NodePath(\"x\")"]:
+		assert_false(TutorChecks.parse_value(text).ok, "rejected: %s" % text)
+func test_parse_value_never_constructs_objects():
+	var before := Performance.get_monitor(Performance.OBJECT_COUNT)
+	for text in ['Object(Node, "name": "x")', 'Object(Node,"script":null)', 'Resource("res://icon.svg")',
+			'Vector2(1, 2) Object(Node)', '"x" + Object(Node)']:
+		var r := TutorChecks.parse_value(text)
+		assert_false(r.ok, "rejected: %s" % text)
+		assert_null(r.value)
+	assert_eq(Performance.get_monitor(Performance.OBJECT_COUNT), before, "no object was created")
+func test_invalid_expected_value_does_not_blame_the_learner():
+	var r := TutorChecks.run(_chk("property_equals", {"node_name": "Player", "property": "text", "value": "Ciao"}),
+		_snap(_tree()), func(_n, _p): return "Ciao")
+	assert_false(r.passed)
+	assert_eq(r.message, "Questa verifica non è valida: usa «L'ho fatto diversamente» o «Salta passo».")
+func test_input_map_named_in_english():
+	var r := TutorChecks.run(_chk("input_action_exists", {"action": "jump"}), _snap(), Callable())
+	assert_string_contains(r.message, "Input Map")
+	assert_false(r.message.contains("Mappa input"))

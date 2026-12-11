@@ -255,24 +255,30 @@ func test_target_lost_with_same_target_shows_it_again() -> void:
 	assert_eq(overlay.last_text(), "A")
 
 
-func test_dismissed_stops_and_falls_back_to_text_of_current_highlight() -> void:
+func test_dismissed_stops_and_reports_hidden_with_text_of_current_highlight() -> void:
+	var hidden: Array = []
+	runner.dismissed.connect(func(t: String) -> void: hidden.append(t))
 	catalog.resolvable = {"a": true, "b": true, "c": true}
 	runner.run(_three())
 	await _clicked(overlay)
 	assert_eq(overlay.last_text(), "B")
 	overlay.dismissed.emit()
-	assert_eq(texts, ["B"])
+	assert_eq(hidden, ["B"], "Esc is reported as hidden by the person")
+	assert_eq(texts, [], "not as 'highlight not available'")
 	assert_false(runner.is_polling())
 	runner.poll()
 	overlay.target_lost.emit()
 	await _clicked(overlay)
 	assert_eq(overlay.shown.size(), 2, "nothing is shown again after Esc")
-	assert_eq(texts, ["B"])
+	assert_eq(texts, [])
 
 
 func test_dismissed_when_not_running_does_nothing() -> void:
+	var hidden: Array = []
+	runner.dismissed.connect(func(t: String) -> void: hidden.append(t))
 	overlay.dismissed.emit()
 	assert_eq(texts, [])
+	assert_eq(hidden, [])
 
 
 func test_overlay_without_dismissed_signal_still_works() -> void:
@@ -400,3 +406,51 @@ func test_freed_overlay_is_never_touched() -> void:
 	runner.setup(catalog, overlay, [])
 	runner.run(_three())
 	assert_eq(overlay.last_text(), "A")
+
+
+# --- I4: un'evidenziazione che non si trova non ferma le successive ---
+
+
+func test_unresolvable_highlight_skips_forward_to_the_first_resolvable() -> void:
+	catalog.resolvable = {"b": true, "c": true}
+	runner.run(_three())
+	assert_eq(overlay.last_text(), "B", "a never resolves: b is shown")
+	assert_eq(texts, ["A"], "the skipped highlight is given as text")
+	await _clicked(overlay)
+	assert_eq(overlay.last_text(), "C")
+
+
+func test_forward_skip_waits_until_a_later_highlight_resolves() -> void:
+	catalog.resolvable = {}
+	runner.run(_three())
+	assert_eq(overlay.shown.size(), 0)
+	assert_eq(texts, ["A"])
+	# La persona ha aperto il menu a mano: "c" (nella finestra aperta) ora si trova.
+	catalog.resolvable = {"c": true}
+	runner.poll()
+	assert_eq(overlay.last_text(), "C")
+	assert_eq(texts, ["A", "A\nB"], "every skipped highlight is given as text")
+	runner.poll()
+	assert_eq(overlay.shown.size(), 1)
+
+
+func test_earlier_fallback_still_wins_over_forward_skip() -> void:
+	catalog.resolvable = {"a": true, "b": true, "c": true}
+	runner.run(_three())
+	await _clicked(overlay)
+	catalog.resolvable = {"a": true, "c": true}
+	runner.poll()
+	assert_eq(overlay.last_text(), "A", "window closed: back to the earlier highlight, not ahead")
+
+
+func test_forward_skip_past_a_rejected_highlight() -> void:
+	var rej := RejectingOverlay.new()
+	var bad := Control.new()
+	runner.setup(catalog, rej, [])
+	rej.rejected = [bad]
+	catalog.resolvable = {"b": true, "c": true}
+	catalog.results = {"b": {"control": bad, "rect": Rect2()}}
+	runner.run(_three())
+	assert_lt(rej.calls, 5)
+	assert_eq(rej.shown[-1].text, "C")
+	bad.free()

@@ -303,9 +303,10 @@ func show_text_only(text := "") -> void:
 	text_only_label.visible = true
 
 
-## La persona ha nascosto l'evidenziazione: lo si dice e si offre di rimostrarla.
-func show_highlight_hidden() -> void:
-	text_only_label.text = HIGHLIGHT_HIDDEN
+## La persona ha nascosto l'evidenziazione (pulsante o Esc): lo si dice e si
+## offre di rimostrarla; `text` è il testo dell'evidenziazione tolta, se c'è.
+func show_highlight_hidden(text := "") -> void:
+	text_only_label.text = HIGHLIGHT_HIDDEN if text == "" else HIGHLIGHT_HIDDEN + "\n" + text
 	text_only_label.visible = true
 	_buttons.show_highlight.visible = _has_highlights
 

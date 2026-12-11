@@ -109,6 +109,10 @@ static func validate_step(d: Dictionary) -> Array[String]:
 				for field in TutorIds.CHECKS[check_type]:
 					if not _is_filled(check_d.get(field)):
 						errors.append("check.%s must be a non-empty string for check.type '%s'" % [field, check_type])
+				# Un valore che non si legge non corrisponderebbe mai: il passo resterebbe bloccato.
+				if check_type == "property_equals" and _is_filled(check_d.get("value")) \
+						and not TutorChecks.parse_value(check_d.value).ok:
+					errors.append("check.value must be a Godot literal (null, true, 300, 1.5, \"text\" in double quotes, Vector2(10, 20), Color(1, 0, 0, 1)), got '%s'" % check_d.value)
 		"code":
 			if check_type != "ai_code":
 				errors.append("code steps need check.type 'ai_code'")
