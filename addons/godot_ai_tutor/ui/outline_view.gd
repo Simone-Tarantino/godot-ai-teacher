@@ -10,6 +10,8 @@ const PROGRESS := "Passo %d di %d"
 const PROGRESS_DONE := "%d passi su %d chiusi"
 const SHOW_STEPS := "Mostra tutti i passi"
 const HIDE_STEPS := "Nascondi i passi"
+## Con la freccia dell'editor il pulsante dice solo «Passi»; la frase intera è il tooltip.
+const STEPS_SHORT := "Passi"
 ## Segni delle righe: caratteri presenti in ogni font dell'editor. Lo stato si
 ## legge anche dalla nota o dal numero, non solo dal colore.
 const DONE_MARK := "✓"
@@ -91,7 +93,11 @@ func _on_toggle() -> void:
 func _refresh_fold() -> void:
 	var active: bool = _state != null and not _state.is_finished()
 	list.visible = _open or not active
-	toggle.text = HIDE_STEPS if list.visible else SHOW_STEPS
+	var label := HIDE_STEPS if list.visible else SHOW_STEPS
+	toggle.icon = TutorStyle.editor_icon(["GuiTreeArrowDown"] if list.visible else ["GuiTreeArrowRight"])
+	toggle.text = STEPS_SHORT if toggle.icon != null else label
+	toggle.tooltip_text = label
+	toggle.accessibility_name = label
 	toggle.visible = active
 
 

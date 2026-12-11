@@ -37,6 +37,9 @@ const BUSY := "Attendi la risposta…"
 const REQUEST_PLACEHOLDER := "Cosa vuoi imparare a fare? Es.: un personaggio 2D che muovo con le frecce"
 const KIND_BUTTONS := TutorStepCard.KIND_BUTTONS
 const FILE_ACTIONS := {"create": "da creare", "modify": "da modificare"}
+## Pulsanti della barra solo icona (con il testo come tooltip) quando l'icona c'è.
+const TOOLBAR_ICONS := {"hide_highlight": ["GuiVisibilityHidden"], "settings": ["Tools"], "retry": ["Reload"]}
+const EXPLORE_TOOLTIP := "Cos'è questo? Clicca un controllo dell'editor per sapere cos'è."
 ## Pulsanti che restano attivi anche durante l'attesa.
 const ALWAYS_ENABLED := ["settings", "hide_highlight", "show_highlight", "outline_toggle"]
 
@@ -61,7 +64,8 @@ var palette: Dictionary
 var message_label := Label.new()
 var error_label := Label.new()
 var busy_label := Label.new()
-var explore_switch := CheckButton.new()
+## "Cos'è questo?": un pulsante a interruttore (icona del punto di domanda, premuto quando è attivo).
+var explore_switch := Button.new()
 var replace_dialog := ConfirmationDialog.new()
 var solution_dialog := ConfirmationDialog.new()
 var different_dialog := ConfirmationDialog.new()
@@ -90,6 +94,7 @@ func _init() -> void:
 	palette = TutorStyle.palette()
 	var toolbar := HFlowContainer.new()
 	explore_switch.text = "Cos'è questo?"
+	explore_switch.toggle_mode = true
 	explore_switch.toggled.connect(func(on: bool) -> void: explore_toggled.emit(on))
 	toolbar.add_child(explore_switch)
 	toolbar.add_child(_button("hide_highlight", "Nascondi evidenziazione", hide_highlight_requested.emit))
@@ -159,6 +164,10 @@ func _apply_style() -> void:
 		w.add_theme_color_override("font_color", palette.warning)
 	error_label.add_theme_color_override("font_color", palette.error)
 	TutorStyle.label(busy_label, palette, "dim")
+	for id in TOOLBAR_ICONS:
+		TutorStyle.icon_button(_buttons[id], TOOLBAR_ICONS[id])
+	TutorStyle.icon_button(explore_switch, ["Help"], EXPLORE_TOOLTIP)
+	TutorStyle.icon_with_text(_buttons.create, ["Add"])
 	outline_box.apply_style(palette)
 	card.apply_style(palette)
 

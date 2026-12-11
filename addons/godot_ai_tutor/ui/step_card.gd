@@ -13,6 +13,10 @@ const KIND_BUTTONS := {
 	"code": ["verify", "different", "skip", "hint", "solution"],
 	"observe": ["observed", "skip"],
 }
+## Pulsanti solo icona (testo come tooltip) quando l'icona c'è. *L'ho fatto
+## diversamente*, *Suggerimento* e *Mostra soluzione* restano testo: nessuna
+## icona dell'editor li dice senza ambiguità.
+const ICONS := {"skip": ["NextFrame"], "show_highlight": ["GuiVisibilityVisible"], "detail_retry": ["Reload"]}
 ## Ruolo di ogni pulsante: primary (azione principale, d'accento), secondary, least (piatto).
 const ROLES := {"verify": "primary", "observed": "primary", "different": "secondary", "hint": "secondary",
 	"solution": "secondary", "skip": "least"}
@@ -146,6 +150,11 @@ func apply_style(p: Dictionary) -> void:
 	TutorStyle.label(buttons.skip, p, "dim")
 	TutorStyle.label(buttons.show_highlight, p, "small")
 	TutorStyle.regen_button(buttons.reword)
+	for id in ICONS:
+		TutorStyle.icon_button(buttons[id], ICONS[id])
+	for id in ["verify", "observed"]:
+		TutorStyle.icon_with_text(buttons[id], ["ImportCheck"])
+	TutorStyle.icon_with_text(buttons.reword_send, ["Reload"])
 
 
 ## Tutto nascosto e vuoto: la scheda torna pronta per un passo nuovo.

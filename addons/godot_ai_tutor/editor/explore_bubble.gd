@@ -53,6 +53,8 @@ func _init() -> void:
 	regen_button.pressed.connect(toggle_comment)
 	close_button.text = "Chiudi"
 	close_button.pressed.connect(close_pressed.emit)
+	TutorStyle.icon_button(deep_button, ["Info"])
+	TutorStyle.icon_button(close_button, ["Close"])
 	for b in [deep_button, regen_button, close_button]:
 		buttons.add_child(b)
 	box.add_child(buttons)
@@ -61,6 +63,7 @@ func _init() -> void:
 	comment_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	comment_field.text_submitted.connect(func(_t: String) -> void: _send())
 	send_button.text = "Rigenera"
+	TutorStyle.icon_with_text(send_button, ["Reload"])
 	send_button.pressed.connect(_send)
 	comment_row.add_child(comment_field)
 	comment_row.add_child(send_button)

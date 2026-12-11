@@ -183,6 +183,30 @@ sono e ha il pulsante *Svuota la cache*. In alternativa cancella il file a
 editor chiuso. Svuotarla toglie anche le spiegazioni rigenerate (vedi sotto):
 i controlli del catalogo tornano alla loro descrizione di serie.
 
+## Pulsanti a icona
+
+Nell'editor molti pulsanti del pannello e del fumetto sono piccole icone del
+tema di Godot: passa il mouse sopra un'icona per leggerne il nome (tooltip).
+Restano scritti per esteso l'azione principale del passo (*Verifica* / *Ho
+visto*, con un segno di spunta davanti), *Crea tutorial*, *Rigenera* accanto
+al campo del commento e i pulsanti per cui nessuna icona è chiara (*L'ho
+fatto diversamente*, *Suggerimento*, *Mostra soluzione*). Fuori dall'editor,
+o se un'icona mancasse, ogni pulsante mostra il suo testo. Nei punti sotto il
+README usa i nomi dei pulsanti, che sono anche i loro tooltip.
+
+| Icona | Azione |
+| --- | --- |
+| punto di domanda (resta premuto quando è attivo) | *Cos'è questo?* |
+| occhio barrato | *Nascondi evidenziazione* |
+| occhio | *Mostra evidenziazione* |
+| chiave inglese e cacciavite | *Impostazioni* |
+| freccia circolare | *Riprova* (e, con il testo, *Rigenera*) |
+| matita | *Rigenera con un commento* |
+| triangolo con barra (avanti di un passo) | *Salta passo* |
+| «i» in un cerchio | *Approfondisci* (fumetto) |
+| croce | *Chiudi* (fumetto) |
+| freccia a destra / in giù accanto a «Passi» | *Mostra tutti i passi* / *Nascondi i passi* |
+
 ## Come sono scritti i testi
 
 I testi di Claude sono fatti per essere scorsi in pochi secondi, non letti

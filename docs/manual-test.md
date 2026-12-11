@@ -793,3 +793,23 @@ Pannello *Tutor* alla larghezza predefinita.
   di prova, non il tutorial in corso), riaprire il progetto: il passo corrente
   si legge come prima, in un unico blocco, senza errori.
 
+## Pulsanti a icona
+
+- [ ] **Icone riconoscibili.** Barra del pannello (punto di domanda, occhio
+  barrato, chiave inglese), scheda del passo (occhio, freccia circolare,
+  matita, avanti di un passo), fumetto («i», matita, croce), «Passi» con la
+  freccia: ogni icona si vede nitida e nessuna è un quadratino vuoto.
+- [ ] **Tooltip.** Passando il mouse su ogni pulsante a icona compare il suo
+  nome (per esempio «Salta passo», «Impostazioni»); su *Cos'è questo?* la
+  frase «Cos'è questo? Clicca un controllo dell'editor per sapere cos'è.».
+- [ ] **Interruttore premuto.** Con *Cos'è questo?* attivo il pulsante appare
+  premuto; spento (anche con `Esc`) torna normale.
+- [ ] **Tema chiaro e scuro.** In *Editor Settings → Interface → Theme*
+  passare da un tema scuro a uno chiaro: le icone restano visibili e con
+  contrasto, anche il segno di spunta su *Verifica*.
+- [ ] **Disattivati durante l'attesa.** Mentre il pannello dice «Attendi la
+  risposta…», i pulsanti a icona del passo appaiono attenuati e non
+  rispondono; tornano normali alla risposta.
+- [ ] **Bersagli comodi.** Le icone sono abbastanza grandi e distanziate da
+  non premere quella accanto per sbaglio.
+

@@ -30,8 +30,16 @@ const LINE_GAP := 3.0
 const DIM_MIX := 0.32
 const REGEN_TOOLTIP := "Rigenera con un commento"
 const REGEN_FALLBACK := "Rigenera"
-## Icone dell'editor per «Rigenera con un commento», in ordine di preferenza.
-const REGEN_ICONS := ["Reload", "Edit"]
+## Icone dell'editor per «Rigenera con un commento» (la matita: riscrivere), in ordine di preferenza.
+const REGEN_ICONS := ["Edit"]
+## Lato minimo di un pulsante solo icona (moltiplicato per la scala dell'editor).
+const ICON_SIZE := 28.0
+## Il testo originale di un pulsante a icona (tooltip e testo di ripiego).
+const ICON_META := "tutor_label"
+
+## Il tema da cui prendere le icone: null = quello dell'editor (fuori dall'editor nessuna).
+## Solo per i test, che passano un tema finto; è una risorsa, mai una Callable.
+static var icon_theme: Theme = null
 const ACTION_META := "tutor_action"
 const COMMENT_PLACEHOLDER := "Cosa non ti è chiaro? (facoltativo)"
 
@@ -121,20 +129,50 @@ static func box(p: Dictionary, bg: Color, border := Color(0, 0, 0, 0), margin :=
 	return s
 
 
-## Piccolo pulsante «Rigenera con un commento»: un'icona del tema dell'editor
-## (la prima di REGEN_ICONS che c'è), altrimenti il testo REGEN_FALLBACK.
+## La prima icona di `names` che c'è nel tema dell'editor (tipo "EditorIcons"), o null.
+static func editor_icon(names: Array) -> Texture2D:
+	var theme: Theme = icon_theme if icon_theme != null else _editor_theme()
+	if theme == null:
+		return null
+	for n in names:
+		if theme.has_icon(n, "EditorIcons"):
+			return theme.get_icon(n, "EditorIcons")
+	return null
+
+
+## Pulsante solo icona se l'icona c'è: niente testo, il testo di prima diventa
+## tooltip (o `tooltip`) e nome per l'accessibilità, bersaglio quadrato, aspetto
+## piatto con hover e premuto come la barra dell'editor. Senza icona resta il
+## testo: un pulsante non resta mai vuoto. Si può riapplicare (cambio di tema).
+static func icon_button(b: Button, names: Array, tooltip := "") -> void:
+	var label_text: String = b.get_meta(ICON_META, b.text)
+	b.set_meta(ICON_META, label_text)
+	var icon := editor_icon(names)
+	b.icon = icon
+	b.text = "" if icon != null else label_text
+	b.tooltip_text = tooltip if tooltip != "" else label_text
+	b.accessibility_name = label_text
+	if icon != null:
+		b.flat = false
+		b.theme_type_variation = "FlatButton"
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.custom_minimum_size = Vector2.ONE * roundf(ICON_SIZE * _scale())
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+
+## Un'icona davanti al testo, che resta (azione principale, *Crea tutorial*, *Rigenera*).
+static func icon_with_text(b: Button, names: Array) -> void:
+	b.icon = editor_icon(names)
+
+
+## Piccolo pulsante «Rigenera con un commento»: la matita, altrimenti il testo REGEN_FALLBACK.
 static func regen_button(b: Button) -> void:
-	b.tooltip_text = REGEN_TOOLTIP
-	b.flat = true
-	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var theme: Theme = _editor_theme()
-	for icon_name in REGEN_ICONS:
-		if theme != null and theme.has_icon(icon_name, "EditorIcons"):
-			b.icon = theme.get_icon(icon_name, "EditorIcons")
-			b.text = ""
-			return
-	b.icon = null
-	b.text = REGEN_FALLBACK
+	b.set_meta(ICON_META, REGEN_FALLBACK)
+	icon_button(b, REGEN_ICONS, REGEN_TOOLTIP)
+
+
+static func _scale() -> float:
+	return EditorInterface.get_editor_scale() if Engine.is_editor_hint() else 1.0
 
 
 ## Un RichTextLabel per un blocco di testo che si adatta all'altezza del contenuto.
@@ -176,6 +214,7 @@ static func primary_button(b: Button, p: Dictionary) -> void:
 		s.content_margin_bottom = px(p, 4)
 		b.add_theme_stylebox_override(state, s)
 	b.add_theme_font_override("font", p["bold"])
-	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color",
+			"icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
 		b.add_theme_color_override(c, p["on_accent"])
 	b.add_theme_color_override("font_disabled_color", Color(p["on_accent"], 0.6))
