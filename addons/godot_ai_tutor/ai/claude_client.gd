@@ -63,7 +63,8 @@ static func parse_response(http_code: int, body_text: String) -> Dictionary:
 			return _fail(ERR_OVERLOAD)
 		var msg := ""
 		if parsed is Dictionary and parsed.get("error") is Dictionary:
-			msg = str(parsed["error"].get("message", ""))
+			var m: Variant = parsed["error"].get("message", "")
+			msg = m if m is String else ""
 		return _fail("Richiesta rifiutata: " + msg)
 	if not (parsed is Dictionary):
 		return _fail(ERR_UNREADABLE)
@@ -84,15 +85,24 @@ static func parse_response(http_code: int, body_text: String) -> Dictionary:
 	return _fail(ERR_UNREADABLE)
 
 
+## Returns {"api_key", "model", "consent"}; replaceable so tests never touch real settings.
+var settings_reader: Callable = _read_tutor_settings
+
+
+static func _read_tutor_settings() -> Dictionary:
+	return {"api_key": TutorSettings.api_key(), "model": TutorSettings.model(), "consent": TutorSettings.consent()}
+
+
 func ask(system: String, user: String, schema: Dictionary) -> Dictionary:
-	var key := TutorSettings.api_key()
-	if key.strip_edges().is_empty():
+	var cfg: Dictionary = settings_reader.call()
+	var key := str(cfg.get("api_key", "")).strip_edges()
+	if key.is_empty():
 		return _fail(ERR_NO_KEY)
-	if not TutorSettings.consent():
+	if not bool(cfg.get("consent", false)):
 		return _fail(ERR_NO_CONSENT)
 	if not is_inside_tree():
 		return _fail(ERR_NETWORK)
-	var req := build_request(key.strip_edges(), TutorSettings.model(), system, user, schema)
+	var req := build_request(key, str(cfg.get("model", TutorSettings.model())), system, user, schema)
 	var http := HTTPRequest.new()
 	http.timeout = 180
 	add_child(http)

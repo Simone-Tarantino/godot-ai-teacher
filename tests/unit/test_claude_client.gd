@@ -44,16 +44,34 @@ func test_parse_robust_shapes():
 	assert_eq(ClaudeClient.parse_response(403, "").error, "La API key non è valida o non ha i permessi.")
 	assert_eq(ClaudeClient.parse_response(500, "").error, "Claude è momentaneamente sovraccarico. Riprova tra poco.")
 
-func test_ask_guards():
+func _cfg(key: String, consent: bool) -> Callable:
+	return func(): return {"api_key": key, "model": "claude-opus-5-5", "consent": consent}
+
+func test_ask_no_key():
 	var c := ClaudeClient.new()
 	add_child_autofree(c)
+	c.settings_reader = _cfg("", true)
 	var r: Dictionary = await c.ask("s", "u", {})
 	assert_false(r.ok)
 	assert_eq(r.error, "Manca la API key. Aprila da Impostazioni nel pannello Tutor.")
 	assert_eq(c.get_child_count(), 0)
 
+func test_ask_no_consent():
+	var c := ClaudeClient.new()
+	add_child_autofree(c)
+	c.settings_reader = _cfg("k", false)
+	var r: Dictionary = await c.ask("s", "u", {})
+	assert_false(r.ok)
+	assert_eq(r.error, "Serve il tuo consenso all'invio del progetto ad Anthropic.")
+	assert_eq(c.get_child_count(), 0)
+
 func test_ask_outside_tree_returns_network_error():
 	var c := ClaudeClient.new()
+	c.settings_reader = _cfg("k", true)
 	var r: Dictionary = await c.ask("s", "u", {})
-	assert_eq(r.error, "Manca la API key. Aprila da Impostazioni nel pannello Tutor.")
+	assert_false(r.ok)
+	assert_eq(r.error, "Non riesco a contattare Claude. Controlla la connessione e riprova.")
 	c.free()
+
+func test_parse_null_error_message():
+	assert_eq(ClaudeClient.parse_response(400, '{"error":{"message":null}}').error, "Richiesta rifiutata: ")
