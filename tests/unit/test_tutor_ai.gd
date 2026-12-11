@@ -1,0 +1,182 @@
+extends GutTest
+class FakeClient:
+	var queue := []; var calls := []
+	func ask(system, user, schema): calls.append({"system": system, "user": user}); return queue.pop_front()
+func _good_step() -> Dictionary:  # come _step() del Task 2
+	return {"explanation": "x", "kind": "action", "highlights": [{"target": "scene_dock.add_node_button", "arg": "", "text": "t"}],
+		"check": {"type": "node_exists", "node_type": "Node2D", "node_name": "", "parent_type": "", "action": "", "property": "", "value": "", "path": ""},
+		"code": {"script_path": "", "goal": "", "concepts": []}}
+func _ai(q: Array):
+	var c := FakeClient.new(); c.queue = q; return [TutorAI.new(c), c]
+
+func test_system_prompt_lists_every_target_and_check_and_is_stable():
+	var s := TutorPrompts.system_prompt("beginner")
+	for id in TutorIds.TARGETS: assert_string_contains(s, id)
+	for t in TutorIds.CHECKS: assert_string_contains(s, t)
+	assert_eq(s, TutorPrompts.system_prompt("beginner"))
+	assert_ne(s, TutorPrompts.system_prompt("programmer"))
+func test_valid_step_single_call():
+	var p = _ai([{"ok": true, "data": _good_step(), "error": ""}])
+	var r = await p[0].step_detail({}, "s1", {}, {})
+	assert_true(r.ok); assert_eq(p[1].calls.size(), 1)
+func test_invalid_then_valid_retries_with_errors():
+	var bad := _good_step(); bad.check.type = "bogus"
+	var p = _ai([{"ok": true, "data": bad, "error": ""}, {"ok": true, "data": _good_step(), "error": ""}])
+	var r = await p[0].step_detail({}, "s1", {}, {})
+	assert_true(r.ok); assert_string_contains(p[1].calls[1].user, "<validation_errors>")
+func test_only_target_errors_twice_falls_back_to_text_only():
+	var bad := _good_step(); bad.highlights[0].target = "nope"
+	var p = _ai([{"ok": true, "data": bad, "error": ""}, {"ok": true, "data": bad.duplicate(true), "error": ""}])
+	var r = await p[0].step_detail({}, "s1", {}, {})
+	assert_true(r.ok); assert_eq(r.data.highlights.size(), 0)
+func test_other_errors_twice_is_readable_error():
+	var bad := _good_step(); bad.kind = "weird"
+	var p = _ai([{"ok": true, "data": bad, "error": ""}, {"ok": true, "data": bad, "error": ""}])
+	var r = await p[0].step_detail({}, "s1", {}, {})
+	assert_false(r.ok); assert_eq(r.error, "Claude ha prodotto un passo non valido. Riprova.")
+func test_client_error_passes_through_without_retry():
+	var p = _ai([{"ok": false, "data": {}, "error": "E"}])
+	var r = await p[0].outline("x", {})
+	assert_eq(r.error, "E"); assert_eq(p[1].calls.size(), 1)
+
+
+# --- Additional tests (beyond the brief) ---
+
+class SchemaClient:
+	var reply: Dictionary
+	var schemas := []
+	var systems := []
+	func ask(system, _user, schema):
+		systems.append(system); schemas.append(schema); return reply
+
+
+func _outline_data() -> Dictionary:
+	return {"title": "T", "steps": [
+		{"id": "s1", "title": "A", "learn": "a"}, {"id": "s2", "title": "B", "learn": "b"}, {"id": "s3", "title": "C", "learn": "c"}]}
+
+
+## Calls every TutorAI method once and returns their results in order.
+func _call_all(ai: TutorAI) -> Array:
+	var step := _good_step()
+	return [
+		await ai.outline("req", {}),
+		await ai.step_detail(_outline_data(), "s1", {}, {}),
+		await ai.code_review(step, {}),
+		await ai.hint(step, 1, {}),
+		await ai.solution(step, {}),
+		await ai.judge_different(step, "d", {}),
+		await ai.revise_outline(_outline_data(), {}, {}),
+		await ai.explain({}, false),
+	]
+
+
+func test_each_method_uses_its_schema_and_the_cached_system_prompt():
+	var c := SchemaClient.new()
+	c.reply = {"ok": false, "data": {}, "error": "E"}
+	await _call_all(TutorAI.new(c))
+	var expected := [StepSchema.outline_schema(), StepSchema.step_schema(), StepSchema.review_schema(),
+		StepSchema.hint_schema(), StepSchema.solution_schema(), StepSchema.judge_schema(),
+		StepSchema.revise_schema(), StepSchema.explain_schema()]
+	assert_eq(c.schemas, expected)
+	for s in c.systems:
+		assert_eq(s, TutorPrompts.system_prompt(TutorSettings.level()))
+
+
+func test_malformed_data_never_crashes_and_is_an_error():
+	for data in [null, [], "text", {}, {"steps": "no", "files": 3, "text": 1, "passed": "yes"}]:
+		var c := SchemaClient.new()
+		c.reply = {"ok": true, "data": data, "error": ""}
+		var results := await _call_all(TutorAI.new(c))
+		for r in results:
+			assert_false(r.ok, "data %s" % str(data))
+			assert_true(r.error is String and not r.error.is_empty())
+
+
+func test_typed_methods_return_data_when_shape_is_right():
+	var cases := [
+		["code_review", {"passed": true, "feedback": "ok"}],
+		["hint", {"text": "t"}],
+		["solution", {"files": [{"path": "res://a.gd", "action": "create", "content": "c", "why": "w"}], "notes": ""}],
+		["judge_different", {"achieved": false, "feedback": "f"}],
+		["revise_outline", {"steps": [{"id": "n1", "title": "N", "learn": "n"}]}],
+		["explain", {"text": "t"}],
+	]
+	for case in cases:
+		var p = _ai([{"ok": true, "data": case[1], "error": ""}])
+		var r
+		match case[0]:
+			"code_review": r = await p[0].code_review(_good_step(), {})
+			"hint": r = await p[0].hint(_good_step(), 2, {})
+			"solution": r = await p[0].solution(_good_step(), {})
+			"judge_different": r = await p[0].judge_different(_good_step(), "d", {})
+			"revise_outline": r = await p[0].revise_outline(_outline_data(), {"s1": "done", "s2": "pending", "s3": "pending"}, {})
+			"explain": r = await p[0].explain({"class": "Button"}, true)
+		assert_true(r.ok, case[0]); assert_eq(r.data, case[1], case[0])
+
+
+func test_revised_steps_must_not_reuse_closed_step_ids():
+	var p = _ai([{"ok": true, "data": {"steps": [{"id": "s1", "title": "X", "learn": ""}]}, "error": ""}])
+	var r = await p[0].revise_outline(_outline_data(), {"s1": "skipped", "s2": "pending", "s3": "pending"}, {})
+	assert_false(r.ok)
+
+
+func test_valid_outline_single_call():
+	var p = _ai([{"ok": true, "data": _outline_data(), "error": ""}])
+	var r = await p[0].outline("req", {})
+	assert_true(r.ok); assert_eq(r.data, _outline_data()); assert_eq(p[1].calls.size(), 1)
+
+
+func test_invalid_outline_twice_is_readable_error():
+	var bad := {"title": "T", "steps": [{"id": "a", "title": "A", "learn": ""}]}
+	var p = _ai([{"ok": true, "data": bad, "error": ""}, {"ok": true, "data": bad, "error": ""}])
+	var r = await p[0].outline("req", {})
+	assert_false(r.ok); assert_eq(r.error, "Claude ha prodotto un passo non valido. Riprova.")
+	assert_string_contains(p[1].calls[1].user, "<validation_errors>")
+
+
+func test_client_error_on_retry_passes_through():
+	var bad := _good_step(); bad.kind = "weird"
+	var p = _ai([{"ok": true, "data": bad, "error": ""}, {"ok": false, "data": {}, "error": "E2"}])
+	var r = await p[0].step_detail({}, "s1", {}, {})
+	assert_false(r.ok); assert_eq(r.error, "E2"); assert_eq(p[1].calls.size(), 2)
+
+
+func _between(text: String, tag: String) -> Variant:
+	var open := "<%s>" % tag
+	var start := text.find(open)
+	var end := text.find("</%s>" % tag)
+	if start < 0 or end < 0:
+		return "missing <%s>" % tag
+	return JSON.parse_string(text.substr(start + open.length(), end - start - open.length()))
+
+
+func test_user_messages_carry_arguments_as_json_in_tags():
+	var snap := {"files": ["res://main.tscn"], "selected": ["Player"]}
+	var step := _good_step()
+	var u := TutorPrompts.outline_user("un personaggio 2D", snap)
+	assert_eq(_between(u, "request"), "un personaggio 2D")
+	assert_eq(_between(u, "snapshot"), snap)
+	u = TutorPrompts.judge_different_user(step, "ho usato un Area2D", snap)
+	assert_eq(_between(u, "step"), JSON.parse_string(JSON.stringify(step)))
+	assert_eq(_between(u, "description"), "ho usato un Area2D")
+	u = TutorPrompts.step_detail_user(_outline_data(), "s2", {"s1": "done"}, snap)
+	assert_eq(_between(u, "outline"), _outline_data())
+
+
+func test_catalog_lines_carry_arg_flag_description_and_required_fields():
+	var lines := TutorPrompts.system_prompt("beginner").split("\n")
+	for id in TutorIds.TARGETS:
+		var line := _line_starting(lines, "- %s " % id)
+		assert_string_contains(line, TutorIds.TARGETS[id].desc)
+		assert_string_contains(line, TutorPrompts.ARG_REQUIRED if TutorIds.TARGETS[id].arg else TutorPrompts.ARG_EMPTY)
+	for t in TutorIds.CHECKS:
+		var line := _line_starting(lines, "- %s " % t)
+		for field in TutorIds.CHECKS[t]:
+			assert_string_contains(line, field)
+
+
+func _line_starting(lines: PackedStringArray, prefix: String) -> String:
+	for l in lines:
+		if l.begins_with(prefix):
+			return l
+	return "no line starting with '%s'" % prefix
