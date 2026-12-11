@@ -75,3 +75,174 @@ func test_ask_outside_tree_returns_network_error():
 
 func test_parse_null_error_message():
 	assert_eq(ClaudeClient.parse_response(400, '{"error":{"message":null}}').error, "Richiesta rifiutata: ")
+
+
+# --- Cache delle risposte ---
+
+const CACHE_PATH := "user://test_claude_client_cache/responses.json"
+var _sent := []
+var _replies := []
+
+
+func _clean_cache() -> void:
+	for p in [CACHE_PATH, CACHE_PATH + ".tmp"]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(p)
+
+
+func after_all() -> void:
+	_clean_cache()
+	DirAccess.remove_absolute(CACHE_PATH.get_base_dir())
+
+
+## Fake HTTP: records each request and answers with the next queued [result, code, body].
+func _transport(req: Dictionary) -> Array:
+	_sent.append(req)
+	return _replies.pop_front() if not _replies.is_empty() else [HTTPRequest.RESULT_CANT_CONNECT, 0, ""]
+
+
+func _cached_client(model := "claude-opus-5-5", key := "k", consent := true) -> ClaudeClient:
+	_clean_cache()
+	_sent = []
+	_replies = []
+	var c := ClaudeClient.new()
+	add_child_autofree(c)
+	c.settings_reader = func(): return {"api_key": key, "model": model, "consent": consent}
+	c.transport = _transport
+	c.cache = ResponseCache.new(CACHE_PATH)
+	return c
+
+
+func _ok(text: String) -> Array:
+	return [HTTPRequest.RESULT_SUCCESS, 200, _ok_body(text)]
+
+
+func test_fake_transport_success_without_cache():
+	var c := _cached_client()
+	c.cache = null
+	_replies = [_ok('{"text":"a"}'), _ok('{"text":"b"}')]
+	var r: Dictionary = await c.ask("s", "u", {})
+	assert_true(r.ok); assert_eq(r.data.text, "a"); assert_false(r.get("cached", false))
+	r = await c.ask("s", "u", {})
+	assert_eq(r.data.text, "b"); assert_eq(_sent.size(), 2)
+
+
+func test_second_identical_ask_is_a_cache_hit():
+	var c := _cached_client()
+	_replies = [_ok('{"text":"ciao"}')]
+	var r1: Dictionary = await c.ask("s", "u", {"type": "object"})
+	var r2: Dictionary = await c.ask("s", "u", {"type": "object"})
+	assert_eq(_sent.size(), 1)
+	assert_true(r2.ok); assert_true(r2.cached); assert_eq(r2.data, {"text": "ciao"}); assert_eq(r2.error, "")
+	assert_false(r1.get("cached", false))
+
+
+func test_hit_waits_one_frame_like_a_request():
+	var c := _cached_client()
+	_replies = [_ok('{"text":"ciao"}')]
+	await c.ask("s", "u", {})
+	var before := Engine.get_process_frames()
+	await c.ask("s", "u", {})
+	assert_gt(Engine.get_process_frames(), before)
+
+
+func test_key_changes_with_each_component():
+	var c := _cached_client()
+	var schema := {"type": "object", "properties": {"a": {"type": "string"}, "b": {"type": "string"}}}
+	assert_eq(ClaudeClient.cache_key("m", "s", "u", schema), ClaudeClient.cache_key("m", "s", "u", schema.duplicate(true)))
+	var reordered := {"properties": {"b": {"type": "string"}, "a": {"type": "string"}}, "type": "object"}
+	assert_eq(ClaudeClient.cache_key("m", "s", "u", schema), ClaudeClient.cache_key("m", "s", "u", reordered), "schema key order")
+	var base := ClaudeClient.cache_key("m", "s", "u", schema)
+	assert_eq(base.length(), 64)
+	assert_ne(base, ClaudeClient.cache_key("m2", "s", "u", schema))
+	assert_ne(base, ClaudeClient.cache_key("m", "s2", "u", schema))
+	assert_ne(base, ClaudeClient.cache_key("m", "s", "u2", schema))
+	assert_ne(base, ClaudeClient.cache_key("m", "s", "u", {"type": "array"}))
+	assert_ne(base, ClaudeClient.cache_key("m", "s", "u", schema, ClaudeClient.CACHE_VERSION + 1))
+	# Through ask: every changed component is a new request.
+	for i in 5:
+		_replies.append(_ok('{"text":"%d"}' % i))
+	await c.ask("s", "u", schema)
+	await c.ask("s2", "u", schema)
+	await c.ask("s", "u2", schema)
+	await c.ask("s", "u", {"type": "array"})
+	assert_eq(_sent.size(), 4)
+	c.settings_reader = func(): return {"api_key": "k", "model": "claude-haiku-5-5", "consent": true}
+	await c.ask("s", "u", schema)
+	assert_eq(_sent.size(), 5, "model")
+
+
+func test_cached_data_is_a_copy():
+	var c := _cached_client()
+	_replies = [_ok('{"files":[{"path":"a"}]}')]
+	var r1: Dictionary = await c.ask("s", "u", {})
+	r1.data.files[0].path = "mutated"
+	var r2: Dictionary = await c.ask("s", "u", {})
+	assert_eq(r2.data.files[0].path, "a")
+	r2.data["extra"] = true
+	var r3: Dictionary = await c.ask("s", "u", {})
+	assert_false(r3.data.has("extra"))
+
+
+func test_errors_are_never_cached():
+	var c := _cached_client()
+	_replies = [
+		[HTTPRequest.RESULT_CANT_CONNECT, 0, ""],
+		[HTTPRequest.RESULT_SUCCESS, 500, ""],
+		[HTTPRequest.RESULT_SUCCESS, 200, _ok_body("{}", "refusal")],
+		[HTTPRequest.RESULT_SUCCESS, 200, _ok_body('{"a":', "max_tokens")],
+		[HTTPRequest.RESULT_SUCCESS, 200, _ok_body("non json")],
+		_ok('{"text":"finalmente"}'),
+	]
+	for i in 5:
+		var r: Dictionary = await c.ask("s", "u", {})
+		assert_false(r.ok, str(i))
+	assert_eq(c.cache.size(), 0)
+	var ok: Dictionary = await c.ask("s", "u", {})
+	assert_true(ok.ok); assert_eq(_sent.size(), 6); assert_eq(c.cache.size(), 1)
+
+
+func test_opt_out_neither_reads_nor_writes_the_cache():
+	var c := _cached_client()
+	_replies = [_ok('{"text":"1"}'), _ok('{"text":"2"}'), _ok('{"text":"3"}')]
+	var r1: Dictionary = await c.ask("s", "u", {}, false)
+	assert_eq(c.cache.size(), 0)
+	await c.ask("s", "u", {})
+	var r3: Dictionary = await c.ask("s", "u", {}, false)
+	assert_eq(_sent.size(), 3)
+	assert_eq(r1.data.text, "1"); assert_eq(r3.data.text, "3"); assert_false(r3.get("cached", false))
+
+
+func test_guards_run_before_the_cache():
+	var c := _cached_client()
+	_replies = [_ok('{"text":"ciao"}')]
+	await c.ask("s", "u", {})
+	c.settings_reader = _cfg("k", false)
+	var r: Dictionary = await c.ask("s", "u", {})
+	assert_false(r.ok); assert_eq(r.error, ClaudeClient.ERR_NO_CONSENT)
+	c.settings_reader = _cfg("  ", true)
+	r = await c.ask("s", "u", {})
+	assert_false(r.ok); assert_eq(r.error, ClaudeClient.ERR_NO_KEY)
+	assert_eq(_sent.size(), 1)
+
+
+func test_forget_drops_the_answer_so_the_next_ask_calls_again():
+	var c := _cached_client()
+	_replies = [_ok('{"text":"cattiva"}'), _ok('{"text":"buona"}')]
+	var r1: Dictionary = await c.ask("s", "u", {})
+	assert_true(r1.key is String and r1.key.length() == 64)
+	c.forget(r1.key)
+	var r2: Dictionary = await c.ask("s", "u", {})
+	assert_eq(r2.data.text, "buona"); assert_eq(_sent.size(), 2)
+	var r3: Dictionary = await c.ask("s", "u", {})
+	assert_true(r3.cached); assert_eq(r3.key, r2.key)
+
+
+func test_cache_file_holds_no_request_text_nor_api_key():
+	var c := _cached_client("claude-opus-5-5", "sk-ant-SEGRETO")
+	_replies = [_ok('{"text":"risposta"}')]
+	await c.ask("SISTEMA-UNICO", "MESSAGGIO-UNICO", {"title": "SCHEMA-UNICO"})
+	var text := FileAccess.get_file_as_string(CACHE_PATH)
+	assert_string_contains(text, "risposta")
+	for secret in ["sk-ant-SEGRETO", "SISTEMA-UNICO", "MESSAGGIO-UNICO", "SCHEMA-UNICO"]:
+		assert_false(text.contains(secret), secret)

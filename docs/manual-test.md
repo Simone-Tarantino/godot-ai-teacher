@@ -709,3 +709,25 @@ tastiera passa all'editor tranne `Esc`, che spegne la modalità.
   disattivare il plugin da *Project Settings → Plugins*: nessun cursore a
   punto interrogativo né fumetto rimasti, i click arrivano all'editor,
   nessun errore nell'Output.
+
+## Cache delle risposte
+
+Pannello Output aperto: nessun errore di script dopo ogni prova.
+
+- [ ] **Stesso controllo due volte.** Con *Cos'è questo?* attivo cliccare un
+  controllo fuori catalogo (per esempio il campo *Filter Nodes* del pannello
+  Scene) e aspettare la spiegazione; chiudere il fumetto e cliccarlo di nuovo.
+  Atteso: la seconda volta la spiegazione compare subito, senza «Sto chiedendo
+  a Claude…» visibile a lungo.
+- [ ] ***Verifica* due volte sullo stesso codice.** In un passo di codice
+  premere *Verifica* (passo non superato), poi di nuovo senza toccare lo
+  script né la scena. Atteso: la seconda risposta arriva subito ed è identica.
+- [ ] ***Svuota la cache*.** *Impostazioni* nel pannello *Tutor*: la riga
+  «Risposte di Claude salvate in cache: N» ha N maggiore di 0; premere
+  *Svuota la cache* (N torna 0 e il pulsante si disattiva). Cliccare di nuovo
+  il controllo della prima prova: atteso, si chiama Claude di nuovo.
+- [ ] **Il file non è nel progetto.** Dopo le prove sopra, il file
+  `godot_ai_tutor_responses.json` esiste in `~/Library/Caches/Godot/` (su
+  Windows nella cartella della cache dell'editor, vedi README) e nella
+  cartella del progetto non c'è nessun file nuovo oltre a
+  `.godot_ai_tutor/progress.json`.

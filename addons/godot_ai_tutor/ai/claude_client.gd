@@ -8,6 +8,8 @@ const URL := "https://api.anthropic.com/v1/messages"
 const API_VERSION := "2026-10-21"
 const BETA_FALLBACK := "server-side-fallback-2026-07-01"
 const FALLBACK_MODELS := ["claude-opus-5-5", "claude-sonnet-5-5"]
+## Bump when the request or answer format changes: older cached answers are then never matched.
+const CACHE_VERSION := 1
 
 const ERR_NO_KEY := "Manca la API key. Aprila da Impostazioni nel pannello Tutor."
 const ERR_NO_CONSENT := "Serve il tuo consenso all'invio del progetto ad Anthropic."
@@ -87,13 +89,25 @@ static func parse_response(http_code: int, body_text: String) -> Dictionary:
 
 ## Returns {"api_key", "model", "consent"}; replaceable so tests never touch real settings.
 var settings_reader: Callable = _read_tutor_settings
+## Optional ResponseCache: null means every ask is a request, as before the cache existed.
+var cache: ResponseCache = null
+## Test seam: if valid, `transport.call(request)` -> [result, http_code, body_text] replaces HTTPRequest.
+var transport := Callable()
 
 
 static func _read_tutor_settings() -> Dictionary:
 	return {"api_key": TutorSettings.api_key(), "model": TutorSettings.model(), "consent": TutorSettings.consent()}
 
 
-func ask(system: String, user: String, schema: Dictionary) -> Dictionary:
+## SHA-256 hex of everything that shapes the answer. JSON.stringify sorts dictionary keys,
+## so equal schemas give the same key whatever their key order.
+static func cache_key(model: String, system: String, user: String, schema: Dictionary, version := CACHE_VERSION) -> String:
+	return JSON.stringify([version, model, system, user, schema]).sha256_text()
+
+
+## Successful answers carry "key" (pass it to `forget` if the caller rejects the answer) and, when
+## served from the cache, "cached": true. `use_cache` false: neither read nor write the cache.
+func ask(system: String, user: String, schema: Dictionary, use_cache := true) -> Dictionary:
 	var cfg: Dictionary = settings_reader.call()
 	var key := str(cfg.get("api_key", "")).strip_edges()
 	if key.is_empty():
@@ -102,16 +116,43 @@ func ask(system: String, user: String, schema: Dictionary) -> Dictionary:
 		return _fail(ERR_NO_CONSENT)
 	if not is_inside_tree():
 		return _fail(ERR_NETWORK)
-	var req := build_request(key, str(cfg.get("model", TutorSettings.model())), system, user, schema)
+	var model := str(cfg.get("model", TutorSettings.model()))
+	var ckey := cache_key(model, system, user, schema)
+	var hit: Variant = cache.get_entry(ckey) if use_cache and cache != null else null
+	if hit is Dictionary:
+		# Callers expect a call to take at least a frame (the UI may rebuild on the answer).
+		await get_tree().process_frame
+		return {"ok": true, "data": hit, "error": "", "cached": true, "key": ckey}
+	var req := build_request(key, model, system, user, schema)
+	var res: Array
+	if transport.is_valid():
+		res = await transport.call(req)
+	else:
+		res = await _send(req)
+	if int(res[0]) != HTTPRequest.RESULT_SUCCESS:
+		return _fail(ERR_NETWORK)
+	var r := parse_response(int(res[1]), str(res[2]))
+	if r.ok:
+		r["key"] = ckey
+		if use_cache and cache != null:
+			cache.put(ckey, r.data)
+	return r
+
+
+## Drops an answer the caller rejected after `ask` returned it, so a retry asks Claude again.
+func forget(ckey: String) -> void:
+	if cache != null and ckey != "":
+		cache.erase(ckey)
+
+
+func _send(req: Dictionary) -> Array:
 	var http := HTTPRequest.new()
 	http.timeout = 180
 	add_child(http)
 	var err := http.request(req["url"], req["headers"], HTTPClient.METHOD_POST, req["body"])
 	if err != OK:
 		http.queue_free()
-		return _fail(ERR_NETWORK)
+		return [HTTPRequest.RESULT_CANT_CONNECT, 0, ""]
 	var res: Array = await http.request_completed
 	http.queue_free()
-	if int(res[0]) != HTTPRequest.RESULT_SUCCESS:
-		return _fail(ERR_NETWORK)
-	return parse_response(int(res[1]), (res[3] as PackedByteArray).get_string_from_utf8())
+	return [res[0], res[1], (res[3] as PackedByteArray).get_string_from_utf8()]

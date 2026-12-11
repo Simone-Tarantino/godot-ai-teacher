@@ -740,3 +740,23 @@ func test_settings_dialog_shows_and_revokes_consent() -> void:
 	assert_eq(get_signal_parameters(d, "saved")[0].consent, false)
 	d.open_with({"api_key": "k", "model": TutorSettings.MODELS[0], "level": "beginner", "consent": false})
 	assert_false(d.consent_check.button_pressed)
+
+
+# --- Cache delle risposte nelle Impostazioni ---
+
+func test_settings_dialog_shows_cache_count_and_asks_to_clear_it() -> void:
+	var d := TutorSettingsDialog.new()
+	add_child_autofree(d)
+	watch_signals(d)
+	d.open_with({"api_key": "k", "model": TutorSettings.MODELS[0], "level": "beginner", "consent": true, "cache_size": 12})
+	assert_eq(d.cache_label.text, "Risposte di Claude salvate in cache: 12")
+	assert_eq(d.clear_cache_button.text, "Svuota la cache")
+	assert_false(d.clear_cache_button.disabled)
+	d.clear_cache_button.pressed.emit()
+	assert_signal_emit_count(d, "clear_cache_requested", 1)
+	assert_signal_emit_count(d, "saved", 0)
+	d.set_cache_count(0)
+	assert_eq(d.cache_label.text, "Risposte di Claude salvate in cache: 0")
+	assert_true(d.clear_cache_button.disabled)
+	d.open_with({"api_key": "k"})
+	assert_eq(d.cache_label.text, "Risposte di Claude salvate in cache: 0")

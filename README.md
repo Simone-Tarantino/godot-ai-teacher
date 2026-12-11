@@ -35,9 +35,11 @@ Il lavoro lo fai sempre tu. Il plugin:
   *Salta passo*, *Ho visto* o *L'ho fatto diversamente*);
 - non mostra la soluzione di un passo di codice se non la chiedi.
 
-L'unico file che scrive è l'avanzamento del tutorial, in
+L'unico file che scrive nel progetto è l'avanzamento del tutorial, in
 `.godot_ai_tutor/progress.json` (insieme a un file `.gdignore` nella stessa
-cartella). Il file viene cancellato quando il tutorial finisce.
+cartella). Il file viene cancellato quando il tutorial finisce. Fuori dal
+progetto tiene una cache delle risposte di Claude (vedi
+[Cache delle risposte](#cache-delle-risposte)).
 
 ## Requisiti
 
@@ -136,6 +138,49 @@ invia nulla; alla richiesta successiva ripropone la finestra del consenso.
 Il plugin non stampa mai la chiave, gli header o il corpo delle richieste.
 Cosa Anthropic fa dei dati inviati è regolato dai suoi termini: leggili prima
 di usare un progetto con contenuti riservati.
+
+## Cache delle risposte
+
+Le risposte di Claude restano in una cache, così la stessa domanda non viene
+pagata due volte:
+
+- **«Cos'è questo?»**: cliccare di nuovo lo stesso controllo (stessa classe,
+  testo, tooltip e pannello, stessa spiegazione breve o *Approfondisci*)
+  mostra subito la spiegazione di prima, senza chiamare Claude, anche in un
+  altro progetto.
+- **Dettaglio di un passo, *Verifica* di un passo di codice, suggerimenti,
+  soluzione, *L'ho fatto diversamente***: la domanda contiene lo stato del
+  progetto o il testo degli script, quindi la risposta viene riusata solo se
+  nel frattempo non è cambiato nulla (per esempio *Verifica* premuto due volte
+  sullo stesso codice, o lo stesso passo richiesto dopo aver riaperto Godot).
+  Basta una modifica, anche il nodo selezionato, per avere una risposta nuova.
+- **Non vengono mai riusate**: la scaletta di *Crea tutorial* (riscrivere la
+  stessa richiesta significa volerne un'altra) e la sua revisione dopo un
+  passo saltato o fatto diversamente. Nemmeno gli errori, i rifiuti e le
+  risposte non valide restano in cache: *Riprova* chiede sempre di nuovo.
+
+Cambiare modello o livello nelle *Impostazioni* dà risposte nuove: fanno parte
+della chiave con cui una risposta viene ritrovata.
+
+**Dove sta.** Un solo file, `godot_ai_tutor_responses.json`, nella cartella
+della cache dell'editor di Godot, comune a tutti i progetti e mai dentro il
+progetto: su macOS `~/Library/Caches/Godot/`; su Linux di solito
+`~/.cache/godot/`; su Windows di solito `%LOCALAPPDATA%\Godot\`. È la stessa
+cartella in cui Godot tiene `editor_doc_cache-*.res`: cerca quel file se il
+percorso non torna (per esempio con Godot in modalità *self-contained*).
+
+**Cosa contiene.** Solo le risposte di Claude, che possono comprendere il
+codice di una soluzione o il testo dei controlli dell'editor che hai
+cliccato. Ogni risposta è ritrovata da un'impronta SHA-256 della domanda: il
+testo della domanda, il progetto e la API key non vengono mai scritti.
+
+**Limiti.** Al massimo 400 risposte e circa 4 MB; oltre, si tolgono quelle
+usate meno di recente. Una singola risposta sopra 200 KB non viene tenuta. Un
+file danneggiato vale come cache vuota e viene riscritto.
+
+**Svuotarla.** *Impostazioni* nel pannello *Tutor* mostra quante risposte ci
+sono e ha il pulsante *Svuota la cache*. In alternativa cancella il file a
+editor chiuso.
 
 ## Come funziona un tutorial
 

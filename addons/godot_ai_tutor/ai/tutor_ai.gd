@@ -3,23 +3,26 @@ extends RefCounted
 ## Typed calls to Claude for the tutor. Every method is awaitable and returns {"ok", "data", "error"}.
 ## Outline and step answers are validated against the catalogs, with one retry that reports the errors.
 ## Client errors pass through untouched; malformed answers never crash, they become readable errors.
+## Cache: the outline and its revision always ask anew (repeating a request means "try again");
+## an answer rejected here is forgotten by the client, so a retry never gets it back.
 
 const ERR_INVALID := "Claude ha prodotto un passo non valido. Riprova."
 
 var _client
 
 
-## client: any object with an awaitable ask(system, user, schema) -> {"ok", "data", "error"}.
+## client: any object with an awaitable ask(system, user, schema, use_cache) -> {"ok", "data", "error"}
+## (plus "key" on success) and, optionally, forget(key).
 func _init(client) -> void:
 	_client = client
 
 
 func outline(request: String, snap: Dictionary) -> Dictionary:
-	return await _validated(TutorPrompts.outline_user(request, snap), StepSchema.outline_schema(), _outline_errors, false)
+	return await _validated(TutorPrompts.outline_user(request, snap), StepSchema.outline_schema(), _outline_errors, false, false)
 
 
 func step_detail(tutorial_outline: Dictionary, step_id: String, statuses: Dictionary, snap: Dictionary) -> Dictionary:
-	return await _validated(TutorPrompts.step_detail_user(tutorial_outline, step_id, statuses, snap), StepSchema.step_schema(), _step_errors, true)
+	return await _validated(TutorPrompts.step_detail_user(tutorial_outline, step_id, statuses, snap), StepSchema.step_schema(), _step_errors, true, true)
 
 
 func code_review(step: Dictionary, snap_full: Dictionary) -> Dictionary:
@@ -46,7 +49,7 @@ func revise_outline(tutorial_outline: Dictionary, statuses: Dictionary, snap: Di
 		if statuses[id] != "pending":
 			closed[id] = true
 	return await _typed(TutorPrompts.revise_outline_user(tutorial_outline, statuses, snap), StepSchema.revise_schema(),
-		func(d: Dictionary) -> bool: return _are_new_steps(d.get("steps"), closed))
+		func(d: Dictionary) -> bool: return _are_new_steps(d.get("steps"), closed), false)
 
 
 func explain(info: Dictionary, deep: bool) -> Dictionary:
@@ -64,37 +67,55 @@ static func _fail(msg: String) -> Dictionary:
 	return {"ok": false, "data": {}, "error": msg}
 
 
-## One call. A successful answer always comes back with Dictionary data ({} if it was anything else).
-func _ask(user: String, schema: Dictionary) -> Dictionary:
-	var r: Variant = await _client.ask(TutorPrompts.system_prompt(TutorSettings.level()), user, schema)
+## One call. A successful answer always comes back with Dictionary data ({} if it was anything else)
+## and the client's cache "key" ("" if none), which `_reject` uses and `_done` removes.
+func _ask(user: String, schema: Dictionary, use_cache: bool) -> Dictionary:
+	var r: Variant = await _client.ask(TutorPrompts.system_prompt(TutorSettings.level()), user, schema, use_cache)
 	if not r is Dictionary:
 		return _fail(ClaudeClient.ERR_UNREADABLE)
 	if r.get("ok") != true:
 		return r if r.get("error") is String and not r.get("error").is_empty() else _fail(ClaudeClient.ERR_UNREADABLE)
 	var data: Variant = r.get("data")
-	return _ok(data if data is Dictionary else {})
+	var ok := _ok(data if data is Dictionary else {})
+	ok["key"] = str(r.get("key", ""))
+	return ok
 
 
-func _typed(user: String, schema: Dictionary, is_well_formed: Callable) -> Dictionary:
-	var r := await _ask(user, schema)
-	if r.ok and not is_well_formed.call(r.data):
-		return _fail(ClaudeClient.ERR_UNREADABLE)
+## The answer was well formed for the client but not for us: the client must not serve it again.
+func _reject(r: Dictionary) -> void:
+	var key := str(r.get("key", ""))
+	if key != "" and _client.has_method("forget"):
+		_client.forget(key)
+
+
+static func _done(r: Dictionary) -> Dictionary:
+	r.erase("key")
 	return r
 
 
-func _validated(user: String, schema: Dictionary, errors_of: Callable, is_step: bool) -> Dictionary:
-	var r := await _ask(user, schema)
+func _typed(user: String, schema: Dictionary, is_well_formed: Callable, use_cache := true) -> Dictionary:
+	var r := await _ask(user, schema, use_cache)
+	if r.ok and not is_well_formed.call(r.data):
+		_reject(r)
+		return _fail(ClaudeClient.ERR_UNREADABLE)
+	return _done(r)
+
+
+func _validated(user: String, schema: Dictionary, errors_of: Callable, is_step: bool, use_cache: bool) -> Dictionary:
+	var r := await _ask(user, schema, use_cache)
 	if not r.ok:
 		return r
 	var errors: Array[String] = errors_of.call(r.data)
 	if errors.is_empty():
-		return r
-	r = await _ask(TutorPrompts.retry_user(user, r.data, errors), schema)
+		return _done(r)
+	_reject(r)
+	r = await _ask(TutorPrompts.retry_user(user, r.data, errors), schema, use_cache)
 	if not r.ok:
 		return r
 	errors = errors_of.call(r.data)
 	if errors.is_empty():
-		return r
+		return _done(r)
+	_reject(r)
 	if is_step and errors.all(func(e: String) -> bool: return e.begins_with("target:")):
 		return _ok(StepSchema.strip_invalid_highlights(r.data))
 	return _fail(ERR_INVALID)
@@ -125,8 +146,9 @@ static func _step_errors(d: Dictionary) -> Array[String]:
 	return errors
 
 
+## An empty hint or explanation says nothing: it is an unreadable answer, not one to keep.
 static func _has_text(d: Dictionary) -> bool:
-	return d.get("text") is String
+	return d.get("text") is String and not (d.text as String).strip_edges().is_empty()
 
 
 static func _is_solution(d: Dictionary) -> bool:

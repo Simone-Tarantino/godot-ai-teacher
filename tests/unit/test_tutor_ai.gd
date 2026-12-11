@@ -1,7 +1,8 @@
 extends GutTest
 class FakeClient:
-	var queue := []; var calls := []
-	func ask(system, user, schema): calls.append({"system": system, "user": user}); return queue.pop_front()
+	var queue := []; var calls := []; var forgotten := []
+	func ask(system, user, schema, use_cache := true): calls.append({"system": system, "user": user, "use_cache": use_cache}); return queue.pop_front()
+	func forget(key): forgotten.append(key)
 func _good_step() -> Dictionary:  # come _step() del Task 2
 	return {"explanation": "x", "instructions": ["Clicca +."], "kind": "action", "highlights": [{"target": "scene_dock.add_node_button", "arg": "", "text": "t"}],
 		"check": {"type": "node_exists", "node_type": "Node2D", "node_name": "", "parent_type": "", "action": "", "property": "", "value": "", "path": ""},
@@ -46,7 +47,7 @@ class SchemaClient:
 	var reply: Dictionary
 	var schemas := []
 	var systems := []
-	func ask(system, _user, schema):
+	func ask(system, _user, schema, _use_cache := true):
 		systems.append(system); schemas.append(schema); return reply
 
 
@@ -242,3 +243,95 @@ func test_step_without_instructions_is_retried():
 	var r = await p[0].step_detail({}, "s1", {}, {})
 	assert_true(r.ok); assert_eq(p[1].calls.size(), 2)
 	assert_string_contains(p[1].calls[1].user, "instructions")
+
+
+# --- Cache delle risposte: scaletta esclusa, risposte rifiutate dimenticate ---
+
+func test_outline_and_revision_skip_the_cache_others_use_it():
+	var c := FakeClient.new()
+	for i in 8:
+		c.queue.append({"ok": false, "data": {}, "error": "E"})
+	await _call_all(TutorAI.new(c))
+	var flags := c.calls.map(func(call): return call.use_cache)
+	# outline, step_detail, code_review, hint, solution, judge_different, revise_outline, explain
+	assert_eq(flags, [false, true, true, true, true, true, false, true])
+
+
+func test_rejected_step_answer_is_forgotten_and_valid_retry_kept():
+	var bad := _good_step(); bad.check.type = "bogus"
+	var p = _ai([{"ok": true, "data": bad, "error": "", "key": "k1"}, {"ok": true, "data": _good_step(), "error": "", "key": "k2"}])
+	var r = await p[0].step_detail({}, "s1", {}, {})
+	assert_true(r.ok); assert_eq(p[1].forgotten, ["k1"])
+	assert_false(r.has("key"))
+
+
+func test_retry_rejected_again_forgets_both():
+	var bad := _good_step(); bad.kind = "weird"
+	var p = _ai([{"ok": true, "data": bad, "error": "", "key": "k1"}, {"ok": true, "data": bad, "error": "", "key": "k2"}])
+	var r = await p[0].step_detail({}, "s1", {}, {})
+	assert_false(r.ok); assert_eq(p[1].forgotten, ["k1", "k2"])
+
+
+func test_target_only_fallback_forgets_the_raw_retry():
+	var bad := _good_step(); bad.highlights[0].target = "nope"
+	var p = _ai([{"ok": true, "data": bad, "error": "", "key": "k1"}, {"ok": true, "data": bad.duplicate(true), "error": "", "key": "k2"}])
+	var r = await p[0].step_detail({}, "s1", {}, {})
+	assert_true(r.ok); assert_eq(p[1].forgotten, ["k1", "k2"])
+
+
+func test_bad_property_equals_value_is_forgotten():
+	var bad := _good_step()
+	bad.check = {"type": "property_equals", "node_type": "", "node_name": "Player", "parent_type": "", "action": "",
+		"property": "speed", "value": "OS.execute()", "path": ""}
+	assert_false(StepSchema.validate_step(bad).is_empty(), "precondition: the value is rejected")
+	var p = _ai([{"ok": true, "data": bad, "error": "", "key": "k1"}, {"ok": true, "data": _good_step(), "error": "", "key": "k2"}])
+	var r = await p[0].step_detail({}, "s1", {}, {})
+	assert_true(r.ok); assert_eq(p[1].forgotten, ["k1"])
+
+
+func test_malformed_typed_answer_is_forgotten():
+	var p = _ai([{"ok": true, "data": {"passed": "yes"}, "error": "", "key": "k1"}])
+	var r = await p[0].code_review(_good_step(), {})
+	assert_false(r.ok); assert_eq(p[1].forgotten, ["k1"])
+
+
+func test_empty_explanation_or_hint_is_an_error_and_forgotten():
+	var p = _ai([{"ok": true, "data": {"text": "  "}, "error": "", "key": "k1"}, {"ok": true, "data": {"text": ""}, "error": "", "key": "k2"}])
+	var r = await p[0].explain({"class": "Button"}, false)
+	assert_false(r.ok); assert_eq(r.error, ClaudeClient.ERR_UNREADABLE)
+	r = await p[0].hint(_good_step(), 1, {})
+	assert_false(r.ok)
+	assert_eq(p[1].forgotten, ["k1", "k2"])
+
+
+func test_accepted_answers_are_not_forgotten():
+	var p = _ai([{"ok": true, "data": {"text": "t"}, "error": "", "key": "k1"}])
+	var r = await p[0].explain({"class": "Button"}, false)
+	assert_true(r.ok); assert_eq(p[1].forgotten, []); assert_false(r.has("key"))
+
+
+## With the real client and cache: a rejected step is not served again, the retry is.
+func test_real_client_rejected_step_is_asked_again_next_time():
+	var path := "user://test_tutor_ai_cache/responses.json"
+	var sent := []
+	var bad := _good_step(); bad.check.type = "bogus"
+	var replies := [bad, _good_step(), _good_step()]
+	var client := ClaudeClient.new()
+	add_child_autofree(client)
+	client.settings_reader = func(): return {"api_key": "k", "model": "claude-opus-5-5", "consent": true}
+	client.transport = func(req: Dictionary) -> Array:
+		sent.append(req)
+		var body := JSON.stringify({"stop_reason": "end_turn", "content": [{"type": "text", "text": JSON.stringify(replies.pop_front())}]})
+		return [HTTPRequest.RESULT_SUCCESS, 200, body]
+	client.cache = ResponseCache.new(path)
+	client.cache.clear()
+	var ai := TutorAI.new(client)
+	var r = await ai.step_detail({}, "s1", {}, {})
+	assert_true(r.ok); assert_eq(sent.size(), 2)
+	assert_eq(client.cache.size(), 1, "only the valid retry stays")
+	r = await ai.step_detail({}, "s1", {}, {})
+	assert_true(r.ok); assert_eq(sent.size(), 3, "the rejected first answer was not served from the cache")
+	r = await ai.step_detail({}, "s1", {}, {})
+	assert_eq(sent.size(), 3, "now the valid first answer is cached")
+	client.cache.clear()
+	DirAccess.remove_absolute(path.get_base_dir())

@@ -2,8 +2,9 @@
 extends EditorPlugin
 ## Radice di composizione: crea le parti e collega i segnali. Le decisioni su
 ## consenso, API key e *Riprova* stanno in TutorFlow. Non scrive scene, script
-## né impostazioni del progetto: l'unico file scritto è l'avanzamento, tramite
-## il motore; le preferenze vanno nelle impostazioni dell'editor (TutorSettings).
+## né impostazioni del progetto: nel progetto scrive solo l'avanzamento, tramite
+## il motore; le preferenze vanno nelle impostazioni dell'editor (TutorSettings),
+## le risposte di Claude nella cache dell'editor, fuori dal progetto (ResponseCache).
 
 const SUPPORTED_VERSION := "4.5"
 const MAIN_SCREEN_IDS := {"main_screen.2d": "2D", "main_screen.3d": "3D", "main_screen.script": "Script"}
@@ -12,6 +13,7 @@ var _catalog := TargetCatalog.new()
 var _snapshot := ProjectSnapshot.new()
 var _dev_tools: TutorDevTools
 var _client: ClaudeClient
+var _cache: ResponseCache
 var _engine: TutorialEngine
 var _flow: TutorFlow
 var _runner: HighlightRunner
@@ -47,7 +49,9 @@ func _exit_tree() -> void:
 
 
 func _build_tutor() -> void:
+	_cache = ResponseCache.new(ResponseCache.editor_path())
 	_client = ClaudeClient.new()
+	_client.cache = _cache
 	add_child(_client)
 	_engine = TutorialEngine.new()
 	_engine.setup(TutorAI.new(_client), _snapshot)
@@ -103,6 +107,7 @@ func _build_tutor() -> void:
 	_flow.start_failed.connect(_on_start_failed)
 	_settings_dialog.saved.connect(_on_settings_saved)
 	_settings_dialog.canceled.connect(_flow.settings_canceled)
+	_settings_dialog.clear_cache_requested.connect(func() -> void: _cache.clear(); _settings_dialog.set_cache_count(0))
 	_consent_dialog.answered.connect(_flow.consent_answered)
 	main_screen_changed.connect(_on_main_screen_changed)
 
@@ -140,6 +145,9 @@ func _free_tutor() -> void:
 	_tutor_overlay = null
 	_dock = null
 	_flow = null
+	if _cache != null:
+		_cache.flush()
+	_cache = null
 
 
 ## La maschera viene liberata con la finestra che la contiene se quella
@@ -175,7 +183,7 @@ static func _load_saved() -> TutorialState:
 
 func _open_settings() -> void:
 	_settings_dialog.open_with({"api_key": TutorSettings.api_key(), "model": TutorSettings.model(),
-		"level": TutorSettings.level(), "consent": TutorSettings.consent()})
+		"level": TutorSettings.level(), "consent": TutorSettings.consent(), "cache_size": _cache.size()})
 
 
 func _on_settings_saved(values: Dictionary) -> void:
