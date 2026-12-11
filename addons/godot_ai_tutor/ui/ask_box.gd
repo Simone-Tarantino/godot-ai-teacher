@@ -23,6 +23,7 @@ const ATTACH_TOOLTIP := "Allega uno screenshot, un breve video o un'immagine (al
 const ATTACH_FULL := "Hai già 5 allegati: togline uno per aggiungerne un altro."
 const ATTACH_NO_VISION := "Il modello scelto (%s) non legge le immagini: per allegarle scegline un altro in Impostazioni."
 const GAME_OFF := "Avvia il gioco dall'editor per catturarlo."
+const NO_VISION_SEND := "Il modello scelto (%s) non legge le immagini: scegline un altro in Impostazioni oppure togli gli allegati."
 const RECORDING := "Registrazione: %s s"
 const STOP := "Ferma la registrazione"
 const REMOVE := "Togli l'allegato"
@@ -66,6 +67,10 @@ var _recording := ""
 var _game_ready := false
 var _vision := TutorProviders.VISION_YES
 var _vision_model := ""
+## Perché la cattura del gioco non c'è (per esempio il nome dell'autoload è occupato); "" se c'è.
+var _game_unavailable := ""
+## Gli allegati della domanda in volo: la risposta toglie solo questi.
+var _in_flight: Array = []
 
 
 func _init(p := {}) -> void:
@@ -176,6 +181,12 @@ func set_vision(state: int, model: String) -> void:
 	_refresh()
 
 
+## La cattura del gioco non è possibile: le voci del gioco restano spente con `reason` come tooltip.
+func set_game_unavailable(reason: String) -> void:
+	_game_unavailable = reason
+	_refresh()
+
+
 func set_game_ready(ready: bool) -> void:
 	_game_ready = ready
 	_refresh()
@@ -203,7 +214,9 @@ func show_answer(data: Dictionary) -> void:
 	answer_label.text = TutorText.explain(data)
 	answer_card.visible = true
 	field.text = ""
-	attachments.clear()
+	for a in _in_flight:
+		attachments.remove_same(a)
+	_in_flight = []
 	_rebuild_thumbs()
 	_set_status("")
 
@@ -226,9 +239,13 @@ func _on_send() -> void:
 		return
 	if field.text.strip_edges() == "" and attachments.count() == 0:
 		return
+	if attachments.count() > 0 and _vision == TutorProviders.VISION_NO:
+		_set_status(NO_VISION_SEND % _vision_model)
+		return
 	close_answer()
 	_set_status("")
-	ask_requested.emit(field.text, attachments.items())
+	_in_flight = attachments.items()
+	ask_requested.emit(field.text, _in_flight.duplicate())
 
 
 func _on_menu(id: int) -> void:
@@ -283,14 +300,18 @@ func _refresh() -> void:
 	var n := attachments.count()
 	counter.text = COUNTER % [n, TutorAttachments.MAX]
 	counter.visible = n > 0
-	attach_button.disabled = _vision == TutorProviders.VISION_NO or attachments.is_full() or _recording != ""
+	attach_button.disabled = _vision == TutorProviders.VISION_NO or attachments.is_full() or _recording != "" \
+		or _busy
+	for i in thumbs.get_child_count():
+		remove_button(i).disabled = _busy
 	attach_button.tooltip_text = _attach_tooltip()
 	send_button.disabled = _busy or _recording != ""
 	var popup := attach_button.get_popup()
 	for i in MENU.size():
 		var game: bool = MENU[i][0] in GAME_KINDS
-		popup.set_item_disabled(i, game and not _game_ready)
-		popup.set_item_tooltip(i, GAME_OFF if game and not _game_ready else "")
+		var off := game and (_game_unavailable != "" or not _game_ready)
+		popup.set_item_disabled(i, off)
+		popup.set_item_tooltip(i, (_game_unavailable if _game_unavailable != "" else GAME_OFF) if off else "")
 
 
 func _set_status(text: String) -> void:

@@ -16,6 +16,10 @@ signal answered(data: Dictionary)
 signal failed(message: String)
 
 var busy := false
+## image_check() -> "" se il modello attivo può ricevere immagini, altrimenti il
+## messaggio da mostrare. Si guarda quando la domanda parte davvero (anche dopo il
+## cancello, se nel frattempo la persona ha cambiato modello); solo con allegati.
+var image_check := Callable()
 
 var _ai
 var _gate: Callable
@@ -52,6 +56,11 @@ func send(text: String, attachments: Array) -> bool:
 func _run(q: String, attachments: Array) -> void:
 	if busy:
 		return
+	if not attachments.is_empty() and image_check.is_valid():
+		var refusal: Variant = image_check.call()
+		if refusal is String and refusal != "":
+			failed.emit(refusal)
+			return
 	_set_busy(true)
 	var step: Variant = _step.call() if _step.is_valid() else {}
 	var snap: Variant = _snapshot.call() if _snapshot.is_valid() else {}

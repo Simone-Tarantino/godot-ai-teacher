@@ -22,6 +22,7 @@ const MSG_NO_GAME := "Il gioco non è in esecuzione dall'editor."
 const MSG_GAME_SILENT := "Il gioco non ha risposto. Fermalo e riavvialo dall'editor, poi riprova."
 const MSG_GAME_NO_IMAGE := "Il gioco non ha prodotto un'immagine."
 const MSG_GAME_CLOSED := "Il gioco si è chiuso prima che arrivasse un'immagine."
+const MSG_STOPPED_EMPTY := "Registrazione fermata prima che arrivasse un fotogramma: non c'è niente da allegare."
 const MSG_BAD_FILE := "Non riesco a leggere questa immagine: scegli un file PNG o JPG."
 const FILE_EXTENSIONS := ["png", "jpg", "jpeg"]
 ## Prefisso dei messaggi del debugger, lo stesso dello script nel gioco (runtime/tutor_game_probe.gd).
@@ -29,6 +30,14 @@ const CAPTURE := "tutor_probe"
 
 ## Seam per i test: editor_image() -> Image o null (anche awaitable); send_to_game(name, data) -> bool.
 var editor_image: Callable = _editor_viewport_image
+## Prima di ogni cattura dell'editor si chiede un ridisegno (redraw) e si aspetta
+## draw_signal, ma al massimo draw_timeout secondi: in modalità a basso consumo un
+## editor fermo non ridisegna, e la sua texture ha già l'ultimo fotogramma.
+var redraw: Callable = _request_redraw
+var draw_signal: Signal = RenderingServer.frame_post_draw
+var draw_timeout := 0.25
+## Secondi tra due fotogrammi del video dell'editor.
+var tick_interval := TutorAttachments.FRAME_INTERVAL
 var send_to_game := Callable()
 ## false nei test: i fotogrammi dell'editor arrivano solo da `editor_tick()`.
 var auto_tick := true
@@ -44,6 +53,7 @@ var _pending := ""  # "", "shot", "video" (richieste al gioco)
 var _frames: Array = []
 var _grabbing := false
 var _tick_timer := Timer.new()
+var _drawn := false
 var _timeout_timer := Timer.new()
 
 
@@ -59,6 +69,11 @@ func _init() -> void:
 ## Una cattura è in corso (registrazione o attesa di un'immagine).
 func is_waiting() -> bool:
 	return recording != "" or _pending != "" or _grabbing
+
+
+## Si sta aspettando un'immagine dell'editor.
+func is_grabbing() -> bool:
+	return _grabbing
 
 
 # --- Editor ---
@@ -86,10 +101,10 @@ func start_editor_video() -> void:
 		recording = ""
 		failed.emit(MSG_NO_EDITOR_IMAGE)
 		return
-	_frames.append(TutorAttachments.shrink(img, TutorAttachments.FRAME_SIDE))
+	_frames.append(TutorAttachments.shrink(img, TutorAttachments.FRAME_SIDE, TutorAttachments.interpolation("editor_video")))
 	_report()
 	if auto_tick:
-		_tick_timer.start()
+		_tick_timer.start(tick_interval)
 
 
 ## Un fotogramma dell'editor (ogni FRAME_INTERVAL secondi durante la registrazione).
@@ -99,7 +114,7 @@ func editor_tick() -> void:
 	var img: Variant = await _grab()
 	if recording != "editor" or img == null:
 		return
-	_frames.append(TutorAttachments.shrink(img, TutorAttachments.FRAME_SIDE))
+	_frames.append(TutorAttachments.shrink(img, TutorAttachments.FRAME_SIDE, TutorAttachments.interpolation("editor_video")))
 	_report()
 	if _frames.size() >= TutorAttachments.MAX_FRAMES:
 		_finish_video()
@@ -109,7 +124,7 @@ func stop_recording() -> void:
 	if recording == "game" and send_to_game.is_valid():
 		send_to_game.call("stop", [_request])
 	if recording != "":
-		_finish_video()
+		_finish_video(MSG_STOPPED_EMPTY)
 
 
 # --- Gioco ---
@@ -218,12 +233,15 @@ func _on_timeout() -> void:
 
 
 ## Chiude la registrazione in corso: i fotogrammi arrivati (almeno uno) diventano un allegato.
-func _finish_video() -> void:
+## `empty_message`: cosa dire se non ne è arrivato nessuno ("" = il motivo di serie).
+func _finish_video(empty_message := "") -> void:
 	var kind := recording + "_video" if recording != "" else "game_video"
 	var frames := _frames
 	_reset_recording()
 	if frames.is_empty():
-		failed.emit(MSG_GAME_CLOSED if kind == "game_video" else MSG_NO_EDITOR_IMAGE)
+		if empty_message == "":
+			empty_message = MSG_GAME_CLOSED if kind == "game_video" else MSG_NO_EDITOR_IMAGE
+		failed.emit(empty_message)
 		return
 	_emit_attachment(kind, frames, MSG_GAME_NO_IMAGE if kind == "game_video" else MSG_NO_EDITOR_IMAGE)
 
@@ -256,20 +274,51 @@ func _set_ready(value: bool) -> void:
 		game_changed.emit(value)
 
 
-## L'immagine (non vuota) da `editor_image`, o null.
+## L'immagine (non vuota) da `editor_image`, o null: prima chiede un ridisegno e
+## aspetta il fotogramma disegnato o la scadenza, così `_grabbing` non resta mai appeso.
 func _grab() -> Variant:
 	_grabbing = true
+	if redraw.is_valid():
+		redraw.call()
+	await _wait_drawn()
 	var img: Variant = await editor_image.call()
 	_grabbing = false
 	return img if img is Image and not (img as Image).is_empty() else null
 
 
-## La finestra principale dell'editor, dopo che il fotogramma è stato disegnato
-## (il menu da cui si è scelto è già chiuso). null senza schermo (headless).
+## Finisce al primo tra `draw_signal` e `draw_timeout` secondi; non lascia connessioni.
+## Si aspetta sui fotogrammi del SceneTree (che girano anche con l'editor fermo in
+## modalità a basso consumo, che salta solo il disegno): il segnale di disegno alza
+## solo un flag, così nessuno riprende dentro un'emissione di questo nodo.
+func _wait_drawn() -> void:
+	if not is_inside_tree():
+		return
+	_drawn = false
+	var tree := get_tree()
+	var deadline := Time.get_ticks_msec() + int(draw_timeout * 1000.0)
+	if not draw_signal.is_null() and not draw_signal.is_connected(_on_drawn):
+		draw_signal.connect(_on_drawn)
+	while not _drawn and Time.get_ticks_msec() < deadline and is_inside_tree():
+		await tree.process_frame
+	if not draw_signal.is_null() and draw_signal.is_connected(_on_drawn):
+		draw_signal.disconnect(_on_drawn)
+
+
+func _on_drawn() -> void:
+	_drawn = true
+
+
+## Chiede all'editor di ridisegnarsi anche se fermo (modalità a basso consumo).
+static func _request_redraw() -> void:
+	if Engine.is_editor_hint() and DisplayServer.get_name() != "headless":
+		EditorInterface.get_base_control().queue_redraw()
+
+
+## La texture della finestra principale dell'editor: l'ultimo fotogramma disegnato.
+## null senza schermo (headless).
 static func _editor_viewport_image() -> Variant:
 	if not Engine.is_editor_hint() or DisplayServer.get_name() == "headless":
 		return null
-	await RenderingServer.frame_post_draw
 	var vp := EditorInterface.get_base_control().get_viewport()
 	var tex := vp.get_texture() if vp else null
 	return tex.get_image() if tex else null

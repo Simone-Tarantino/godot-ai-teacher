@@ -13,6 +13,9 @@ extends Node
 const CAPTURE := "tutor_probe"
 const QUALITY := 0.8
 const FRAME_QUALITY := 0.7
+## Riduzione: Lanczos per uno screenshot, bilineare (più leggera, il gioco non scatta) per i video.
+const SHOT_INTERPOLATION := Image.INTERPOLATE_LANCZOS
+const FRAME_INTERPOLATION := Image.INTERPOLATE_BILINEAR
 
 ## Seam per i test: send(message, data); grab() -> Image o null; wait() awaitable
 ## (in gioco aspetta che il fotogramma sia disegnato).
@@ -70,7 +73,7 @@ func on_message(message: String, data: Array) -> bool:
 
 func _shot(id: int, side: int) -> void:
 	await waiter.call()
-	_send_frame(id, 0, side, QUALITY)
+	_send_frame(id, 0, side, QUALITY, SHOT_INTERPOLATION)
 	sender.call(CAPTURE + ":done", [id])
 
 
@@ -84,22 +87,22 @@ func _record(id: int, side: int, count: int, interval: float) -> void:
 		await waiter.call()
 		if _recording != id:
 			break
-		_send_frame(id, i, side, FRAME_QUALITY)
+		_send_frame(id, i, side, FRAME_QUALITY, FRAME_INTERPOLATION)
 	if _recording == id:
 		_recording = 0
 	sender.call(CAPTURE + ":done", [id])
 
 
-func _send_frame(id: int, index: int, side: int, quality: float) -> void:
+func _send_frame(id: int, index: int, side: int, quality: float, interp: int) -> void:
 	var img: Variant = grabber.call()
 	if not img is Image or (img as Image).is_empty():
 		return
-	var jpg := _shrink(img, side).save_jpg_to_buffer(quality)
+	var jpg := _shrink(img, side, interp).save_jpg_to_buffer(quality)
 	if not jpg.is_empty():
 		sender.call(CAPTURE + ":frame", [id, index, jpg])
 
 
-static func _shrink(src: Image, side: int) -> Image:
+static func _shrink(src: Image, side: int, interp: int) -> Image:
 	var img := src.duplicate() as Image
 	if img.is_compressed():
 		img.decompress()
@@ -109,7 +112,7 @@ static func _shrink(src: Image, side: int) -> Image:
 	if long > side and long > 0:
 		var k := float(side) / float(long)
 		img.resize(maxi(1, roundi(img.get_width() * k)), maxi(1, roundi(img.get_height() * k)),
-			Image.INTERPOLATE_LANCZOS)
+			interp)
 	return img
 
 

@@ -47,6 +47,14 @@ func remove(index: int) -> void:
 		_items.remove_at(index)
 
 
+## Toglie proprio l'allegato `a` (lo stesso oggetto, non uno uguale), se c'è ancora.
+func remove_same(a: Dictionary) -> void:
+	for i in _items.size():
+		if is_same(_items[i], a):
+			_items.remove_at(i)
+			return
+
+
 func clear() -> void:
 	_items.clear()
 
@@ -78,13 +86,13 @@ static func make(kind: String, frames: Array) -> Dictionary:
 		var img: Image = null
 		var jpg := PackedByteArray()
 		if f is Image:
-			img = shrink(f, side)
+			img = flatten(shrink(f, side, interpolation(kind)))
 		elif f is PackedByteArray:
 			img = Image.new()
 			if img.load_jpg_from_buffer(f) != OK:
 				continue
 			if maxi(img.get_width(), img.get_height()) > side:
-				img = shrink(img, side)
+				img = shrink(img, side, interpolation(kind))
 			else:
 				jpg = f
 		if img == null or img.is_empty():
@@ -101,8 +109,28 @@ static func make(kind: String, frames: Array) -> Dictionary:
 	return {"kind": kind, "frames": encoded, "thumb": ImageTexture.create_from_image(shrink(first, THUMB_SIDE))}
 
 
+## Interpolazione della riduzione: bilineare (leggera) per i fotogrammi dei video, Lanczos (più nitida) per il resto.
+static func interpolation(kind: String) -> int:
+	return Image.INTERPOLATE_BILINEAR if kind in VIDEO_KINDS else Image.INTERPOLATE_LANCZOS
+
+
+## Una copia di `img` senza trasparenza, composta su uno sfondo bianco pieno (il JPEG non ha
+## canale alfa: senza questo i pixel trasparenti diventerebbero del colore che nascondono, spesso nero).
+static func flatten(img: Image) -> Image:
+	if img.detect_alpha() == Image.ALPHA_NONE:
+		return img
+	var src := img.duplicate() as Image
+	if src.get_format() != Image.FORMAT_RGBA8:
+		src.convert(Image.FORMAT_RGBA8)
+	var out := Image.create(src.get_width(), src.get_height(), false, Image.FORMAT_RGBA8)
+	out.fill(Color.WHITE)
+	out.blend_rect(src, Rect2i(Vector2i.ZERO, src.get_size()), Vector2i.ZERO)
+	out.convert(Image.FORMAT_RGB8)
+	return out
+
+
 ## Una copia di `img` con il lato lungo al massimo `side` (mai ingrandita), in un formato che il JPEG accetta.
-static func shrink(img: Image, side: int) -> Image:
+static func shrink(img: Image, side: int, interp: int = Image.INTERPOLATE_LANCZOS) -> Image:
 	var out := img.duplicate() as Image
 	if out.is_compressed():
 		out.decompress()
@@ -113,7 +141,7 @@ static func shrink(img: Image, side: int) -> Image:
 	var long := maxi(w, h)
 	if long > side and long > 0:
 		var k := float(side) / float(long)
-		out.resize(maxi(1, roundi(w * k)), maxi(1, roundi(h * k)), Image.INTERPOLATE_LANCZOS)
+		out.resize(maxi(1, roundi(w * k)), maxi(1, roundi(h * k)), interp)
 	return out
 
 

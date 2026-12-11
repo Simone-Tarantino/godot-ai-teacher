@@ -206,6 +206,7 @@ func test_recording_shows_seconds_and_a_stop_button():
 func test_answer_in_its_own_card_then_closed():
 	box.field.text = "Cos'è?"
 	box.add_attachment(_att())
+	box.send_button.pressed.emit()
 	box.show_answer(_answer())
 	assert_true(box.answer_card.visible)
 	assert_eq(box.answer_label.text, TutorText.explain(_answer()))
@@ -264,3 +265,50 @@ func test_without_icons_nothing_is_empty():
 	box.add_attachment(_att())
 	for btn in [box.attach_button, box.stop_button, box.close_button, box.remove_button(0), box.send_button]:
 		assert_ne(btn.text, "")
+
+
+# --- Domanda in volo, modello senza vista, gioco non catturabile ---
+
+
+func test_attach_and_remove_are_off_while_the_question_is_in_flight():
+	box.add_attachment(_att())
+	box.set_busy(true)
+	assert_true(box.attach_button.disabled)
+	assert_true(box.remove_button(0).disabled)
+	box.set_busy(false)
+	assert_false(box.attach_button.disabled)
+	assert_false(box.remove_button(0).disabled)
+
+
+func test_the_answer_empties_only_the_attachments_that_were_sent():
+	var sent := _att("editor_shot")
+	box.add_attachment(sent)
+	box.send_button.pressed.emit()
+	box.set_busy(true)
+	var late := _att("file")  # una cattura partita prima dell'invio che arriva dopo
+	box.add_attachment(late)
+	box.set_busy(false)
+	box.show_answer(_answer())
+	assert_eq(box.attachments.items(), [late])
+
+
+func test_no_vision_with_attachments_does_not_send():
+	box.add_attachment(_att())
+	box.set_vision(TutorProviders.VISION_NO, "glm-5.3")
+	box.field.text = "Cosa vedi?"
+	box.send_button.pressed.emit()
+	assert_signal_not_emitted(box, "ask_requested")
+	assert_eq(box.status_label.text, TutorAskBox.NO_VISION_SEND % "glm-5.3")
+	assert_string_contains(box.status_label.text, "togli gli allegati")
+	box.remove_button(0).pressed.emit()
+	box.send_button.pressed.emit()
+	assert_signal_emit_count(box, "ask_requested", 1, "without attachments it goes")
+
+
+func test_game_capture_unavailable_is_said_in_the_menu():
+	box.set_game_unavailable(TutorProbeSetup.MSG_TAKEN)
+	box.set_game_ready(true)
+	var popup := box.attach_button.get_popup()
+	for kind in ["game_shot", "game_video"]:
+		assert_true(popup.is_item_disabled(_menu_index(kind)), kind)
+		assert_eq(popup.get_item_tooltip(_menu_index(kind)), TutorProbeSetup.MSG_TAKEN)

@@ -264,3 +264,22 @@ func test_the_attachment_list_is_copied_when_sent():
 	list.clear()
 	await wait_for_signal(_q.answered, 1)
 	assert_eq(_ai.args[0].attachments.size(), 1)
+
+
+func test_a_question_with_images_is_stopped_when_the_model_cannot_read_them():
+	# Domanda ripresa dopo il cancello: nel frattempo la persona ha scelto un modello senza vista.
+	_q.image_check = func() -> String: return "niente vista"
+	_gate.mode = "hold"
+	_q.send("Cosa vedi?", [TutorAttachments.make("editor_shot", [_image()])])
+	_gate.held.call()
+	assert_signal_emitted_with_parameters(_q, "failed", ["niente vista"])
+	assert_eq(_ai.args.size(), 0)
+	assert_false(_q.busy)
+
+
+func test_the_image_check_does_not_apply_without_attachments():
+	_q.image_check = func() -> String: return "niente vista"
+	_ai.queue = [{"ok": true, "data": _answer(), "error": ""}]
+	_q.send("Cos'è?", [])
+	await wait_for_signal(_q.answered, 1)
+	assert_eq(_ai.args.size(), 1)

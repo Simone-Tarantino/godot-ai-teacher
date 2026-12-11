@@ -43,7 +43,8 @@ func _enter_tree() -> void:
 	else:
 		_seed_main_screen.call_deferred()
 		_flow.resume.call_deferred()
-		TutorProbeSetup.ensure(self)
+		if TutorProbeSetup.ensure(self) == TutorProbeSetup.TAKEN:
+			_dock.ask_box.set_game_unavailable(TutorProbeSetup.MSG_TAKEN)
 
 
 func _disable_plugin() -> void:
@@ -140,6 +141,7 @@ func _build_question() -> void:
 	var box := _dock.ask_box
 	_question = TutorQuestion.new()
 	_question.setup(TutorAI.new(_client), _flow.ask, _question_snapshot, _current_step)
+	_question.image_check = _image_refusal
 	_capture = TutorCapture.new()
 	add_child(_capture)
 	_debugger = TutorDebugger.new()
@@ -182,11 +184,22 @@ func _on_attach_requested(kind: String) -> void:
 
 ## Il pulsante «allega» segue il modello attivo (TutorProviders.reads_images).
 func _refresh_vision() -> void:
-	var provider := TutorSettings.provider()
+	var model := _active_model()
+	_dock.ask_box.set_vision(TutorProviders.reads_images(TutorSettings.provider(), model), model)
+
+
+static func _active_model() -> String:
 	var model := TutorSettings.model().strip_edges()
-	if model.is_empty():
-		model = TutorProviders.default_model(provider)
-	_dock.ask_box.set_vision(TutorProviders.reads_images(provider, model), model)
+	return model if not model.is_empty() else TutorProviders.default_model(TutorSettings.provider())
+
+
+## Per una domanda con allegati che parte (anche dopo il cancello): "" se il modello
+## attivo può leggerli, altrimenti il messaggio del pannello.
+static func _image_refusal() -> String:
+	var model := _active_model()
+	if TutorProviders.reads_images(TutorSettings.provider(), model) == TutorProviders.VISION_NO:
+		return TutorAskBox.NO_VISION_SEND % model
+	return ""
 
 
 ## Il passo corrente (copia) se c'è un tutorial in corso, altrimenti {}.

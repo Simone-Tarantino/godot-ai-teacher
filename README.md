@@ -46,7 +46,14 @@ Nel progetto scrive solo due cose:
   l'editor carica il plugin (se manca) e tolta quando disattivi il plugin. Serve
   a catturare il gioco per gli allegati di
   [Chiedi al tutor](#chiedi-al-tutor-domande-e-allegati). Lo script non fa
-  nulla in un gioco esportato o avviato fuori dall'editor.
+  nulla in un gioco esportato o avviato fuori dall'editor. Come ogni autoload,
+  nel gioco diventa il primo figlio di `/root` (prima della scena principale):
+  tienine conto se il tuo codice conta o scorre i figli di `/root`. Se il nome
+  `TutorGameProbe` è già usato da un tuo autoload, il plugin non lo tocca e la
+  cattura del gioco non è disponibile (il menu lo dice). Per togliere il plugin
+  **disattivalo prima** in *Project Settings → Plugins* e solo dopo cancella la
+  cartella `addons/godot_ai_tutor`: altrimenti in `project.godot` resta un
+  autoload che punta a un file che non c'è più e il gioco dà errore all'avvio.
 
 Fuori dal progetto tiene una cache delle risposte del modello (vedi
 [Cache delle risposte](#cache-delle-risposte)).

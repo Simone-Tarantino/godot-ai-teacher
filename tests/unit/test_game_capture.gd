@@ -117,6 +117,9 @@ func test_probe_without_an_image_sends_done_only():
 var _cap: TutorCapture
 var _channel: Sent
 var _editor_img: Variant
+var _redraws := 0
+## Un segnale che non viene mai emesso: l'editor fermo, in modalità a basso consumo.
+signal never_drawn
 
 
 func before_each() -> void:
@@ -125,6 +128,8 @@ func before_each() -> void:
 	_cap = TutorCapture.new()
 	_cap.editor_image = func() -> Variant: return _editor_img
 	_cap.auto_tick = false  # i test chiamano editor_tick() a mano
+	_cap.draw_signal = get_tree().process_frame  # headless: frame_post_draw non arriva mai
+	_cap.redraw = func() -> void: _redraws += 1
 	_cap.send_to_game = func(name: String, data: Array) -> bool:
 		_channel.send(name, data)
 		return true
@@ -175,6 +180,32 @@ func test_editor_video_can_be_stopped_early():
 	_cap.stop_recording()
 	assert_eq(_cap.recording, "")
 	assert_eq((_captured().frames as Array).size(), 3, "the first frame at once, then one per tick")
+
+
+func test_editor_video_keeps_going_when_the_editor_never_redraws():
+	_cap.draw_signal = never_drawn
+	_cap.draw_timeout = 0.05
+	_cap.auto_tick = true
+	_cap.tick_interval = 0.06
+	_redraws = 0
+	await _cap.start_editor_video()
+	assert_false(_cap.is_grabbing(), "the wait ends on its own")
+	await wait_until(func() -> bool: return _cap.recording == "", 3)
+	assert_eq(_cap.recording, "", "stopped by itself at ten frames")
+	assert_eq((_captured().frames as Array).size(), TutorAttachments.MAX_FRAMES)
+	assert_gte(_redraws, TutorAttachments.MAX_FRAMES, "a redraw is asked before every frame")
+	assert_false(_cap.is_waiting(), "nothing stays stuck: other captures can start")
+	await _cap.editor_shot()
+	assert_signal_emit_count(_cap, "captured", 2)
+	assert_false(never_drawn.get_connections().size() > 0, "no connection left behind")
+
+
+func test_a_drawn_frame_ends_the_wait_early():
+	_cap.draw_timeout = 5.0
+	var start := Time.get_ticks_msec()
+	await _cap.editor_shot()
+	assert_lt(Time.get_ticks_msec() - start, 1000, "process_frame ends the wait, not the timeout")
+	assert_signal_emit_count(_cap, "captured", 1)
 
 
 func test_editor_video_without_images_fails():
@@ -270,6 +301,15 @@ func test_stopping_a_game_video_keeps_what_arrived_and_tells_the_game():
 	assert_signal_emit_count(_cap, "captured", 1, "late frames are dropped")
 
 
+func test_stopping_a_game_video_before_any_frame_is_not_a_closed_game():
+	_start_game()
+	_cap.start_game_video()
+	_cap.stop_recording()
+	assert_signal_not_emitted(_cap, "captured")
+	assert_signal_emitted_with_parameters(_cap, "failed", [TutorCapture.MSG_STOPPED_EMPTY])
+	assert_ne(TutorCapture.MSG_STOPPED_EMPTY, TutorCapture.MSG_GAME_CLOSED)
+
+
 func test_game_closing_during_a_video_keeps_the_frames():
 	_start_game()
 	_cap.start_game_video()
@@ -341,29 +381,40 @@ class Host:
 
 
 class Settings:
-	var present := false
+	var value: Variant = null
 	func has_setting(name: String) -> bool:
-		return present and name == "autoload/" + TutorProbeSetup.NAME
+		return value != null and name == "autoload/" + TutorProbeSetup.NAME
+	func get_setting(name: String, default: Variant = null) -> Variant:
+		return value if has_setting(name) else default
 
 
 func test_autoload_is_added_when_missing_and_only_then():
 	var host := Host.new()
 	var s := Settings.new()
-	assert_true(TutorProbeSetup.ensure(host, s))
+	assert_eq(TutorProbeSetup.ensure(host, s), TutorProbeSetup.ADDED)
 	assert_eq(host.calls, [["add", "TutorGameProbe", "res://addons/godot_ai_tutor/runtime/tutor_game_probe.gd"]])
-	s.present = true
-	assert_false(TutorProbeSetup.ensure(host, s))
+	s.value = "*" + TutorProbeSetup.PATH
+	assert_eq(TutorProbeSetup.ensure(host, s), TutorProbeSetup.PRESENT)
 	assert_eq(host.calls.size(), 1)
 
 
-func test_autoload_is_removed_only_when_present():
+func test_autoload_is_removed_only_when_it_is_ours():
 	var host := Host.new()
 	var s := Settings.new()
 	assert_false(TutorProbeSetup.remove(host, s))
-	assert_eq(host.calls, [])
-	s.present = true
+	s.value = "*" + TutorProbeSetup.PATH
 	assert_true(TutorProbeSetup.remove(host, s))
 	assert_eq(host.calls, [["remove", "TutorGameProbe"]])
+
+
+func test_a_name_taken_by_another_script_is_left_alone():
+	var host := Host.new()
+	var s := Settings.new()
+	s.value = "*res://altro/mio_probe.gd"
+	assert_eq(TutorProbeSetup.ensure(host, s), TutorProbeSetup.TAKEN)
+	assert_false(TutorProbeSetup.remove(host, s))
+	assert_eq(host.calls, [], "never touched")
+	assert_ne(TutorProbeSetup.MSG_TAKEN, "")
 
 
 func test_probe_and_editor_share_the_prefix():

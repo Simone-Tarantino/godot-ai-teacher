@@ -273,3 +273,32 @@ func test_vision_of_hand_written_and_empty_models():
 	assert_eq(TutorProviders.reads_images("deepseek", " DeepSeek-V4-Pro "), TutorProviders.VISION_NO, "trimmed, any case")
 	assert_eq(TutorProviders.reads_images("deepseek", ""), TutorProviders.VISION_NO, "empty: the default model (v4-pro)")
 	assert_eq(TutorProviders.reads_images("boh", "claude-opus-5-5"), TutorProviders.VISION_YES, "unknown id: Anthropic")
+
+
+# --- Trasparenza e interpolazione ---
+
+
+func test_transparent_png_is_flattened_on_white_before_jpeg():
+	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	img.fill(Color(1, 0, 0, 0))  # rosso del tutto trasparente
+	img.fill_rect(Rect2i(0, 0, 16, 32), Color(0, 0, 1, 1))  # metà sinistra blu opaca
+	var a := TutorAttachments.make("file", [img])
+	var out := _decoded(a.frames[0])
+	var c := out.get_pixel(28, 16)
+	assert_gt(c.r, 0.9); assert_gt(c.g, 0.9); assert_gt(c.b, 0.9)
+	assert_gt(out.get_pixel(4, 16).b, 0.8, "opaque parts keep their colour")
+
+
+func test_flatten_leaves_opaque_images_alone():
+	var img := _image(8, 8)
+	assert_eq(TutorAttachments.flatten(img).get_pixel(3, 3), img.get_pixel(3, 3))
+
+
+func test_video_frames_use_a_light_interpolation():
+	assert_eq(TutorAttachments.interpolation("game_video"), Image.INTERPOLATE_BILINEAR)
+	assert_eq(TutorAttachments.interpolation("editor_video"), Image.INTERPOLATE_BILINEAR)
+	assert_eq(TutorAttachments.interpolation("editor_shot"), Image.INTERPOLATE_LANCZOS)
+	assert_eq(TutorAttachments.interpolation("file"), Image.INTERPOLATE_LANCZOS)
+	var probe := preload("res://addons/godot_ai_tutor/runtime/tutor_game_probe.gd")
+	assert_eq(probe.FRAME_INTERPOLATION, Image.INTERPOLATE_BILINEAR)
+	assert_eq(probe.SHOT_INTERPOLATION, Image.INTERPOLATE_LANCZOS)
