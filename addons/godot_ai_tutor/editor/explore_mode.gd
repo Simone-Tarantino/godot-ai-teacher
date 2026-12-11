@@ -18,8 +18,8 @@ extends Node
 ## La modalità si è spenta (Esc, interruttore o pannello nascosto).
 signal deactivated()
 
-const MSG_ASKING := "Sto chiedendo a Claude…"
-const MSG_NEEDS_CLAUDE := "Questo elemento non è nel catalogo: per spiegarlo serve Claude."
+const MSG_ASKING := "Sto chiedendo al modello…"
+const MSG_NEEDS_CLAUDE := "Questo elemento non è nel catalogo: per spiegarlo serve il modello."
 const TEXT_LIMIT := 200
 const ANCESTOR_LEVELS := 6
 const PADDING := 4.0

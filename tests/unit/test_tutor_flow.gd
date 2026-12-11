@@ -1,8 +1,8 @@
 extends GutTest
 
 const MSG_NO_KEY := "Inserisci la tua API key in Impostazioni: l'azione riparte appena la salvi."
-const MSG_KEY_CANCELED := "Non è stato inviato nulla: senza API key il tutor non può chiamare Claude."
-const MSG_NO_CONSENT := "Non è stato inviato nulla: senza il tuo consenso il tutor non può chiamare Claude."
+const MSG_KEY_CANCELED := "Non è stato inviato nulla: senza API key il tutor non può chiamare il modello."
+const MSG_NO_CONSENT := "Non è stato inviato nulla: senza il tuo consenso il tutor non può chiamare il modello."
 
 
 class FakeEngine:

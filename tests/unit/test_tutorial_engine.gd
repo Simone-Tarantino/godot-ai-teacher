@@ -447,10 +447,10 @@ func test_rephrase_keeps_the_hint_level():
 
 func test_rephrase_failure_keeps_the_old_text_and_reports():
 	await _start_with(_action())
-	_q("rephrase_step", {"ok": false, "data": {}, "error": "Claude è momentaneamente sovraccarico. Riprova tra poco."})
+	_q("rephrase_step", {"ok": false, "data": {}, "error": "Il modello è momentaneamente sovraccarico. Riprova tra poco."})
 	await engine.rephrase("x")
 	assert_eq(engine.state.current_step().detail.explanation, "spiegazione")
-	assert_signal_emitted_with_parameters(engine, "error", ["Claude è momentaneamente sovraccarico. Riprova tra poco."])
+	assert_signal_emitted_with_parameters(engine, "error", ["Il modello è momentaneamente sovraccarico. Riprova tra poco."])
 	assert_signal_not_emitted(engine, "step_reworded")
 
 

@@ -545,6 +545,10 @@ func test_set_explore_moves_switch_without_emitting() -> void:
 # --- Settings dialog ---
 
 
+func _saved_providers(d: TutorSettingsDialog) -> Dictionary:
+	return get_signal_parameters(d, "saved")[0].providers
+
+
 func test_settings_dialog_masks_key_and_saves_values() -> void:
 	var d := TutorSettingsDialog.new()
 	add_child_autofree(d)
@@ -552,13 +556,76 @@ func test_settings_dialog_masks_key_and_saves_values() -> void:
 	d.open_with({"api_key": "sk-test", "model": TutorSettings.MODELS[1], "level": "programmer", "consent": true})
 	assert_true(d.key_field.secret)
 	assert_eq(d.key_field.text, "sk-test")
-	assert_eq(d.model_option.get_item_text(d.model_option.selected), TutorSettings.MODELS[1])
+	assert_eq(d.model_field.text, TutorSettings.MODELS[1])
 	assert_eq(d.level_option.get_item_text(d.level_option.selected), "So già programmare")
 	d.key_field.text = " sk-new "
 	d.level_option.select(0)
 	d.confirmed.emit()
-	assert_signal_emitted_with_parameters(d, "saved",
-		[{"api_key": "sk-new", "model": TutorSettings.MODELS[1], "level": "beginner", "consent": true}])
+	var v: Dictionary = get_signal_parameters(d, "saved")[0]
+	assert_eq(v.provider, "anthropic"); assert_eq(v.level, "beginner")
+	assert_eq(v.providers.anthropic, {"api_key": "sk-new", "model": TutorSettings.MODELS[1], "consent": true})
+	assert_eq(v.providers.keys(), TutorProviders.ids())
+
+
+func test_settings_dialog_values_per_provider() -> void:
+	var d := TutorSettingsDialog.new()
+	add_child_autofree(d)
+	watch_signals(d)
+	d.open_with({"provider": "anthropic", "level": "beginner", "providers": {
+		"anthropic": {"api_key": "sk-ant", "model": "claude-sonnet-5-5", "consent": true},
+		"openai": {"api_key": "sk-oa", "model": "", "consent": false}}})
+	var ids := TutorProviders.ids()
+	assert_eq(d.provider_option.item_count, ids.size())
+	assert_eq(d.provider_option.get_item_text(ids.find("gemini")), TutorProviders.entry("gemini").label)
+	assert_eq(d.provider_option.selected, 0)
+	assert_eq(d.consent_check.text, "Consento l'invio del progetto ad Anthropic")
+	# Cambiando fornitore i campi mostrano i suoi valori; quelli di prima restano in memoria.
+	d.key_field.text = "sk-ant-2"
+	d.provider_option.select(ids.find("openai")); d.provider_option.item_selected.emit(ids.find("openai"))
+	assert_eq(d.key_field.text, "sk-oa")
+	assert_eq(d.model_field.text, TutorProviders.default_model("openai"), "empty model: first suggestion")
+	assert_false(d.consent_check.button_pressed)
+	assert_eq(d.consent_check.text, "Consento l'invio del progetto a OpenAI")
+	assert_eq(d.key_field.placeholder_text, TutorProviders.entry("openai").key_placeholder)
+	d.consent_check.button_pressed = true
+	d.model_field.text = " gpt-libero "
+	d.provider_option.select(ids.find("zai")); d.provider_option.item_selected.emit(ids.find("zai"))
+	assert_eq(d.key_field.text, "")
+	assert_eq(d.consent_check.text, "Consento l'invio del progetto a Z.ai")
+	d.provider_option.select(0); d.provider_option.item_selected.emit(0)
+	assert_eq(d.key_field.text, "sk-ant-2")
+	assert_true(d.consent_check.button_pressed)
+	d.provider_option.select(ids.find("openai")); d.provider_option.item_selected.emit(ids.find("openai"))
+	d.confirmed.emit()
+	var v: Dictionary = get_signal_parameters(d, "saved")[0]
+	assert_eq(v.provider, "openai")
+	var ps := _saved_providers(d)
+	assert_eq(ps.anthropic, {"api_key": "sk-ant-2", "model": "claude-sonnet-5-5", "consent": true})
+	assert_eq(ps.openai, {"api_key": "sk-oa", "model": "gpt-libero", "consent": true})
+	assert_eq(ps.zai, {"api_key": "", "model": TutorProviders.default_model("zai"), "consent": false})
+
+
+func test_settings_dialog_model_suggestions_fill_the_free_field() -> void:
+	var d := TutorSettingsDialog.new()
+	add_child_autofree(d)
+	d.open_with({"provider": "deepseek", "providers": {}})
+	var popup := d.model_suggest.get_popup()
+	var models: Array = TutorProviders.entry("deepseek").models
+	assert_eq(popup.item_count, models.size())
+	assert_eq(popup.get_item_text(1), models[1])
+	popup.id_pressed.emit(popup.get_item_id(1))
+	assert_eq(d.model_field.text, models[1])
+	var gem := TutorProviders.ids().find("gemini")
+	d.provider_option.select(gem); d.provider_option.item_selected.emit(gem)
+	assert_eq(popup.get_item_text(0), TutorProviders.entry("gemini").models[0])
+
+
+func test_settings_dialog_unknown_provider_opens_on_anthropic() -> void:
+	var d := TutorSettingsDialog.new()
+	add_child_autofree(d)
+	d.open_with({"provider": "boh", "providers": {}})
+	assert_eq(d.provider_option.selected, 0)
+	assert_eq(d.model_field.text, TutorSettings.MODELS[0])
 
 
 func test_settings_dialog_level_labels() -> void:
@@ -580,6 +647,17 @@ func test_consent_dialog_text_and_answers() -> void:
 	assert_signal_emitted_with_parameters(d, "answered", [true])
 	d.canceled.emit()
 	assert_signal_emitted_with_parameters(d, "answered", [false])
+
+
+func test_consent_dialog_names_the_provider() -> void:
+	var d := TutorConsentDialog.new()
+	add_child_autofree(d)
+	assert_eq(d.title, "Invio del progetto ad Anthropic")
+	d.set_provider("deepseek")
+	assert_eq(d.title, "Invio del progetto a DeepSeek")
+	assert_eq(d.dialog_text, CONSENT.replace("ad Anthropic", "a DeepSeek"))
+	d.set_provider("anthropic")
+	assert_eq(d.dialog_text, CONSENT)
 
 
 # --- Round 1 review ---
@@ -693,7 +771,7 @@ func test_minimum_height_stays_small_with_code_step_hint_and_solution() -> void:
 	d.show_step(step)
 	d.show_hint(2, "Pensa a tre momenti diversi. ".repeat(6))
 	d.show_solution({"files": [{"path": "res://player.gd", "action": "modify", "content": "extends CharacterBody2D\n", "why": "w"}], "notes": "n"})
-	d.show_error("Non riesco a contattare Claude. Controlla la connessione e riprova.")
+	d.show_error("Non riesco a contattare il modello. Controlla la connessione e riprova.")
 	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_lt(d.get_combined_minimum_size().y, 250.0)
@@ -739,7 +817,7 @@ func test_settings_dialog_shows_and_revokes_consent() -> void:
 	assert_true(d.consent_check.button_pressed)
 	d.consent_check.button_pressed = false
 	d.confirmed.emit()
-	assert_eq(get_signal_parameters(d, "saved")[0].consent, false)
+	assert_eq(_saved_providers(d).anthropic.consent, false)
 	d.open_with({"api_key": "k", "model": TutorSettings.MODELS[0], "level": "beginner", "consent": false})
 	assert_false(d.consent_check.button_pressed)
 
@@ -751,17 +829,17 @@ func test_settings_dialog_shows_cache_count_and_asks_to_clear_it() -> void:
 	add_child_autofree(d)
 	watch_signals(d)
 	d.open_with({"api_key": "k", "model": TutorSettings.MODELS[0], "level": "beginner", "consent": true, "cache_size": 12})
-	assert_eq(d.cache_label.text, "Risposte di Claude salvate in cache: 12")
+	assert_eq(d.cache_label.text, "Risposte salvate in cache: 12")
 	assert_eq(d.clear_cache_button.text, "Svuota la cache")
 	assert_false(d.clear_cache_button.disabled)
 	d.clear_cache_button.pressed.emit()
 	assert_signal_emit_count(d, "clear_cache_requested", 1)
 	assert_signal_emit_count(d, "saved", 0)
 	d.set_cache_count(0)
-	assert_eq(d.cache_label.text, "Risposte di Claude salvate in cache: 0")
+	assert_eq(d.cache_label.text, "Risposte salvate in cache: 0")
 	assert_true(d.clear_cache_button.disabled)
 	d.open_with({"api_key": "k"})
-	assert_eq(d.cache_label.text, "Risposte di Claude salvate in cache: 0")
+	assert_eq(d.cache_label.text, "Risposte salvate in cache: 0")
 
 
 # --- Rigenera con un commento (scheda del passo) ---
@@ -858,7 +936,7 @@ func test_failed_rewording_keeps_text_and_field_and_offers_retry() -> void:
 	dock.card.reword_field.text = "più semplice"
 	_press("reword_send")
 	dock.set_busy(true)
-	dock.show_error("Claude è momentaneamente sovraccarico. Riprova tra poco.")
+	dock.show_error("Il modello è momentaneamente sovraccarico. Riprova tra poco.")
 	dock.set_busy(false)
 	assert_eq(dock.explanation.text, "Crea un nodo CharacterBody2D.")
 	assert_true(dock.card.reword_field.is_visible_in_tree())

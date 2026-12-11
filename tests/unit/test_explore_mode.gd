@@ -1,6 +1,6 @@
 extends GutTest
 
-const MSG_ASKING := "Sto chiedendo a Claude…"
+const MSG_ASKING := "Sto chiedendo al modello…"
 const KNOWN_ID := "scene_dock.add_node_button"
 
 
@@ -293,11 +293,11 @@ func test_unknown_control_asks_ai_with_description() -> void:
 
 
 func test_ai_error_is_shown_in_the_bubble() -> void:
-	ai.responses = [{"ok": false, "data": {}, "error": "Non riesco a contattare Claude. Controlla la connessione e riprova."}]
+	ai.responses = [{"ok": false, "data": {}, "error": "Non riesco a contattare il modello. Controlla la connessione e riprova."}]
 	mode.active = true
 	_click(unknown)
 	await _frames()
-	assert_eq(mode.get_bubble_text(), "Non riesco a contattare Claude. Controlla la connessione e riprova.")
+	assert_eq(mode.get_bubble_text(), "Non riesco a contattare il modello. Controlla la connessione e riprova.")
 
 
 func test_deeper_asks_ai_deep_with_id_when_known() -> void:
@@ -338,8 +338,8 @@ func test_refused_gate_sends_nothing_and_says_so() -> void:
 	mode.active = true
 	_click(unknown)
 	assert_eq(gate.held.size(), 1)
-	gate.held[0][1].call("Non è stato inviato nulla: senza il tuo consenso il tutor non può chiamare Claude.")
-	assert_eq(mode.get_bubble_text(), "Non è stato inviato nulla: senza il tuo consenso il tutor non può chiamare Claude.")
+	gate.held[0][1].call("Non è stato inviato nulla: senza il tuo consenso il tutor non può chiamare il modello.")
+	assert_eq(mode.get_bubble_text(), "Non è stato inviato nulla: senza il tuo consenso il tutor non può chiamare il modello.")
 	assert_eq(ai.calls.size(), 0)
 
 
@@ -397,12 +397,12 @@ func test_bubble_width_is_a_maximum_not_fixed() -> void:
 
 
 func test_deep_error_keeps_button_to_retry() -> void:
-	ai.responses = [{"ok": false, "data": {}, "error": "Claude è momentaneamente sovraccarico. Riprova tra poco."}]
+	ai.responses = [{"ok": false, "data": {}, "error": "Il modello è momentaneamente sovraccarico. Riprova tra poco."}]
 	mode.active = true
 	_click(known)
 	mode.get_deep_button().pressed.emit()
 	await _frames()
-	assert_eq(mode.get_bubble_text(), "Claude è momentaneamente sovraccarico. Riprova tra poco.")
+	assert_eq(mode.get_bubble_text(), "Il modello è momentaneamente sovraccarico. Riprova tra poco.")
 	assert_true(mode.get_deep_button().visible)
 	assert_false(mode.get_deep_button().disabled)
 
@@ -477,7 +477,7 @@ func test_set_overlay_replaces_the_tutorial_overlay() -> void:
 
 # --- Rigenera con un commento (fumetto) ---
 
-const MSG_FAIL := "Claude è momentaneamente sovraccarico. Riprova tra poco."
+const MSG_FAIL := "Il modello è momentaneamente sovraccarico. Riprova tra poco."
 
 
 func _bubble() -> ExploreBubble:
@@ -627,9 +627,9 @@ func test_regeneration_refused_by_the_gate_keeps_the_text() -> void:
 	_bubble().regen_button.pressed.emit()
 	_bubble().send_button.pressed.emit()
 	assert_eq(gate.held.size(), 1)
-	gate.held[0][1].call("Non è stato inviato nulla: senza il tuo consenso il tutor non può chiamare Claude.")
+	gate.held[0][1].call("Non è stato inviato nulla: senza il tuo consenso il tutor non può chiamare il modello.")
 	assert_eq(mode.get_bubble_text(), TutorIds.TARGETS[KNOWN_ID].desc)
-	assert_eq(_bubble().status.text, "Non è stato inviato nulla: senza il tuo consenso il tutor non può chiamare Claude.")
+	assert_eq(_bubble().status.text, "Non è stato inviato nulla: senza il tuo consenso il tutor non può chiamare il modello.")
 	assert_eq(ai.regen_calls.size(), 0)
 
 

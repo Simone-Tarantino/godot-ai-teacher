@@ -23,8 +23,8 @@ func test_parse_skips_thinking_and_returns_json():
 func test_parse_errors():
 	assert_eq(ClaudeClient.parse_response(401, "{}").error, "La API key non è valida o non ha i permessi.")
 	assert_eq(ClaudeClient.parse_response(429, "{}").error, "Troppe richieste o credito esaurito. Riprova tra poco.")
-	assert_eq(ClaudeClient.parse_response(529, "").error, "Claude è momentaneamente sovraccarico. Riprova tra poco.")
-	assert_eq(ClaudeClient.parse_response(0, "").error, "Non riesco a contattare Claude. Controlla la connessione e riprova.")
+	assert_eq(ClaudeClient.parse_response(529, "").error, "Il modello è momentaneamente sovraccarico. Riprova tra poco.")
+	assert_eq(ClaudeClient.parse_response(0, "").error, "Non riesco a contattare il modello. Controlla la connessione e riprova.")
 	assert_true(ClaudeClient.parse_response(400, '{"error":{"message":"bad"}}').error.ends_with("bad"))
 	assert_false(ClaudeClient.parse_response(200, _ok_body("{}", "refusal")).ok)
 	assert_false(ClaudeClient.parse_response(200, _ok_body('{"a":', "max_tokens")).ok)
@@ -36,13 +36,13 @@ func test_parse_robust_shapes():
 	for body in ["[]", "123", '"x"', "{}", '{"content":[]}', '{"content":[{"type":"thinking"}]}', '{"content":"x"}', '{"content":[1,null]}']:
 		var r := ClaudeClient.parse_response(200, body)
 		assert_false(r.ok, body)
-		assert_eq(r.error, "Risposta di Claude non leggibile. Riprova.", body)
+		assert_eq(r.error, "Risposta del modello non leggibile. Riprova.", body)
 	assert_false(ClaudeClient.parse_response(200, _ok_body("[1]")).ok)
 	assert_true(ClaudeClient.parse_response(400, '{"error":{}}').error.begins_with("Richiesta rifiutata: "))
 	assert_true(ClaudeClient.parse_response(400, '{"error":"x"}').error.begins_with("Richiesta rifiutata: "))
 	assert_true(ClaudeClient.parse_response(400, "[]").error.begins_with("Richiesta rifiutata: "))
 	assert_eq(ClaudeClient.parse_response(403, "").error, "La API key non è valida o non ha i permessi.")
-	assert_eq(ClaudeClient.parse_response(500, "").error, "Claude è momentaneamente sovraccarico. Riprova tra poco.")
+	assert_eq(ClaudeClient.parse_response(500, "").error, "Il modello è momentaneamente sovraccarico. Riprova tra poco.")
 
 func _cfg(key: String, consent: bool) -> Callable:
 	return func(): return {"api_key": key, "model": "claude-opus-5-5", "consent": consent}
@@ -62,7 +62,7 @@ func test_ask_no_consent():
 	c.settings_reader = _cfg("k", false)
 	var r: Dictionary = await c.ask("s", "u", {})
 	assert_false(r.ok)
-	assert_eq(r.error, "Serve il tuo consenso all'invio del progetto ad Anthropic.")
+	assert_eq(r.error, "Serve il tuo consenso all'invio del progetto al fornitore del modello.")
 	assert_eq(c.get_child_count(), 0)
 
 func test_ask_outside_tree_returns_network_error():
@@ -70,7 +70,7 @@ func test_ask_outside_tree_returns_network_error():
 	c.settings_reader = _cfg("k", true)
 	var r: Dictionary = await c.ask("s", "u", {})
 	assert_false(r.ok)
-	assert_eq(r.error, "Non riesco a contattare Claude. Controlla la connessione e riprova.")
+	assert_eq(r.error, "Non riesco a contattare il modello. Controlla la connessione e riprova.")
 	c.free()
 
 func test_parse_null_error_message():
@@ -149,27 +149,42 @@ func test_hit_waits_one_frame_like_a_request():
 func test_key_changes_with_each_component():
 	var c := _cached_client()
 	var schema := {"type": "object", "properties": {"a": {"type": "string"}, "b": {"type": "string"}}}
-	assert_eq(ClaudeClient.cache_key("m", "s", "u", schema), ClaudeClient.cache_key("m", "s", "u", schema.duplicate(true)))
+	assert_eq(ClaudeClient.cache_key("s", "u", schema), ClaudeClient.cache_key("s", "u", schema.duplicate(true)))
 	var reordered := {"properties": {"b": {"type": "string"}, "a": {"type": "string"}}, "type": "object"}
-	assert_eq(ClaudeClient.cache_key("m", "s", "u", schema), ClaudeClient.cache_key("m", "s", "u", reordered), "schema key order")
-	var base := ClaudeClient.cache_key("m", "s", "u", schema)
+	assert_eq(ClaudeClient.cache_key("s", "u", schema), ClaudeClient.cache_key("s", "u", reordered), "schema key order")
+	var base := ClaudeClient.cache_key("s", "u", schema)
 	assert_eq(base.length(), 64)
-	assert_ne(base, ClaudeClient.cache_key("m2", "s", "u", schema))
-	assert_ne(base, ClaudeClient.cache_key("m", "s2", "u", schema))
-	assert_ne(base, ClaudeClient.cache_key("m", "s", "u2", schema))
-	assert_ne(base, ClaudeClient.cache_key("m", "s", "u", {"type": "array"}))
-	assert_ne(base, ClaudeClient.cache_key("m", "s", "u", schema, ClaudeClient.CACHE_VERSION + 1))
+	assert_eq(base, JSON.stringify([ClaudeClient.CACHE_VERSION, "s", "u", schema]).sha256_text())
+	assert_ne(base, ClaudeClient.cache_key("s2", "u", schema))
+	assert_ne(base, ClaudeClient.cache_key("s", "u2", schema))
+	assert_ne(base, ClaudeClient.cache_key("s", "u", {"type": "array"}))
+	assert_ne(base, ClaudeClient.cache_key("s", "u", schema, ClaudeClient.CACHE_VERSION + 1))
 	# Through ask: every changed component is a new request.
-	for i in 5:
+	for i in 4:
 		_replies.append(_ok('{"text":"%d"}' % i))
 	await c.ask("s", "u", schema)
 	await c.ask("s2", "u", schema)
 	await c.ask("s", "u2", schema)
 	await c.ask("s", "u", {"type": "array"})
 	assert_eq(_sent.size(), 4)
+
+
+## Cache condivisa: né il modello né il fornitore fanno parte della chiave.
+func test_cache_is_shared_across_models_and_providers():
+	var c := _cached_client("claude-opus-5-5")
+	_replies = [_ok('{"text":"da claude"}')]
+	var r1: Dictionary = await c.ask("s", "u", {"type": "object"})
 	c.settings_reader = func(): return {"api_key": "k", "model": "claude-haiku-5-5", "consent": true}
-	await c.ask("s", "u", schema)
-	assert_eq(_sent.size(), 5, "model")
+	var r2: Dictionary = await c.ask("s", "u", {"type": "object"})
+	assert_true(r2.cached, "other model")
+	c.settings_reader = func(): return {"provider": "openai", "api_key": "k2", "model": "gpt-x", "consent": true}
+	var r3: Dictionary = await c.ask("s", "u", {"type": "object"})
+	assert_true(r3.cached, "other provider"); assert_eq(r3.data, {"text": "da claude"})
+	assert_eq(r3.key, r1.key)
+	c.settings_reader = func(): return {"provider": "deepseek", "api_key": "k3", "model": "d", "consent": true}
+	var r4: Dictionary = await c.ask("s", "u", {"type": "object"})
+	assert_true(r4.cached, "json_object provider, same canonical key")
+	assert_eq(_sent.size(), 1)
 
 
 func test_cached_data_is_a_copy():
@@ -251,12 +266,14 @@ func test_cache_file_holds_no_request_text_nor_api_key():
 # --- Rigenerazioni: una risposta nuova ricordata sotto la chiave della domanda originale ---
 
 
-func test_key_for_is_the_key_ask_uses_with_the_current_model():
+func test_key_for_is_the_key_ask_uses_whatever_the_model():
 	var c := _cached_client("claude-sonnet-5-5")
 	_replies = [_ok('{"text":"a"}')]
 	var r: Dictionary = await c.ask("s", "u", {"type": "object"})
 	assert_eq(c.key_for("s", "u", {"type": "object"}), r.key)
-	assert_eq(c.key_for("s", "u", {"type": "object"}), ClaudeClient.cache_key("claude-sonnet-5-5", "s", "u", {"type": "object"}))
+	assert_eq(c.key_for("s", "u", {"type": "object"}), ClaudeClient.cache_key("s", "u", {"type": "object"}))
+	c.settings_reader = func(): return {"provider": "gemini", "api_key": "k", "model": "g", "consent": true}
+	assert_eq(c.key_for("s", "u", {"type": "object"}), r.key)
 
 
 func test_remember_replaces_the_answer_served_to_the_original_request():
@@ -279,3 +296,101 @@ func test_remember_and_recall_without_cache_or_key_do_nothing():
 	c.cache = null
 	c.remember(k, {"text": "y"})
 	assert_null(c.recall(k))
+
+
+## Una rigenerazione fatta con un altro fornitore sovrascrive la voce: chi torna ad Anthropic vede la nuova.
+func test_regeneration_with_another_provider_overwrites_the_shared_entry():
+	var c := _cached_client()
+	_replies = [_ok('{"text":"vecchia"}')]
+	await c.ask("s", "u", {})
+	c.settings_reader = func(): return {"provider": "zai", "api_key": "k", "model": "glm", "consent": true}
+	_replies = [[HTTPRequest.RESULT_SUCCESS, 200, _compat_body('{"text":"nuova"}')]]
+	var fresh: Dictionary = await c.ask("s", "u-regenerate", {}, false)
+	c.remember(c.key_for("s", "u", {}), fresh.data)
+	c.settings_reader = _cfg("k", true)
+	var r: Dictionary = await c.ask("s", "u", {})
+	assert_true(r.cached); assert_eq(r.data, {"text": "nuova"}); assert_eq(_sent.size(), 2)
+
+
+# --- Fornitori compatibili OpenAI ---
+
+
+func _compat_body(content: String, finish := "stop") -> String:
+	return JSON.stringify({"choices": [{"finish_reason": finish, "message": {"role": "assistant", "content": content}}]})
+
+
+func _compat_client(provider: String, model := "m") -> ClaudeClient:
+	var c := _cached_client()
+	c.settings_reader = func(): return {"provider": provider, "api_key": "sk-SEGRETA", "model": model, "consent": true}
+	return c
+
+
+func test_ask_routes_to_the_active_provider():
+	for id in ["openai", "deepseek", "gemini", "zai"]:
+		var c := _compat_client(id, "modello-" + id)
+		_replies = [[HTTPRequest.RESULT_SUCCESS, 200, _compat_body('{"text":"%s"}' % id)]]
+		var r: Dictionary = await c.ask("SYS", "USR", {"type": "object"})
+		assert_true(r.ok, id); assert_eq(r.data, {"text": id}, id)
+		assert_eq(_sent[0].url, TutorProviders.entry(id).url, id)
+		assert_has(_sent[0].headers, "Authorization: Bearer sk-SEGRETA")
+		assert_eq(JSON.parse_string(_sent[0].body).model, "modello-" + id, id)
+		assert_eq(r.key, ClaudeClient.cache_key("SYS", "USR", {"type": "object"}), id)
+
+
+func test_anthropic_is_the_default_and_unknown_providers_fall_back_to_it():
+	for provider in [null, "boh"]:
+		var c := _cached_client()
+		c.settings_reader = func(): return {"provider": provider, "api_key": "k", "model": "claude-opus-5-5", "consent": true} \
+			if provider != null else {"api_key": "k", "model": "claude-opus-5-5", "consent": true}
+		_replies = [_ok('{"text":"a"}')]
+		var r: Dictionary = await c.ask("s", "u", {})
+		assert_true(r.ok); assert_eq(_sent[0].url, ClaudeClient.URL)
+
+
+func test_empty_model_uses_the_providers_first_suggestion():
+	var c := _compat_client("deepseek", "  ")
+	_replies = [[HTTPRequest.RESULT_SUCCESS, 200, _compat_body('{"text":"a"}')]]
+	await c.ask("s", "u", {})
+	assert_eq(JSON.parse_string(_sent[0].body).model, TutorProviders.default_model("deepseek"))
+
+
+## Senza schema garantito (json_object) un JSON non leggibile si richiede una volta sola.
+func test_json_object_provider_retries_unreadable_json_once():
+	var c := _compat_client("deepseek")
+	_replies = [[HTTPRequest.RESULT_SUCCESS, 200, _compat_body("non json")],
+		[HTTPRequest.RESULT_SUCCESS, 200, _compat_body('```json\n{"text":"ok"}\n```')]]
+	var r: Dictionary = await c.ask("s", "u", {})
+	assert_true(r.ok); assert_eq(r.data, {"text": "ok"}); assert_eq(_sent.size(), 2)
+	assert_eq(c.cache.size(), 1)
+	c = _compat_client("zai")
+	_replies = [[HTTPRequest.RESULT_SUCCESS, 200, _compat_body("non json")],
+		[HTTPRequest.RESULT_SUCCESS, 200, _compat_body("ancora no")],
+		[HTTPRequest.RESULT_SUCCESS, 200, _compat_body('{"text":"troppo tardi"}')]]
+	r = await c.ask("s", "u", {})
+	assert_false(r.ok); assert_eq(r.error, ClaudeClient.ERR_UNREADABLE); assert_eq(_sent.size(), 2)
+	assert_eq(c.cache.size(), 0)
+
+
+func test_schema_providers_and_other_errors_are_not_retried():
+	var c := _compat_client("openai")
+	_replies = [[HTTPRequest.RESULT_SUCCESS, 200, _compat_body("non json")]]
+	var r: Dictionary = await c.ask("s", "u", {})
+	assert_eq(r.error, ClaudeClient.ERR_UNREADABLE); assert_eq(_sent.size(), 1)
+	c = _compat_client("deepseek")
+	_replies = [[HTTPRequest.RESULT_SUCCESS, 401, "{}"], [HTTPRequest.RESULT_SUCCESS, 200, _compat_body('{"text":"x"}')]]
+	r = await c.ask("s", "u", {})
+	assert_eq(r.error, ClaudeClient.ERR_AUTH); assert_eq(_sent.size(), 1)
+	c = _compat_client("zai")
+	_replies = [[HTTPRequest.RESULT_SUCCESS, 200, _compat_body('{"a":', "length")]]
+	r = await c.ask("s", "u", {})
+	assert_eq(r.error, ClaudeClient.ERR_TOO_LONG); assert_eq(_sent.size(), 1)
+
+
+func test_compat_cache_file_holds_no_api_key_nor_schema_prompt():
+	var c := _compat_client("deepseek")
+	_replies = [[HTTPRequest.RESULT_SUCCESS, 200, _compat_body('{"text":"risposta"}')]]
+	await c.ask("SISTEMA-UNICO", "MESSAGGIO-UNICO", {"title": "SCHEMA-UNICO"})
+	var text := FileAccess.get_file_as_string(CACHE_PATH)
+	assert_string_contains(text, "risposta")
+	for secret in ["sk-SEGRETA", "SISTEMA-UNICO", "MESSAGGIO-UNICO", "SCHEMA-UNICO"]:
+		assert_false(text.contains(secret), secret)

@@ -7,7 +7,7 @@ extends RefCounted
 ## Cache: the outline and its revision always ask anew (repeating a request means "try again");
 ## an answer rejected here is forgotten by the client, so a retry never gets it back.
 
-const ERR_INVALID := "Claude ha prodotto un passo non valido. Riprova."
+const ERR_INVALID := "Il modello ha prodotto un passo non valido. Riprova."
 
 var _client
 

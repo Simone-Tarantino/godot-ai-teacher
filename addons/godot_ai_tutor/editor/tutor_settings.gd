@@ -3,9 +3,12 @@ class_name TutorSettings
 extends RefCounted
 ## Plugin preferences stored in EditorSettings only (the API key is never written to project files).
 ## Outside the editor (unit tests) getters return defaults and setters do nothing.
+## API key, model and consent are kept per provider (TutorProviders); `api_key()`, `model()` and
+## `consent()` are those of the active one. Anthropic keeps the original names (`api_key`, `model`,
+## `consent`), so an existing setup is found as it was; the others use `<provider>/<name>`.
 
 const PREFIX := "godot_ai_tutor/"
-const MODELS := ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
+const MODELS := TutorProviders.ANTHROPIC_MODELS
 const LEVELS := ["beginner", "programmer"]
 
 
@@ -28,20 +31,74 @@ static func _write(key: String, value: Variant) -> void:
 		es.set_setting(PREFIX + key, value)
 
 
+static func provider() -> String:
+	var v := str(_read("provider", TutorProviders.DEFAULT))
+	return v if TutorProviders.has(v) else TutorProviders.DEFAULT
+
+
+static func set_provider(v: String) -> void:
+	_write("provider", v)
+
+
+## The EditorSettings name (after PREFIX) of a per-provider value.
+static func setting_name(p: String, name: String) -> String:
+	return name if p == TutorProviders.DEFAULT else p + "/" + name
+
+
+static func api_key_of(p: String) -> String:
+	return str(_read(setting_name(p, "api_key"), ""))
+
+
+static func set_api_key_of(p: String, v: String) -> void:
+	_write(setting_name(p, "api_key"), v)
+
+
+## Empty or missing: the provider's first suggested model.
+static func model_of(p: String) -> String:
+	var v := str(_read(setting_name(p, "model"), "")).strip_edges()
+	return v if v != "" else TutorProviders.default_model(p)
+
+
+static func set_model_of(p: String, v: String) -> void:
+	_write(setting_name(p, "model"), v)
+
+
+static func consent_of(p: String) -> bool:
+	return bool(_read(setting_name(p, "consent"), false))
+
+
+static func set_consent_of(p: String, v: bool) -> void:
+	_write(setting_name(p, "consent"), v)
+
+
+## Writes only the values that differ from the stored ones: a provider never configured leaves
+## no empty entries in EditorSettings.
+static func save_provider(p: String, values: Dictionary) -> void:
+	var key := str(values.get("api_key", ""))
+	if key != api_key_of(p):
+		set_api_key_of(p, key)
+	var m := str(values.get("model", ""))
+	if m != "" and m != model_of(p):
+		set_model_of(p, m)
+	var c := bool(values.get("consent", false))
+	if c != consent_of(p):
+		set_consent_of(p, c)
+
+
 static func api_key() -> String:
-	return str(_read("api_key", ""))
+	return api_key_of(provider())
 
 
 static func set_api_key(v: String) -> void:
-	_write("api_key", v)
+	set_api_key_of(provider(), v)
 
 
 static func model() -> String:
-	return str(_read("model", MODELS[0]))
+	return model_of(provider())
 
 
 static func set_model(v: String) -> void:
-	_write("model", v)
+	set_model_of(provider(), v)
 
 
 static func level() -> String:
@@ -54,8 +111,8 @@ static func set_level(v: String) -> void:
 
 
 static func consent() -> bool:
-	return bool(_read("consent", false))
+	return consent_of(provider())
 
 
 static func set_consent(v: bool) -> void:
-	_write("consent", v)
+	set_consent_of(provider(), v)

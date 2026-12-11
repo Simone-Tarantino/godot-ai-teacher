@@ -2,7 +2,7 @@ class_name TutorFlow
 extends RefCounted
 ## Decide se e quando un'intenzione della persona arriva al motore.
 ##
-## Ogni chiamata che può raggiungere Claude passa da qui: senza API key si
+## Ogni chiamata che può raggiungere il modello passa da qui: senza API key si
 ## apre Impostazioni, senza consenso si apre la finestra del consenso, e
 ## l'intenzione resta in attesa finché la persona non risponde. Rifiutare non
 ## invia nulla e lascia il tutorial com'è. *Riprova* ripete l'ultima
@@ -15,9 +15,9 @@ signal starting()
 signal start_failed()
 
 const MSG_NO_KEY := "Inserisci la tua API key in Impostazioni: l'azione riparte appena la salvi."
-const MSG_KEY_CANCELED := "Non è stato inviato nulla: senza API key il tutor non può chiamare Claude."
-const MSG_NO_CONSENT := "Non è stato inviato nulla: senza il tuo consenso il tutor non può chiamare Claude."
-const MSG_RESUME_WAITING := "Tutorial ripreso. Per preparare il passo serve Claude: premi Riprova."
+const MSG_KEY_CANCELED := "Non è stato inviato nulla: senza API key il tutor non può chiamare il modello."
+const MSG_NO_CONSENT := "Non è stato inviato nulla: senza il tuo consenso il tutor non può chiamare il modello."
+const MSG_RESUME_WAITING := "Tutorial ripreso. Per preparare il passo serve il modello: premi Riprova."
 const MSG_BUSY := "Attendi: il tutor sta ancora rispondendo alla richiesta precedente."
 
 var _engine
@@ -90,7 +90,7 @@ func retry() -> void:
 		_gate(_last_intent, _last_was_start)
 
 
-## Senza Claude il passo da dettagliare non si può preparare: si mostra la
+## Senza il modello il passo da dettagliare non si può preparare: si mostra la
 ## scaletta salvata e si aspetta *Riprova*, senza aprire finestre all'avvio.
 func resume() -> void:
 	var saved = _load_saved.call()
@@ -191,7 +191,7 @@ func _resume_pending(intent: Callable, is_start: bool, refused: Callable) -> voi
 		_gate(intent, is_start)
 
 
-## "key", "consent" o "" se si può chiamare Claude.
+## "key", "consent" o "" se si può chiamare il modello.
 func _missing() -> String:
 	var s: Dictionary = _read_settings.call()
 	if str(s.get("api_key", "")).strip_edges() == "":

@@ -34,7 +34,7 @@ func test_other_errors_twice_is_readable_error():
 	var bad := _good_step(); bad.kind = "weird"
 	var p = _ai([{"ok": true, "data": bad, "error": ""}, {"ok": true, "data": bad, "error": ""}])
 	var r = await p[0].step_detail({}, "s1", {}, {})
-	assert_false(r.ok); assert_eq(r.error, "Claude ha prodotto un passo non valido. Riprova.")
+	assert_false(r.ok); assert_eq(r.error, "Il modello ha prodotto un passo non valido. Riprova.")
 func test_client_error_passes_through_without_retry():
 	var p = _ai([{"ok": false, "data": {}, "error": "E"}])
 	var r = await p[0].outline("x", {})
@@ -131,7 +131,7 @@ func test_invalid_outline_twice_is_readable_error():
 	var bad := {"title": "T", "steps": [{"id": "a", "title": "A", "learn": ""}]}
 	var p = _ai([{"ok": true, "data": bad, "error": ""}, {"ok": true, "data": bad, "error": ""}])
 	var r = await p[0].outline("req", {})
-	assert_false(r.ok); assert_eq(r.error, "Claude ha prodotto un passo non valido. Riprova.")
+	assert_false(r.ok); assert_eq(r.error, "Il modello ha prodotto un passo non valido. Riprova.")
 	assert_string_contains(p[1].calls[1].user, "<validation_errors>")
 
 

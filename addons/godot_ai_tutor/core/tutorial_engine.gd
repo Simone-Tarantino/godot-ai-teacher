@@ -8,7 +8,7 @@ extends Node
 const MSG_OBSERVE := "Quando hai guardato, premi \"Ho visto\"."
 const MSG_REVISE_FAILED := "Non sono riuscito ad aggiornare la scaletta; continuo con quella attuale."
 const MSG_CORRUPT := "L'avanzamento salvato non era leggibile: si riparte da zero."
-const MSG_OMITTED := "Questi file non sono stati inviati a Claude: %s."
+const MSG_OMITTED := "Questi file non sono stati inviati al modello: %s."
 const MSG_UNKNOWN_ERROR := "Errore sconosciuto."
 const MSG_SAVE_FAILED := "Non riesco a salvare i progressi: %s (%s). Puoi continuare, ma se chiudi Godot l'avanzamento recente andrà perso."
 const OMITTED_REASONS := {"too_large": "troppo grande", "total_limit": "oltre il limite totale"}

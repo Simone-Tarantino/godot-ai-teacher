@@ -4,7 +4,7 @@ extends EditorPlugin
 ## consenso, API key e *Riprova* stanno in TutorFlow. Non scrive scene, script
 ## né impostazioni del progetto: nel progetto scrive solo l'avanzamento, tramite
 ## il motore; le preferenze vanno nelle impostazioni dell'editor (TutorSettings),
-## le risposte di Claude nella cache dell'editor, fuori dal progetto (ResponseCache).
+## le risposte del modello nella cache dell'editor, fuori dal progetto (ResponseCache).
 
 const SUPPORTED_VERSION := "4.5"
 const MAIN_SCREEN_IDS := {"main_screen.2d": "2D", "main_screen.3d": "3D", "main_screen.script": "Script"}
@@ -69,7 +69,7 @@ func _build_tutor() -> void:
 	_dock.show_warnings(_version_ok(), _language_ok())
 	_flow = TutorFlow.new()
 	_flow.setup(_engine, _dock, _read_settings, func(v: bool) -> void: TutorSettings.set_consent(v),
-		func() -> void: _consent_dialog.popup_centered(), _open_settings, _load_saved)
+		_open_consent, _open_settings, _load_saved)
 	_explore = ExploreMode.new()
 	add_child(_explore)
 	var keep: Array[Control] = [_dock]
@@ -180,20 +180,32 @@ static func _read_settings() -> Dictionary:
 	return {"api_key": TutorSettings.api_key(), "consent": TutorSettings.consent()}
 
 
+## La finestra del consenso nomina l'azienda del fornitore attivo.
+func _open_consent() -> void:
+	_consent_dialog.set_provider(TutorSettings.provider())
+	_consent_dialog.popup_centered()
+
+
 static func _load_saved() -> TutorialState:
 	return ProgressStore.load_state(ProgressStore.DEFAULT_PATH).state
 
 
 func _open_settings() -> void:
-	_settings_dialog.open_with({"api_key": TutorSettings.api_key(), "model": TutorSettings.model(),
-		"level": TutorSettings.level(), "consent": TutorSettings.consent(), "cache_size": _cache.size()})
+	var providers := {}
+	for id in TutorProviders.ids():
+		providers[id] = {"api_key": TutorSettings.api_key_of(id), "model": TutorSettings.model_of(id),
+			"consent": TutorSettings.consent_of(id)}
+	_settings_dialog.open_with({"provider": TutorSettings.provider(), "providers": providers,
+		"level": TutorSettings.level(), "cache_size": _cache.size()})
 
 
 func _on_settings_saved(values: Dictionary) -> void:
-	TutorSettings.set_api_key(values.api_key)
-	TutorSettings.set_model(values.model)
+	if str(values.provider) != TutorSettings.provider():
+		TutorSettings.set_provider(values.provider)
+	for id in values.providers:
+		if TutorProviders.has(id):
+			TutorSettings.save_provider(id, values.providers[id])
 	TutorSettings.set_level(values.level)
-	TutorSettings.set_consent(values.consent)
 	_flow.settings_saved()
 
 

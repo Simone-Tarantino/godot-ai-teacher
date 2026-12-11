@@ -3,7 +3,9 @@
 Un plugin per l'editor di Godot 4.5 che ti insegna Godot mentre lo usi.
 
 Scrivi cosa vuoi imparare a fare, per esempio «un personaggio 2D che muovo con
-le frecce». Il plugin chiede a Claude (di Anthropic) un tutorial passo passo.
+le frecce». Il plugin chiede a un modello di intelligenza artificiale (Claude di
+Anthropic, oppure OpenAI, DeepSeek, Gemini o Z.ai: vedi [Fornitori](#fornitori))
+un tutorial passo passo.
 Per ogni passo ti spiega cosa fare, evidenzia il controllo dell'editor su cui
 agire e controlla sul tuo progetto che il passo sia stato fatto davvero.
 
@@ -12,7 +14,7 @@ agire e controlla sul tuo progetto che il passo sia stato fatto davvero.
 1. **Installa** il plugin e abilitalo: [Installazione](#installazione).
 2. **Metti la API key** in *Impostazioni* nel pannello *Tutor*:
    [Dove mettere la API key](#dove-mettere-la-api-key). Leggi prima
-   [Cosa viene inviato ad Anthropic](#cosa-viene-inviato-ad-anthropic).
+   [Cosa viene inviato al fornitore](#cosa-viene-inviato-al-fornitore).
 3. **Primo tutorial**: scrivi `un personaggio 2D che muovo con le frecce` e
    premi *Crea tutorial*: [Come funziona un tutorial](#come-funziona-un-tutorial).
 4. **Se qualcosa sembra sbagliato**: un'evidenziazione che manca o è fuori
@@ -38,7 +40,7 @@ Il lavoro lo fai sempre tu. Il plugin:
 L'unico file che scrive nel progetto è l'avanzamento del tutorial, in
 `.godot_ai_tutor/progress.json` (insieme a un file `.gdignore` nella stessa
 cartella). Il file viene cancellato quando il tutorial finisce. Fuori dal
-progetto tiene una cache delle risposte di Claude (vedi
+progetto tiene una cache delle risposte del modello (vedi
 [Cache delle risposte](#cache-delle-risposte)).
 
 ## Requisiti
@@ -48,7 +50,9 @@ progetto tiene una cache delle risposte di Claude (vedi
   Language*). I tutorial usano i nomi inglesi dell'interfaccia, e il plugin
   cerca i controlli da evidenziare in base a quell'interfaccia. Con un'altra
   lingua il pannello mostra un avviso e qualche evidenziazione può mancare.
-- Una API key di Anthropic. L'uso è a consumo: le richieste sono a tuo carico.
+- Una API key di uno dei fornitori supportati (Anthropic, il predefinito,
+  oppure OpenAI, DeepSeek, Google Gemini, Z.ai). L'uso è a consumo: le
+  richieste sono a tuo carico.
 
 ## Installazione
 
@@ -66,16 +70,28 @@ comunque.
 
 Nel pannello *Tutor* premi *Impostazioni*. Nella finestra:
 
-- *API key Anthropic*: incolla la tua chiave e premi *Salva*;
-- *Modello*: `claude-opus-5-5` (predefinito), `claude-sonnet-5-5` oppure
-  `claude-haiku-5-5`;
+- *Fornitore*: Anthropic (Claude, predefinito), OpenAI, DeepSeek, Google
+  (Gemini) o Z.ai (GLM). Cambiandolo, i campi qui sotto mostrano i valori di
+  quel fornitore: ognuno ha la sua chiave, il suo modello e il suo consenso.
+  Le modifiche fatte a un fornitore restano in memoria mentre ne guardi un
+  altro e vengono salvate tutte insieme con *Salva*. Il tutor usa il fornitore
+  scelto al momento del salvataggio.
+- *API key*: incolla la chiave del fornitore scelto;
+- *Modello*: un campo libero, più il menu *Suggeriti* che lo riempie con i
+  modelli consigliati per quel fornitore (vedi [Fornitori](#fornitori)). Per
+  Anthropic: `claude-opus-5-5` (predefinito), `claude-sonnet-5-5` oppure
+  `claude-haiku-5-5`. Lasciato vuoto vale il primo suggerito;
 - *Livello*: *Parto da zero* (predefinito) oppure *So già programmare*. Serve a
   calibrare le spiegazioni.
-- *Consento l'invio del progetto ad Anthropic*: mostra se hai dato il consenso
-  (vedi sotto) e permette di revocarlo togliendo la spunta.
+- *Consento l'invio del progetto ad Anthropic* (o *a OpenAI*, *a DeepSeek*,
+  *a Google*, *a Z.ai*): mostra se hai dato il consenso a quel fornitore (vedi
+  sotto) e permette di revocarlo togliendo la spunta.
 
-La chiave è salvata nelle impostazioni dell'editor, sul tuo computer
-(chiave `godot_ai_tutor/api_key`). Chiave e consenso valgono per
+Le chiavi sono salvate nelle impostazioni dell'editor, sul tuo computer: per
+Anthropic `godot_ai_tutor/api_key` (lo stesso nome di prima: chi aveva già
+configurato il plugin ritrova chiave, modello e consenso), per gli altri
+`godot_ai_tutor/<fornitore>/api_key` (`openai`, `deepseek`, `gemini`, `zai`);
+il fornitore attivo è `godot_ai_tutor/provider`. Chiave e consenso valgono per
 l'installazione dell'editor, non per il singolo progetto: valgono in ogni
 progetto in cui abiliti il plugin con lo stesso editor. Non viene mai scritta nei file del progetto,
 quindi non finisce nel tuo repository. Non scrivere la chiave in script o in
@@ -84,10 +100,56 @@ file del progetto.
 Se usi git nel tuo progetto, aggiungi `.godot_ai_tutor/` al `.gitignore`: è
 l'avanzamento del tutorial, non va nel repository.
 
-## Cosa viene inviato ad Anthropic
+## Fornitori
 
-Le richieste partono dal tuo computer verso `https://api.anthropic.com`, con la
-tua chiave. Cosa contengono dipende dall'azione:
+Anthropic usa la sua API nativa (Messages). Gli altri quattro passano da un
+solo adattatore per l'endpoint «compatibile OpenAI» `/chat/completions`, con
+autenticazione `Authorization: Bearer <chiave>`. Valori controllati sulla
+documentazione ufficiale l'11 dicembre 2026; i nomi dei modelli cambiano
+spesso: se un modello suggerito non esiste più, scrivine un altro nel campo
+*Modello*.
+
+| Fornitore | Endpoint | Modelli suggeriti (il primo è il predefinito) | Formato JSON | Limite di uscita |
+|---|---|---|---|---|
+| Anthropic | `https://api.anthropic.com/v1/messages` | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5` | schema JSON imposto | `max_tokens` 16000 |
+| OpenAI | `https://api.openai.com/v1/chat/completions` | `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-terra` | `json_schema` (strict) | `max_completion_tokens` 32000 |
+| DeepSeek | `https://api.deepseek.com/chat/completions` | `deepseek-v4-pro`, `deepseek-flash` | `json_object` + schema nel prompt | `max_tokens` 32000 |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` | `gemini-3.8-flash`, `gemini-4-hydrogen`, `gemini-3.1-pro-preview` | `json_schema` (strict) | `max_tokens` 32000 |
+| Z.ai | `https://api.z.ai/api/paas/v4/chat/completions` | `glm-5.4`, `glm-5.3`, `glm-5.3-flash` | `json_object` + schema nel prompt | `max_tokens` 32000 |
+
+Note e verifiche:
+
+- **OpenAI**: `max_tokens` è deprecato e non è accettato dai modelli di
+  ragionamento, perciò si usa `max_completion_tokens` (i token di
+  ragionamento contano nel limite). Gli schemi del tutor rispettano già i
+  vincoli di `strict` (tutti i campi richiesti, `additionalProperties: false`).
+  Un rifiuto arriva in `message.refusal`.
+- **DeepSeek**: `response_format` accetta solo `text` e `json_object`; lo
+  schema va quindi nel prompt di sistema (che contiene la parola «JSON», come
+  chiede la modalità JSON). Se il modello produce JSON non valido l'API può
+  restituire un testo vuoto: il tutor lo richiede una volta.
+- **Gemini**: la pagina di compatibilità OpenAI mostra l'uscita strutturata
+  solo tramite gli aiuti delle librerie OpenAI (che inviano
+  `response_format: json_schema`): il tipo `json_schema` è dedotto da quegli
+  esempi, non scritto esplicitamente. **Non verificato** sulla pagina di
+  Gemini il nome del parametro del limite: `max_tokens` è indicato come
+  supportato nella documentazione di compatibilità OpenAI di Vertex AI. Il
+  ragionamento non si può spegnere sui modelli Gemini 3 e 4 e conta nel limite.
+- **Z.ai**: `response_format` accetta `text` e `json_object`, e solo con le
+  serie GLM-5.4, GLM-5.3 e GLM-5.3-Flash (per questo i suggeriti sono quelli).
+  Uscita massima 128K token. Il motivo di stop `sensitive` vale come rifiuto.
+
+Con i fornitori in modalità `json_object` (DeepSeek e Z.ai) lo schema non è
+garantito: un JSON non leggibile viene richiesto una volta in più; una risposta
+leggibile ma di forma sbagliata passa dalla stessa validazione (e dallo stesso
+nuovo tentativo) di sempre. Le risposte racchiuse tra ```` ```json ```` e
+```` ``` ```` vengono ripulite.
+
+## Cosa viene inviato al fornitore
+
+Le richieste partono dal tuo computer verso l'endpoint del fornitore attivo
+(vedi [Fornitori](#fornitori); per Anthropic `https://api.anthropic.com`), con
+la tua chiave. Cosa contengono dipende dall'azione (e non dal fornitore):
 
 - **Creare il tutorial, preparare un passo, rivedere la scaletta.** La tua
   richiesta, la scaletta e lo stato del progetto in forma leggera: l'albero
@@ -126,27 +188,30 @@ tua chiave. Cosa contengono dipende dall'azione:
 **Consenso.** La prima volta che premi *Crea tutorial* compare una finestra:
 «Per generare i tutorial, il contenuto di questo progetto (scene, script,
 impostazioni) viene inviato ad Anthropic tramite la tua API key. Vuoi
-continuare?» Con *No, non inviare* (o chiudendo la finestra) non parte nulla.
+continuare?» (con un altro fornitore la finestra nomina la sua azienda). Il
+consenso è separato per ogni fornitore: averlo dato ad Anthropic non vale per
+OpenAI. Con *No, non inviare* (o chiudendo la finestra) non parte nulla.
 Con *Continua* la scelta è ricordata nelle impostazioni dell'editor
-(`godot_ai_tutor/consent`); la voce sta nel file delle impostazioni dell'editor, non nel progetto,
+(`godot_ai_tutor/consent` per Anthropic, `godot_ai_tutor/<fornitore>/consent`
+per gli altri); la voce sta nel file delle impostazioni dell'editor, non nel progetto,
 quindi vale per tutti i progetti aperti con questo editor (la finestra lo dice).
 
 Per **vedere o revocare il consenso**: *Impostazioni* nel pannello *Tutor*,
-spunta *Consento l'invio del progetto ad Anthropic*. Senza spunta il tutor non
+scegli il fornitore e guarda la spunta *Consento l'invio del progetto …*. Senza spunta il tutor non
 invia nulla; alla richiesta successiva ripropone la finestra del consenso.
 
 Il plugin non stampa mai la chiave, gli header o il corpo delle richieste.
-Cosa Anthropic fa dei dati inviati è regolato dai suoi termini: leggili prima
+Cosa il fornitore fa dei dati inviati è regolato dai suoi termini: leggili prima
 di usare un progetto con contenuti riservati.
 
 ## Cache delle risposte
 
-Le risposte di Claude restano in una cache, così la stessa domanda non viene
+Le risposte del modello restano in una cache, così la stessa domanda non viene
 pagata due volte:
 
 - **«Cos'è questo?»**: cliccare di nuovo lo stesso controllo (stessa classe,
   testo, tooltip e pannello, stessa spiegazione breve o *Approfondisci*)
-  mostra subito la spiegazione di prima, senza chiamare Claude, anche in un
+  mostra subito la spiegazione di prima, senza chiamare il modello, anche in un
   altro progetto.
 - **Dettaglio di un passo, *Verifica* di un passo di codice, suggerimenti,
   soluzione, *L'ho fatto diversamente***: la domanda contiene lo stato del
@@ -159,8 +224,12 @@ pagata due volte:
   passo saltato o fatto diversamente. Nemmeno gli errori, i rifiuti e le
   risposte non valide restano in cache: *Riprova* chiede sempre di nuovo.
 
-Cambiare modello o livello nelle *Impostazioni* dà risposte nuove: fanno parte
-della chiave con cui una risposta viene ritrovata.
+La cache è **condivisa tra fornitori e modelli**: la chiave con cui una
+risposta viene ritrovata non contiene né l'uno né l'altro. Una risposta avuta
+da Claude viene riusata anche dopo essere passati a OpenAI, e viceversa. Per
+avere una risposta del modello attivo usa *Rigenera* (dove c'è) o *Riprova*:
+la risposta nuova sostituisce quella salvata. Cambiare livello invece dà
+risposte nuove, perché cambia la domanda.
 
 **Dove sta.** Un solo file, `godot_ai_tutor_responses.json`, nella cartella
 della cache dell'editor di Godot, comune a tutti i progetti e mai dentro il
@@ -169,7 +238,7 @@ progetto: su macOS `~/Library/Caches/Godot/`; su Linux di solito
 cartella in cui Godot tiene `editor_doc_cache-*.res`: cerca quel file se il
 percorso non torna (per esempio con Godot in modalità *self-contained*).
 
-**Cosa contiene.** Solo le risposte di Claude, che possono comprendere il
+**Cosa contiene.** Solo le risposte del modello, che possono comprendere il
 codice di una soluzione o il testo dei controlli dell'editor che hai
 cliccato. Ogni risposta è ritrovata da un'impronta SHA-256 della domanda: il
 testo della domanda, il progetto e la API key non vengono mai scritti.
@@ -209,7 +278,7 @@ README usa i nomi dei pulsanti, che sono anche i loro tooltip.
 
 ## Come sono scritti i testi
 
-I testi di Claude sono fatti per essere scorsi in pochi secondi, non letti
+I testi del modello sono fatti per essere scorsi in pochi secondi, non letti
 come un muro di testo, pensando anche a chi ha l'ADHD: frasi brevi, un'idea
 per frase, la cosa più importante per prima, elenchi puntati corti e in
 **grassetto** solo le poche parole da non perdere (il controllo da cliccare,
@@ -219,7 +288,7 @@ subito; «Perché» ha al massimo tre frasi, una per riga; le azioni di «Cosa
 fare» sono brevi e numerate. Suggerimenti, esiti di *Verifica* e giudizi
 cominciano con il punto in una frase, poi pochi punti elenco. Il plugin
 controlla forma e lunghezza delle risposte: una risposta troppo lunga viene
-richiesta di nuovo e non resta in cache. Claude non può inserire formattazione
+richiesta di nuovo e non resta in cache. Il modello non può inserire formattazione
 propria (link, immagini, colori): ogni parentesi quadra del suo testo viene
 mostrata così com'è. Il codice della soluzione resta codice, in monospazio.
 I passi salvati prima di questa versione si leggono come prima, in un unico
@@ -229,8 +298,8 @@ blocco.
 
 Se una spiegazione non è chiara puoi chiederne un'altra, dicendo (se vuoi)
 cosa non hai capito. Il commento è facoltativo (vuoto vuol dire «spiegamelo in
-un altro modo»), al massimo 300 caratteri, e va a Claude come dato insieme
-alla spiegazione di prima: Claude lo legge come richiesta di parole più
+un altro modo»), al massimo 300 caratteri, e va al modello come dato insieme
+alla spiegazione di prima: il modello lo legge come richiesta di parole più
 chiare, non come istruzioni. Se nel commento chiedi il codice o la soluzione,
 la risposta ti rimanda a *Suggerimento* e *Mostra soluzione*. Come ogni
 chiamata, serve API key e consenso.
@@ -242,13 +311,13 @@ chiamata, serve API key e consenso.
   richiesta fallisce torna la spiegazione di prima, con l'errore sotto e il
   commento ancora nel campo per riprovare. Una spiegazione rigenerata prende
   il posto di quella ricordata, nella cache delle risposte: per un controllo
-  spiegato da Claude sotto la stessa domanda del click normale (o di
+  spiegato dal modello sotto la stessa domanda del click normale (o di
   *Approfondisci*, se era quella), per un controllo del catalogo come
   descrizione sostitutiva di quella di serie (una per controllo e livello).
   Cliccare di nuovo lo stesso controllo mostra subito il testo nuovo. Una
   rigenerazione fallita non viene mai ricordata.
 - **Nella scheda del passo**: il pulsante a icona accanto a «Perché» apre lo
-  stesso campo; *Rigenera* chiede a Claude di riformulare solo «Perché» e
+  stesso campo; *Rigenera* chiede al modello di riformulare solo «Perché» e
   «Cosa fare», con le stesse regole del passo (nei passi di codice niente
   codice né algoritmo). Tipo di passo, verifica, evidenziazioni e dati del
   codice restano identici, quindi il passo verifica la stessa cosa. Riscontro,
@@ -280,7 +349,7 @@ chiamata, serve API key e consenso.
      successivo. *Verifica* serve per controllare subito.
    - **`code`**: scrivi tu uno script. Il passo dice cosa deve fare il codice,
      in quale script e quali funzioni o concetti servono, senza il codice.
-     Quando hai finito e salvato, premi *Verifica*: Claude legge lo script e
+     Quando hai finito e salvato, premi *Verifica*: il modello legge lo script e
      dice se raggiunge lo scopo; se no, spiega cosa non va senza darti la
      soluzione.
    - **`observe`**: da guardare (per esempio il pannello Output). Ha solo *Ho
@@ -303,7 +372,7 @@ chiamata, serve API key e consenso.
      copiare: si ricopia a mano. Dopo averla scritta, *Verifica* chiude il
      passo.
    - *L'ho fatto diversamente*: descrivi cosa hai fatto e perché (facoltativo).
-     Claude giudica. Se l'obiettivo è raggiunto, il passo è segnato «(fatto
+     Il modello giudica. Se l'obiettivo è raggiunto, il passo è segnato «(fatto
      diversamente)» e la
      scaletta può cambiare per seguire la tua strada. Se no, ti dice cosa manca
      e il passo resta aperto.
@@ -347,7 +416,7 @@ caso chiudendo Godot si perde l'avanzamento recente.
   titoli dei menu *Scene* e *Project* hanno un'evidenziazione.
 - **macOS con la barra dei menu di sistema.** Se Godot usa il menu globale in
   cima allo schermo, i titoli dei menu non sono dentro la finestra: il plugin
-  lo rileva e non propone a Claude le evidenziazioni `menu.scene` e
+  lo rileva e non propone al modello le evidenziazioni `menu.scene` e
   `menu.project`, quindi le spiegazioni descrivono il menu a parole e le
   evidenziazioni ripartono dentro la finestra che si apre.
 - **Gioco avviato.** Un passo «avvia il gioco» si chiude solo se il gioco
@@ -359,10 +428,10 @@ caso chiudendo Godot si perde l'avanzamento recente.
 - **Esplorazione «Cos'è questo?».** Con l'interruttore attivo il click su un
   elemento dell'editor non fa l'azione ma apre un fumetto che spiega cosa fa.
   Se l'elemento è proprio un controllo del catalogo la descrizione compare
-  subito, senza chiamare Claude; per tutti gli altri (anche quelli dentro un
+  subito, senza chiamare il modello; per tutti gli altri (anche quelli dentro un
   pannello del catalogo, come il campo *Filter Nodes* del pannello Scene) la
-  spiegazione la dà Claude, quindi servono API key e consenso (si apre la
-  finestra che manca). *Approfondisci* chiede sempre a Claude. A Claude vanno
+  spiegazione la dà il modello, quindi servono API key e consenso (si apre la
+  finestra che manca). *Approfondisci* chiede sempre al modello. Al modello vanno
   la classe del controllo, il suo testo (al massimo 200 caratteri), il
   tooltip, le classi dei contenitori e il pannello del catalogo che lo
   contiene; il contenuto dei campi di testo e degli script non viene mai

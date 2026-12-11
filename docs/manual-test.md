@@ -1,7 +1,8 @@
 # Verifiche manuali
 
 > **Stato: nessuna casella di questo file è stata verificata a schermo**, né su
-> macOS né su Windows, e nessuna con l'API vera di Anthropic. Le caselle sono
+> macOS né su Windows, e nessuna con l'API vera di Anthropic o degli altri
+> fornitori (OpenAI, DeepSeek, Gemini, Z.ai). Le caselle sono
 > tutte da spuntare. I test automatici (`tests/unit`) girano senza interfaccia
 > grafica e senza rete: coprono solo la logica (validazione, motore, flusso,
 > maschera e pannello con input simulato), non quello che si vede sullo schermo.
@@ -303,7 +304,7 @@ Verifica completa del tutor con una API key Anthropic vera. Serve un
 cambiato.
 
 La API key si inserisce **solo** dal pannello: pulsante *Impostazioni* del
-pannello *Tutor* → campo *API key Anthropic* → *Salva*. Non va mai scritta in
+pannello *Tutor* → campo *API key* (fornitore *Anthropic (Claude)*) → *Salva*. Non va mai scritta in
 file del progetto, in script, nel terminale o in chat. Nella stessa finestra
 scegliere il modello e il livello (*Parto da zero* per questa prova).
 
@@ -451,14 +452,14 @@ controllare che nell'Output non compaiano errori di script.
   API key e si apre *Impostazioni*; nessuna richiesta parte. Inserita la
   chiave e premuto *Salva*, la richiesta parte da sola. Ripetere chiudendo
   *Impostazioni* con *Cancel*: il pannello dice «Non è stato inviato nulla:
-  senza API key il tutor non può chiamare Claude.».
+  senza API key il tutor non può chiamare il modello.».
 - [ ] **Chiave sbagliata.** Inserire una chiave inventata, premere *Crea
   tutorial*. Atteso: in rosso «La API key non è valida o non ha i permessi.» e
   il pulsante *Riprova*. Inserire la chiave giusta in *Impostazioni*, premere
   *Riprova*: la richiesta riparte e arriva la scaletta.
 - [ ] **Rete staccata.** Staccare la rete (Wi‑Fi spento o cavo scollegato) e
   premere *Verifica* su un passo di codice, oppure creare un tutorial.
-  Atteso: in rosso «Non riesco a contattare Claude. Controlla la connessione e
+  Atteso: in rosso «Non riesco a contattare il modello. Controlla la connessione e
   riprova.» con *Riprova*. Riattaccare la rete e premere *Riprova*: la stessa
   azione riparte e va a buon fine.
 - [ ] **Dettaglio del passo non arrivato.** Staccare la rete subito prima che
@@ -487,14 +488,14 @@ controllare che nell'Output non compaiano errori di script.
   l'impostazione `godot_ai_tutor/consent` da *Editor Settings*), premere *Crea
   tutorial* e nella finestra del consenso scegliere *No, non inviare* (o
   chiuderla). Atteso: il pannello dice «Non è stato inviato nulla: senza il tuo
-  consenso il tutor non può chiamare Claude.» e non parte nessuna richiesta
+  consenso il tutor non può chiamare il modello.» e non parte nessuna richiesta
   (nessun indicatore di attesa).
 - [ ] **Tutorial ripreso senza consenso.** A metà tutorial chiudere Godot,
   togliere `godot_ai_tutor/consent` da *Editor Settings* (o metterlo a
   `false`) e riaprire il progetto. Atteso: nessuna finestra all'avvio; il
   pannello mostra la scaletta salvata. Premere *Verifica* (passo già
   preparato) o *Riprova* (passo da preparare, con l'avviso «Tutorial ripreso.
-  Per preparare il passo serve Claude: premi Riprova.»): compare la finestra
+  Per preparare il passo serve il modello: premi Riprova.»): compare la finestra
   del consenso. Con *No, non inviare* il tutorial resta com'era e il pannello
   dice che non è stato inviato nulla; premendo di nuovo e scegliendo
   *Continua* lo **stesso** tutorial prosegue dal passo corrente, senza
@@ -515,6 +516,45 @@ controllare che nell'Output non compaiano errori di script.
   Plugins* disattivare e riattivare il plugin più volte. Atteso: un solo
   pannello *Tutor*, una sola coppia di voci *Tutor: …* nel menu *Project →
   Tools*, nessuna maschera rimasta sull'editor, nessun errore nell'Output.
+
+## Fornitori
+
+Servono chiavi vere per ogni fornitore. Pannello Output aperto; dopo ogni
+prova controllare che nell'Output non compaiano errori di script né la chiave.
+
+- [ ] **Chi aveva già configurato Anthropic.** Con un editor in cui il plugin
+  era già configurato (chiave, modello, consenso), aprire *Impostazioni*.
+  Atteso: *Fornitore* è *Anthropic (Claude)*, chiave, modello e spunta del
+  consenso sono quelli di prima; *Crea tutorial* funziona senza chiedere nulla.
+- [ ] **Valori per fornitore.** In *Impostazioni* scegliere *OpenAI (GPT)*:
+  chiave vuota, modello `gpt-6.2-sol`, spunta «Consento l'invio del progetto
+  a OpenAI» tolta. Scrivere una chiave, tornare ad *Anthropic (Claude)*:
+  compaiono i valori di Anthropic; tornare a OpenAI: la chiave scritta è
+  ancora lì. *Cancel* e riaprire: la chiave di OpenAI non c'è più. Ripetere e
+  premere *Salva*: riaprendo, OpenAI è il fornitore scelto con la sua chiave.
+- [ ] **Modelli suggeriti.** Per ogni fornitore il menu *Suggeriti* elenca i
+  modelli della tabella del README e una voce riempie il campo *Modello*; il
+  campo accetta anche un nome scritto a mano.
+- [ ] **Consenso separato.** Con il consenso dato ad Anthropic, passare a
+  DeepSeek con una chiave e premere *Crea tutorial*. Atteso: la finestra del
+  consenso si intitola «Invio del progetto a DeepSeek» e nomina DeepSeek nel
+  testo; con *No, non inviare* non parte nulla. Tornati ad Anthropic, nessuna
+  finestra.
+- [ ] **OpenAI** (`gpt-6.2-sol`): *Crea tutorial*, un passo, un
+  suggerimento, una spiegazione di «Cos'è questo?». Atteso: tutto arriva,
+  nessun «Risposta del modello non leggibile».
+- [ ] **DeepSeek** (`deepseek-v4-pro`, poi `deepseek-flash`): come sopra.
+- [ ] **Gemini** (`gemini-3.8-flash`): come sopra. Da controllare in
+  particolare: che `response_format: json_schema` sia accettato e che
+  `max_tokens` sia rispettato (nella documentazione non è verificato); un
+  errore «Richiesta rifiutata: …» va annotato con il suo testo.
+- [ ] **Z.ai** (`glm-5.4`): come sopra.
+- [ ] **Chiave sbagliata per ogni fornitore.** Atteso: «La API key non è
+  valida o non ha i permessi.».
+- [ ] **Cache condivisa.** Con Anthropic aprire «Cos'è questo?» su un
+  controllo fuori catalogo; passare a OpenAI e cliccare lo stesso controllo.
+  Atteso: la stessa spiegazione subito, senza richiesta. *Rigenera* con
+  OpenAI, poi tornare ad Anthropic: si vede la spiegazione rigenerata.
 
 ## Windows
 
@@ -629,18 +669,18 @@ tastiera passa all'editor tranne `Esc`, che spegne la modalità.
 - [ ] **Controllo fuori catalogo.** Cliccare su un controllo che non è nel
   catalogo (per esempio un pulsante della barra degli strumenti della vista
   2D, come *Select Mode*). Atteso: il
-  fumetto dice «Sto chiedendo a Claude…» e poi mostra la spiegazione di
+  fumetto dice «Sto chiedendo al modello…» e poi mostra la spiegazione di
   Claude; il controllo non viene azionato.
 - [ ] **Controllo dentro un pannello del catalogo.** Cliccare sul campo
   *Filter Nodes* del pannello Scene (poi su una riga del pannello FileSystem
   e su un campo dell'Inspector). Atteso: non compare la descrizione del
-  pannello intero ma «Sto chiedendo a Claude…» e poi una spiegazione del
+  pannello intero ma «Sto chiedendo al modello…» e poi una spiegazione del
   controllo cliccato che tiene conto del pannello in cui si trova. Cliccando
   su una zona vuota del pannello Scene compare invece subito la descrizione
   del pannello.
 - [ ] **Approfondisci.** Nel fumetto premere *Approfondisci* (sia su un
-  controllo del catalogo sia su uno fuori catalogo). Atteso: «Sto chiedendo a
-  Claude…», poi una spiegazione più ampia con un esempio d'uso; il pulsante
+  controllo del catalogo sia su uno fuori catalogo). Atteso: «Sto chiedendo al
+  modello…», poi una spiegazione più ampia con un esempio d'uso; il pulsante
   *Approfondisci* sparisce. *Chiudi* chiude il fumetto e la modalità resta
   attiva.
 - [ ] **Esc.** Con un tutorial in corso e un'evidenziazione visibile,
@@ -649,14 +689,14 @@ tastiera passa all'editor tranne `Esc`, che spegne la modalità.
   solo, il cursore torna normale e il tutorial riprende le evidenziazioni del
   passo corrente. Lo stesso spegnendo l'interruttore a mano.
 - [ ] **Rete staccata.** Staccare la rete e cliccare su un controllo fuori
-  catalogo. Atteso: nel fumetto «Non riesco a contattare Claude. Controlla la
+  catalogo. Atteso: nel fumetto «Non riesco a contattare il modello. Controlla la
   connessione e riprova.»; l'editor non si blocca e un altro click funziona.
 - [ ] **Senza API key o senza consenso.** Con la API key vuota, un click fuori
   catalogo apre *Impostazioni*; con *Cancel* il fumetto dice «Non è stato
-  inviato nulla: senza API key il tutor non può chiamare Claude.». Senza
+  inviato nulla: senza API key il tutor non può chiamare il modello.». Senza
   consenso si apre la finestra del consenso; con *No, non inviare* il fumetto
   dice «Non è stato inviato nulla: senza il tuo consenso il tutor non può
-  chiamare Claude.» e non parte nessuna richiesta. I controlli del catalogo
+  chiamare il modello.» e non parte nessuna richiesta. I controlli del catalogo
   mostrano la descrizione anche senza chiave e senza consenso.
 - [ ] **Risposta vecchia.** Cliccare su un controllo fuori catalogo e, prima
   che arrivi la risposta, cliccare su un altro controllo (o premere
@@ -700,7 +740,7 @@ tastiera passa all'editor tranne `Esc`, che spegne la modalità.
   pulsanti laterali del mouse (se ci sono) sopra l'editor. Atteso: ignorati,
   nessuna azione e nessun blocco.
 - [ ] **Plugin disattivato durante una richiesta.** Cliccare su un controllo
-  fuori catalogo e, mentre il fumetto dice «Sto chiedendo a Claude…»,
+  fuori catalogo e, mentre il fumetto dice «Sto chiedendo al modello…»,
   disattivare il plugin da *Project Settings → Plugins*. Atteso: nessun
   errore nell'Output, nessun fumetto né cursore rimasti.
 - [ ] **Pannello nascosto e plugin disattivato.** Con la modalità attiva
@@ -718,14 +758,14 @@ Pannello Output aperto: nessun errore di script dopo ogni prova.
   controllo fuori catalogo (per esempio il campo *Filter Nodes* del pannello
   Scene) e aspettare la spiegazione; chiudere il fumetto e cliccarlo di nuovo.
   Atteso: la seconda volta la spiegazione compare subito, senza «Sto chiedendo
-  a Claude…» visibile a lungo.
+  al modello…» visibile a lungo.
 - [ ] ***Verifica* due volte sullo stesso codice.** In un passo di codice
   premere *Verifica* (passo non superato), poi di nuovo senza toccare lo
   script né la scena. Atteso: la seconda risposta arriva subito ed è identica.
 - [ ] ***Svuota la cache*.** *Impostazioni* nel pannello *Tutor*: la riga
-  «Risposte di Claude salvate in cache: N» ha N maggiore di 0; premere
+  «Risposte salvate in cache: N» ha N maggiore di 0; premere
   *Svuota la cache* (N torna 0 e il pulsante si disattiva). Cliccare di nuovo
-  il controllo della prima prova: atteso, si chiama Claude di nuovo.
+  il controllo della prima prova: atteso, si chiama di nuovo il modello.
 - [ ] **Il file non è nel progetto.** Dopo le prove sopra, il file
   `godot_ai_tutor_responses.json` esiste in `~/Library/Caches/Godot/` (su
   Windows nella cartella della cache dell'editor, vedi README) e nella
@@ -744,7 +784,7 @@ Pannello Output aperto: nessun errore di script dopo ogni prova.
   non ti è chiaro? (facoltativo)» con *Rigenera*. Cliccare nel campo e
   scrivere (anche lettere come W, E, Q, che nell'editor sono scorciatoie):
   il testo va nel campo e l'editor non reagisce. `Invio` chiede la nuova
-  spiegazione («Sto chiedendo a Claude…», poi il testo nuovo).
+  spiegazione («Sto chiedendo al modello…», poi il testo nuovo).
 - [ ] **Esc.** Con il campo aperto e il cursore dentro, `Esc` chiude solo il
   campo: il fumetto resta e la modalità resta attiva. Un secondo `Esc` spegne
   la modalità.

@@ -1,8 +1,9 @@
 @tool
 class_name ClaudeClient
 extends Node
-## One-shot client for the Claude Messages API with JSON-schema structured output.
-## Never logs or prints the API key, headers or body.
+## One-shot client for the tutor's model calls with structured JSON output. Anthropic (the
+## default) goes through the native Messages API below; the other providers of TutorProviders
+## through OpenAICompat. Never logs or prints the API key, headers or body.
 
 const URL := "https://api.anthropic.com/v1/messages"
 const API_VERSION := "2026-10-21"
@@ -12,14 +13,14 @@ const FALLBACK_MODELS := ["claude-opus-5-5", "claude-sonnet-5-5"]
 const CACHE_VERSION := 1
 
 const ERR_NO_KEY := "Manca la API key. Aprila da Impostazioni nel pannello Tutor."
-const ERR_NO_CONSENT := "Serve il tuo consenso all'invio del progetto ad Anthropic."
-const ERR_NETWORK := "Non riesco a contattare Claude. Controlla la connessione e riprova."
+const ERR_NO_CONSENT := "Serve il tuo consenso all'invio del progetto al fornitore del modello."
+const ERR_NETWORK := "Non riesco a contattare il modello. Controlla la connessione e riprova."
 const ERR_AUTH := "La API key non è valida o non ha i permessi."
 const ERR_RATE := "Troppe richieste o credito esaurito. Riprova tra poco."
-const ERR_OVERLOAD := "Claude è momentaneamente sovraccarico. Riprova tra poco."
-const ERR_REFUSAL := "Claude ha rifiutato questa richiesta."
+const ERR_OVERLOAD := "Il modello è momentaneamente sovraccarico. Riprova tra poco."
+const ERR_REFUSAL := "Il modello ha rifiutato questa richiesta."
 const ERR_TOO_LONG := "La risposta era troppo lunga ed è stata interrotta. Riprova."
-const ERR_UNREADABLE := "Risposta di Claude non leggibile. Riprova."
+const ERR_UNREADABLE := "Risposta del modello non leggibile. Riprova."
 
 
 static func build_request(api_key: String, model: String, system: String, user: String, schema: Dictionary) -> Dictionary:
@@ -87,7 +88,8 @@ static func parse_response(http_code: int, body_text: String) -> Dictionary:
 	return _fail(ERR_UNREADABLE)
 
 
-## Returns {"api_key", "model", "consent"}; replaceable so tests never touch real settings.
+## Returns {"provider", "api_key", "model", "consent"} of the active provider ("provider" missing or
+## unknown: Anthropic); replaceable so tests never touch real settings.
 var settings_reader: Callable = _read_tutor_settings
 ## Optional ResponseCache: null means every ask is a request, as before the cache existed.
 var cache: ResponseCache = null
@@ -96,13 +98,15 @@ var transport := Callable()
 
 
 static func _read_tutor_settings() -> Dictionary:
-	return {"api_key": TutorSettings.api_key(), "model": TutorSettings.model(), "consent": TutorSettings.consent()}
+	return {"provider": TutorSettings.provider(), "api_key": TutorSettings.api_key(), "model": TutorSettings.model(),
+		"consent": TutorSettings.consent()}
 
 
-## SHA-256 hex of everything that shapes the answer. JSON.stringify sorts dictionary keys,
-## so equal schemas give the same key whatever their key order.
-static func cache_key(model: String, system: String, user: String, schema: Dictionary, version := CACHE_VERSION) -> String:
-	return JSON.stringify([version, model, system, user, schema]).sha256_text()
+## SHA-256 hex of the canonical request (before any per-provider adaptation). Neither the provider
+## nor the model is part of it: a saved answer is shared by all of them. JSON.stringify sorts
+## dictionary keys, so equal schemas give the same key whatever their key order.
+static func cache_key(system: String, user: String, schema: Dictionary, version := CACHE_VERSION) -> String:
+	return JSON.stringify([version, system, user, schema]).sha256_text()
 
 
 ## Successful answers carry "key" (pass it to `forget` if the caller rejects the answer) and, when
@@ -116,22 +120,35 @@ func ask(system: String, user: String, schema: Dictionary, use_cache := true) ->
 		return _fail(ERR_NO_CONSENT)
 	if not is_inside_tree():
 		return _fail(ERR_NETWORK)
-	var model := str(cfg.get("model", TutorSettings.model()))
-	var ckey := cache_key(model, system, user, schema)  # Same as key_for().
+	var provider := str(cfg.get("provider", TutorProviders.DEFAULT))
+	var p := TutorProviders.entry(provider)  # Anthropic's for an unknown id.
+	var model := str(cfg.get("model", "")).strip_edges()
+	if model.is_empty():
+		model = str(p.models[0])
+	var ckey := cache_key(system, user, schema)  # Same as key_for().
 	var hit: Variant = cache.get_entry(ckey) if use_cache and cache != null else null
 	if hit is Dictionary:
 		# Callers expect a call to take at least a frame (the UI may rebuild on the answer).
 		await get_tree().process_frame
 		return {"ok": true, "data": hit, "error": "", "cached": true, "key": ckey}
-	var req := build_request(key, model, system, user, schema)
-	var res: Array
-	if transport.is_valid():
-		res = await transport.call(req)
-	else:
-		res = await _send(req)
-	if int(res[0]) != HTTPRequest.RESULT_SUCCESS:
-		return _fail(ERR_NETWORK)
-	var r := parse_response(int(res[1]), str(res[2]))
+	var compat: bool = p.kind == "openai_compat"
+	var req := OpenAICompat.build_request(p, key, model, system, user, schema) if compat \
+		else build_request(key, model, system, user, schema)
+	# Without a schema enforced by the provider, unreadable JSON is asked for once more. Answers
+	# that parse but break the shape are TutorAI's job (validation and its own retry).
+	var tries := 2 if compat and p.json_mode == "json_object" else 1
+	var r := {}
+	for i in tries:
+		var res: Array
+		if transport.is_valid():
+			res = await transport.call(req)
+		else:
+			res = await _send(req)
+		if int(res[0]) != HTTPRequest.RESULT_SUCCESS:
+			return _fail(ERR_NETWORK)
+		r = OpenAICompat.parse_response(int(res[1]), str(res[2])) if compat else parse_response(int(res[1]), str(res[2]))
+		if r.ok or r.error != ERR_UNREADABLE:
+			break
 	if r.ok:
 		r["key"] = ckey
 		if use_cache and cache != null:
@@ -139,16 +156,15 @@ func ask(system: String, user: String, schema: Dictionary, use_cache := true) ->
 	return r
 
 
-## Drops an answer the caller rejected after `ask` returned it, so a retry asks Claude again.
+## Drops an answer the caller rejected after `ask` returned it, so a retry asks the model again.
 func forget(ckey: String) -> void:
 	if cache != null and ckey != "":
 		cache.erase(ckey)
 
 
-## The key `ask` would use for this request with the model now in the settings.
+## The key `ask` would use for this request, whatever the provider and model.
 func key_for(system: String, user: String, schema: Dictionary) -> String:
-	var cfg: Dictionary = settings_reader.call()
-	return cache_key(str(cfg.get("model", TutorSettings.model())), system, user, schema)
+	return cache_key(system, user, schema)
 
 
 ## Stores `data` under `ckey`: a regenerated answer replaces the one served for the original
