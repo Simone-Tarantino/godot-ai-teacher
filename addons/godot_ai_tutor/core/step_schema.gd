@@ -84,9 +84,9 @@ static func validate_outline(d: Dictionary) -> Array[String]:
 	var seen := {}
 	for i in steps.size():
 		var s = steps[i]
-		var id := str(s.get("id", "")) if s is Dictionary else ""
-		if id.is_empty():
-			errors.append("step %d has an empty id" % i)
+		var id = s.get("id") if s is Dictionary else null
+		if not _is_filled(id):
+			errors.append("step %d needs a non-empty string id" % i)
 		elif seen.has(id):
 			errors.append("duplicate step id '%s'" % id)
 		seen[id] = true
@@ -95,30 +95,30 @@ static func validate_outline(d: Dictionary) -> Array[String]:
 
 static func validate_step(d: Dictionary) -> Array[String]:
 	var errors: Array[String] = []
-	var kind := str(d.get("kind", ""))
-	if not kind in KINDS:
+	var kind = d.get("kind")
+	if not (kind is String and kind in KINDS):
 		errors.append("kind must be one of: %s" % ", ".join(KINDS))
 	var check = d.get("check")
 	var check_d: Dictionary = check if check is Dictionary else {}
-	var check_type := str(check_d.get("type", ""))
+	var check_type = check_d.get("type") if check_d.get("type") is String else ""
 	match kind:
 		"action":
 			if check_type in NON_DETERMINISTIC_CHECKS or not TutorIds.CHECKS.has(check_type):
 				errors.append("action steps need a deterministic check.type, got '%s'" % check_type)
 			else:
 				for field in TutorIds.CHECKS[check_type]:
-					if str(check_d.get(field, "")).is_empty():
-						errors.append("check.%s is required for check.type '%s'" % [field, check_type])
+					if not _is_filled(check_d.get(field)):
+						errors.append("check.%s must be a non-empty string for check.type '%s'" % [field, check_type])
 		"code":
 			if check_type != "ai_code":
 				errors.append("code steps need check.type 'ai_code'")
 			var code = d.get("code")
 			var code_d: Dictionary = code if code is Dictionary else {}
-			var path := str(code_d.get("script_path", ""))
-			if not (path.begins_with("res://") and path.ends_with(".gd")):
+			var path = code_d.get("script_path")
+			if not (path is String and path.begins_with("res://") and path.ends_with(".gd")):
 				errors.append("code.script_path must start with 'res://' and end with '.gd'")
-			if str(code_d.get("goal", "")).strip_edges().is_empty():
-				errors.append("code.goal must not be empty")
+			if not _is_filled(code_d.get("goal")):
+				errors.append("code.goal must be a non-empty string")
 		"observe":
 			if check_type != "manual_seen":
 				errors.append("observe steps need check.type 'manual_seen'")
@@ -149,13 +149,21 @@ static func strip_invalid_highlights(step: Dictionary) -> Dictionary:
 static func _highlight_error(h) -> String:
 	if not h is Dictionary:
 		return "target: highlight must be an object"
-	var target := str(h.get("target", ""))
-	if not TutorIds.TARGETS.has(target):
-		return "target: unknown target '%s'" % target
+	var target = h.get("target")
+	if not (target is String and TutorIds.TARGETS.has(target)):
+		return "target: unknown target '%s'" % str(target)
+	var arg = h.get("arg", "")
+	if not arg is String:
+		return "target: arg of '%s' must be a string" % target
 	var needs_arg: bool = TutorIds.TARGETS[target]["arg"]
-	var has_arg := not str(h.get("arg", "")).is_empty()
+	var has_arg: bool = not arg.is_empty()
 	if needs_arg and not has_arg:
 		return "target: '%s' requires a non-empty arg" % target
 	if has_arg and not needs_arg:
 		return "target: '%s' takes no arg, leave it empty" % target
 	return ""
+
+
+## True when v is a String with some non-whitespace content.
+static func _is_filled(v) -> bool:
+	return v is String and not v.strip_edges().is_empty()

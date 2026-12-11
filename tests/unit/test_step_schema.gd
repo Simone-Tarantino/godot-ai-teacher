@@ -38,3 +38,24 @@ func test_every_schema_object_is_closed():
 	for sc in [StepSchema.outline_schema(), StepSchema.step_schema(), StepSchema.solution_schema()]:
 		assert_eq(sc.additionalProperties, false)
 		assert_eq(sc.required.size(), sc.properties.size())
+func test_non_string_required_check_fields_are_rejected():
+	for bad in [false, 0, [], {}]:
+		var s := _step(); s.check.node_type = bad
+		assert_ne(StepSchema.validate_step(s), [], "node_type=%s" % str(bad))
+	var p := _step("action", "property_equals")
+	p.check.node_name = "N"; p.check.property = "x"; p.check.value = false
+	assert_ne(StepSchema.validate_step(p), [])
+	p.check.value = "false"
+	assert_eq(StepSchema.validate_step(p), [])
+func test_whitespace_only_required_field_is_rejected():
+	var s := _step(); s.check.node_type = " "
+	assert_ne(StepSchema.validate_step(s), [])
+func test_wrong_container_types_do_not_crash():
+	var s := _step(); s.check = "x"
+	assert_ne(StepSchema.validate_step(s), [])
+	s = _step(); s.highlights = 5
+	assert_ne(StepSchema.validate_step(s), [])
+	s = _step(); s.highlights[0].arg = 3
+	assert_ne(StepSchema.validate_step(s), [])
+	assert_ne(StepSchema.validate_outline({"title": "t", "steps": [1, 2, 3]}), [])
+	assert_ne(StepSchema.validate_outline({"title": "t", "steps": [{"id": 1}, {"id": 2}, {"id": 3}]}), [])
