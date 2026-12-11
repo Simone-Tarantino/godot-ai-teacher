@@ -16,6 +16,10 @@ signal failed(message: String)
 signal recording_changed(kind: String, seconds: float)
 ## Il gioco con lo script del tutor è partito o si è fermato.
 signal game_changed(ready: bool)
+## Una cattura dell'editor (screenshot, o video dall'inizio alla fine) comincia
+## (true) o finisce (false): la finestra di «Chiedi al tutor» si toglie di mezzo.
+## Emesso prima del ridisegno che precede il primo fotogramma.
+signal editor_capturing(on: bool)
 
 const MSG_NO_EDITOR_IMAGE := "Non riesco a catturare l'immagine dell'editor."
 const MSG_NO_GAME := "Il gioco non è in esecuzione dall'editor."
@@ -55,6 +59,7 @@ var _grabbing := false
 var _tick_timer := Timer.new()
 var _drawn := false
 var _timeout_timer := Timer.new()
+var _editor_capture := false
 
 
 func _init() -> void:
@@ -82,7 +87,9 @@ func is_grabbing() -> bool:
 func editor_shot() -> void:
 	if is_waiting():
 		return
+	_set_editor_capture(true)
 	var img: Variant = await _grab()
+	_set_editor_capture(false)
 	if img == null:
 		failed.emit(MSG_NO_EDITOR_IMAGE)
 		return
@@ -94,11 +101,13 @@ func start_editor_video() -> void:
 		return
 	recording = "editor"
 	_frames = []
+	_set_editor_capture(true)
 	var img: Variant = await _grab()
 	if recording != "editor":
 		return
 	if img == null:
 		recording = ""
+		_set_editor_capture(false)
 		failed.emit(MSG_NO_EDITOR_IMAGE)
 		return
 	_frames.append(TutorAttachments.shrink(img, TutorAttachments.FRAME_SIDE, TutorAttachments.interpolation("editor_video")))
@@ -251,9 +260,17 @@ func _reset_recording() -> void:
 	_timeout_timer.stop()
 	_pending = ""
 	_frames = []
+	if recording == "editor":
+		_set_editor_capture(false)
 	if recording != "":
 		recording = ""
 		recording_changed.emit("", 0.0)
+
+
+func _set_editor_capture(on: bool) -> void:
+	if on != _editor_capture:
+		_editor_capture = on
+		editor_capturing.emit(on)
 
 
 func _report() -> void:

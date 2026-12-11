@@ -22,6 +22,8 @@ var _flow: TutorFlow
 var _runner: HighlightRunner
 var _tutor_overlay: TutorOverlay
 var _dock: TutorDock
+## «Chiedi al tutor», in una finestra propria non bloccante (figlia del controllo base dell'editor).
+var _ask_window: TutorAskWindow
 var _settings_dialog: TutorSettingsDialog
 var _consent_dialog: TutorConsentDialog
 var _timer: Timer
@@ -44,7 +46,7 @@ func _enter_tree() -> void:
 		_seed_main_screen.call_deferred()
 		_flow.resume.call_deferred()
 		if TutorProbeSetup.ensure(self) == TutorProbeSetup.TAKEN:
-			_dock.ask_box.set_game_unavailable(TutorProbeSetup.MSG_TAKEN)
+			_ask_window.ask_box.set_game_unavailable(TutorProbeSetup.MSG_TAKEN)
 
 
 func _disable_plugin() -> void:
@@ -80,6 +82,9 @@ func _build_tutor() -> void:
 	var base := EditorInterface.get_base_control()
 	base.add_child(_settings_dialog)
 	base.add_child(_consent_dialog)
+	_ask_window = TutorAskWindow.new()
+	base.add_child(_ask_window)
+	_ask_window.restore(TutorSettings.ask_window_rect(), TutorSettings.ask_window_compact())
 	add_control_to_dock(DOCK_SLOT_RIGHT_BL, _dock)
 	_dock.show_warnings(_version_ok(), _language_ok())
 	_flow = TutorFlow.new()
@@ -120,6 +125,9 @@ func _build_tutor() -> void:
 	_dock.hide_highlight_requested.connect(_highlights.hide)
 	_dock.show_highlight_requested.connect(_highlights.show)
 	_dock.explore_toggled.connect(_set_explore)
+	_dock.ask_window_requested.connect(_ask_window.open)
+	_ask_window.news_changed.connect(_dock.set_ask_news)
+	_ask_window.geometry_changed.connect(_save_ask_window)
 	_dock.visibility_changed.connect(func() -> void: _set_explore(_explore_on() and _dock.is_visible_in_tree()))
 	_explore.deactivated.connect(_dock.set_explore.bind(false))
 	_flow.starting.connect(_highlights.stop)
@@ -139,9 +147,10 @@ func _build_tutor() -> void:
 
 ## «Chiedi al tutor»: la domanda passa dal cancello di TutorFlow ma non dal
 ## motore; le catture arrivano da TutorCapture (editor) e, per il gioco, dal
-## canale del debugger (TutorDebugger e l'autoload TutorGameProbe).
+## canale del debugger (TutorDebugger e l'autoload TutorGameProbe). Durante una
+## cattura dell'editor la finestra si nasconde; lo stop del video è nella barra del pannello.
 func _build_question() -> void:
-	var box := _dock.ask_box
+	var box := _ask_window.ask_box
 	_question = TutorQuestion.new()
 	_question.setup(TutorAI.new(_client), _flow.ask, _question_snapshot, _current_step)
 	_question.image_check = _image_refusal
@@ -155,19 +164,23 @@ func _build_question() -> void:
 	_file_dialog.file_mode = EditorFileDialog.FILE_MODE_OPEN_FILE
 	_file_dialog.access = EditorFileDialog.ACCESS_FILESYSTEM
 	_file_dialog.title = "Allega un'immagine"
+	_file_dialog.transient_to_focused = true  # Sopra la finestra di «Chiedi al tutor», da cui parte.
 	_file_dialog.filters = PackedStringArray(["*.png, *.jpg, *.jpeg ; Immagini PNG o JPG"])
 	_file_dialog.file_selected.connect(_capture.add_file)
 	EditorInterface.get_base_control().add_child(_file_dialog)
 	box.ask_requested.connect(func(text: String, attachments: Array) -> void: _question.send(text, attachments))
 	box.attach_requested.connect(_on_attach_requested)
 	box.stop_requested.connect(_capture.stop_recording)
+	_dock.stop_recording_requested.connect(_capture.stop_recording)
 	_capture.captured.connect(box.add_attachment)
 	_capture.failed.connect(box.show_error)
 	_capture.recording_changed.connect(box.set_recording)
+	_capture.recording_changed.connect(_dock.set_recording)
+	_capture.editor_capturing.connect(_ask_window.hide_for_capture)
 	_capture.game_changed.connect(box.set_game_ready)
-	_question.busy_changed.connect(box.set_busy)
-	_question.answered.connect(box.show_answer)
-	_question.failed.connect(box.show_error)
+	_question.busy_changed.connect(_ask_window.set_busy)
+	_question.answered.connect(_ask_window.show_answer)
+	_question.failed.connect(_ask_window.show_question_error)
 	box.link_clicked.connect(_on_answer_link)
 	box.links_dropped.connect(_highlights.cancel_link)
 	_highlights.link_note.connect(box.show_link_note)
@@ -179,7 +192,7 @@ func _build_question() -> void:
 func _on_answer_link(id: String) -> void:
 	if _explore_on():
 		_set_explore(false)
-	_dock.ask_box.show_link_note(_highlights.show_link(id))
+	_ask_window.ask_box.show_link_note(_highlights.show_link(id))
 
 
 func _on_attach_requested(kind: String) -> void:
@@ -199,7 +212,7 @@ func _on_attach_requested(kind: String) -> void:
 ## Il pulsante «allega» segue il modello attivo (TutorProviders.reads_images).
 func _refresh_vision() -> void:
 	var model := _active_model()
-	_dock.ask_box.set_vision(TutorProviders.reads_images(TutorSettings.provider(), model), model)
+	_ask_window.ask_box.set_vision(TutorProviders.reads_images(TutorSettings.provider(), model), model)
 
 
 static func _active_model() -> String:
@@ -253,6 +266,10 @@ func _free_tutor() -> void:
 	if is_instance_valid(_tutor_overlay):
 		_tutor_overlay.clear()
 		_tutor_overlay.free()
+	if is_instance_valid(_ask_window):
+		_save_ask_window()
+		_ask_window.free()
+	_ask_window = null
 	if is_instance_valid(_dock):
 		remove_control_from_docks(_dock)
 		_dock.free()
@@ -285,6 +302,13 @@ func _ensure_tutor_overlay() -> void:
 	_runner.setup(_catalog, _tutor_overlay, keep)
 	if is_instance_valid(_explore):
 		_explore.set_overlay(_tutor_overlay)
+
+
+## Posizione, dimensione e stato compatto nelle impostazioni dell'editor (solo se cambiati).
+func _save_ask_window() -> void:
+	if is_instance_valid(_ask_window):
+		var g := _ask_window.geometry()
+		TutorSettings.set_ask_window(g.rect, g.compact)
 
 
 static func _version_ok() -> bool:
@@ -382,3 +406,4 @@ func _on_main_screen_changed(screen_name: String) -> void:
 func _on_tick() -> void:
 	_snapshot.observe_game()
 	_flow.tick()
+	_save_ask_window()  # Spostata o ridimensionata: la finestra non lo segnala.

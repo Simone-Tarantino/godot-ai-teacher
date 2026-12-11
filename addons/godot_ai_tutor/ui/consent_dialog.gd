@@ -13,6 +13,8 @@ const TITLE := "Invio del progetto %s"
 
 
 func _init() -> void:
+	# Aperta dalla finestra di «Chiedi al tutor» (cancello di TutorFlow) le va sopra, non dietro.
+	transient_to_focused = true
 	set_provider(TutorProviders.DEFAULT)
 	dialog_autowrap = true
 	min_size = Vector2i(420, 0)

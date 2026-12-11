@@ -4,6 +4,7 @@ extends VBoxContainer
 ## «Chiedi al tutor»: una domanda libera, sempre disponibile (con o senza
 ## tutorial in corso, anche mentre il motore lavora), con fino a 5 allegati
 ## (screenshot e brevi video dell'editor o del gioco, immagini dal disco).
+## Sta nella finestra TutorAskWindow (non nel pannello del tutorial).
 ## È solo una vista: emette le intenzioni come segnali e il plugin le porta a
 ## TutorQuestion e a TutorCapture. La risposta compare qui sotto, in una
 ## scheda propria, e resta finché la persona non la chiude o fa un'altra

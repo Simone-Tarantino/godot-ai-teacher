@@ -530,6 +530,65 @@ func test_toolbar_intents() -> void:
 	assert_signal_emitted_with_parameters(dock, "explore_toggled", [true])
 
 
+func test_toolbar_order_with_separators() -> void:
+	var bar: Container = dock.toolbar
+	var kids := bar.get_children().filter(func(c: Node) -> bool: return c != dock.record_stop_button)
+	assert_eq(kids.size(), 6)
+	assert_eq(kids[0], dock.explore_switch)
+	assert_eq(kids[1], dock.ask_button)
+	assert_true(kids[2] is VSeparator)
+	assert_eq(kids[3], dock.highlight_switch)
+	assert_true(kids[4] is VSeparator)
+	assert_eq(kids[5], dock.get_button("settings"))
+
+
+func test_ask_button_asks_for_the_window() -> void:
+	assert_eq(dock.ask_button.tooltip_text, TutorDock.ASK_TOOLTIP)
+	dock.ask_button.pressed.emit()
+	assert_signal_emitted(dock, "ask_window_requested")
+	dock.set_busy(true)
+	assert_false(dock.ask_button.disabled, "always available, like the question")
+
+
+func test_the_dock_no_longer_holds_the_ask_box() -> void:
+	var found := []
+	var stack: Array[Node] = [dock]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is TutorAskBox:
+			found.append(n)
+		stack.append_array(n.get_children(true))
+	assert_eq(found, [], "«Chiedi al tutor» lives in its own window")
+	assert_false("ask_box" in dock)
+
+
+func test_ask_news_marks_the_button_until_cleared() -> void:
+	var tip := dock.ask_button.tooltip_text
+	dock.set_ask_news(true)
+	assert_true(dock.has_ask_news())
+	assert_eq(dock.ask_button.tooltip_text, TutorDock.ASK_NEWS_TOOLTIP)
+	assert_true(dock.ask_button.has_theme_color_override("icon_normal_color"))
+	assert_eq(dock.ask_button.get_theme_color("icon_normal_color"), dock.palette.accent)
+	dock.set_ask_news(false)
+	assert_eq(dock.ask_button.tooltip_text, tip)
+	assert_false(dock.ask_button.has_theme_color_override("icon_normal_color"))
+
+
+func test_stop_button_only_while_recording_the_editor() -> void:
+	assert_false(dock.record_stop_button.visible)
+	dock.set_recording("editor", 1.5)
+	assert_true(dock.record_stop_button.visible)
+	assert_string_contains(dock.record_stop_button.tooltip_text, "1,5")
+	dock.set_busy(true)
+	assert_false(dock.record_stop_button.disabled)
+	dock.record_stop_button.pressed.emit()
+	assert_signal_emitted(dock, "stop_recording_requested")
+	dock.set_recording("game", 1.0)
+	assert_false(dock.record_stop_button.visible, "the game video: the window stays, its stop too")
+	dock.set_recording("", 0.0)
+	assert_false(dock.record_stop_button.visible)
+
+
 func test_set_explore_moves_switch_without_emitting() -> void:
 	dock.explore_switch.button_pressed = true
 	assert_signal_emit_count(dock, "explore_toggled", 1)
@@ -751,12 +810,14 @@ func test_highlight_switch_disabled_without_highlights_or_when_finished() -> voi
 
 func test_create_section_is_formatted_like_ask_box() -> void:
 	var create_row: Node = dock.request_field.get_parent()
-	var ask_row: Node = dock.ask_box.field.get_parent()
+	var ask_box := TutorAskBox.new(dock.palette)
+	add_child_autofree(ask_box)
+	var ask_row: Node = ask_box.field.get_parent()
 	assert_eq(create_row.get_class(), ask_row.get_class())
 	assert_true(create_row.is_ancestor_of(dock.get_button("create")))
 	assert_ne(dock.request_field.size_flags_horizontal & Control.SIZE_EXPAND, 0)
-	assert_eq(dock.create_heading.get_theme_font_size("font_size"), dock.ask_box.heading.get_theme_font_size("font_size"))
-	assert_eq(dock.create_heading.get_theme_color("font_color"), dock.ask_box.heading.get_theme_color("font_color"))
+	assert_eq(dock.create_heading.get_theme_font_size("font_size"), ask_box.heading.get_theme_font_size("font_size"))
+	assert_eq(dock.create_heading.get_theme_color("font_color"), ask_box.heading.get_theme_color("font_color"))
 	assert_eq(dock.create_heading.get_parent().get_child(0), dock.create_heading)
 
 
@@ -1115,3 +1176,13 @@ func test_link_ending_after_the_step_highlights_were_all_clicked_keeps_the_switc
 	dock.end_link_highlight(false)
 	assert_true(dock.highlight_switch.button_pressed, "as before the link")
 	assert_false(dock.card.where_box.visible)
+
+
+# --- Finestre figlie sopra la finestra di «Chiedi al tutor» ---
+
+
+func test_settings_and_consent_open_above_the_focused_window() -> void:
+	for d in [TutorSettingsDialog.new(), TutorConsentDialog.new()]:
+		assert_true(d.transient, d.get_class())
+		assert_true(d.transient_to_focused, "opened from the ask window, it goes above it")
+		d.free()

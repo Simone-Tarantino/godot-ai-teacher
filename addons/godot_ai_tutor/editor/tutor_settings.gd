@@ -110,6 +110,25 @@ static func set_level(v: String) -> void:
 	_write("level", v)
 
 
+## La finestra di «Chiedi al tutor» (TutorAskWindow): posizione e dimensione da
+## intera (Rect2i vuoto se mai salvata) e se era compatta.
+static func ask_window_rect() -> Rect2i:
+	var v: Variant = _read("ask_window/rect", Rect2i())
+	return v if v is Rect2i else Rect2i()
+
+
+static func ask_window_compact() -> bool:
+	return bool(_read("ask_window/compact", false))
+
+
+## Scrive solo ciò che è cambiato (la si chiama anche ogni secondo).
+static func set_ask_window(rect: Rect2i, compact: bool) -> void:
+	if rect.size.x > 0 and rect.size.y > 0 and rect != ask_window_rect():
+		_write("ask_window/rect", rect)
+	if compact != ask_window_compact():
+		_write("ask_window/compact", compact)
+
+
 static func consent() -> bool:
 	return consent_of(provider())
 

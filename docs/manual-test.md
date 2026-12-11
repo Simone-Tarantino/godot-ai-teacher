@@ -839,6 +839,35 @@ Pannello Output aperto. Dopo ogni prova: nell'Output nessun errore di script,
 nessuna chiave, nessun dato delle immagini; in `.godot_ai_tutor/` e nella
 cartella della cache nessun file nuovo con le immagini.
 
+- [ ] **Barra del pannello.** In alto, nell'ordine: *Cos'è questo?* (libro
+  «DOC»), *Chiedi al tutor* (punto di domanda in un cerchio), separatore
+  verticale, occhio dell'evidenziazione, separatore verticale, *Impostazioni*.
+  Le due prime icone si distinguono a colpo d'occhio; i tooltip sono in
+  italiano. Nel pannello non c'è più la sezione «Chiedi al tutor».
+- [ ] **Finestra non bloccante.** Clic su *Chiedi al tutor*: si apre la
+  finestra «Chiedi al tutor», sopra l'editor. Con la finestra aperta si
+  lavora nell'editor (selezionare nodi, scrivere in uno script, premere i
+  pulsanti del passo): tutto risponde e la finestra non si chiude né finisce
+  dietro l'editor. Un secondo clic sull'icona la porta in primo piano, non ne
+  apre un'altra.
+- [ ] **Sposta, ridimensiona, riduci.** Spostare la finestra di lato e
+  ridimensionarla (anche sotto la dimensione minima: si ferma lì). Una
+  risposta lunga scorre dentro la finestra. *Riduci a una barra*: resta solo
+  l'intestazione; durante una domanda dice «Il tutor sta pensando…».
+  *Espandi la finestra*: torna alla dimensione di prima.
+- [ ] **Posizione ricordata.** Spostare, ridimensionare e ridurre la
+  finestra, chiudere l'editor e riaprirlo: *Chiedi al tutor* la riapre nello
+  stesso punto, della stessa dimensione e ridotta. Con un secondo schermo:
+  lasciarla sul secondo schermo, chiudere l'editor, staccare lo schermo,
+  riaprire: la finestra si apre centrata sull'editor.
+- [ ] **Chiudere non perde nulla.** Scrivere una domanda, aggiungere un
+  allegato, chiudere la finestra con la X e riaprirla: domanda e allegato ci
+  sono. Fare una domanda e chiudere subito la finestra: quando arriva la
+  risposta l'icona *Chiedi al tutor* nel pannello prende il colore d'accento
+  (tooltip «c'è una risposta da leggere»); riaprendo la finestra la risposta
+  c'è e l'icona torna normale. Lo stesso con la finestra ridotta: l'icona la
+  riespande. Con un riferimento evidenziato, chiudere la finestra: la maschera
+  resta.
 - [ ] **Sempre disponibile.** Senza tutorial, poi con un tutorial in corso e
   mentre il pannello dice «Attendi la risposta…»: il campo «Chiedi al tutor» e
   *Chiedi* rispondono. Una domanda (`cos'è un nodo?`) dà una scheda con
@@ -890,18 +919,32 @@ cartella della cache nessun file nuovo con le immagini.
   volte: la seconda risposta arriva subito e i link funzionano come la prima.
 - [ ] **«Cos'è questo?» acceso.** Clic su un riferimento con *Cos'è questo?*
   attivo: la modalità si spegne e il riferimento è evidenziato.
+- [ ] **Link con la finestra aperta.** Con la finestra «Chiedi al tutor»
+  aperta sopra l'editor, clic su un riferimento: l'elemento è evidenziato,
+  la finestra resta aperta e utilizzabile (si scrive nel campo, si scorre),
+  la maschera non la copre e non la scurisce; il clic sull'elemento
+  evidenziato nell'editor arriva all'editor (eventualmente dopo un primo clic
+  che porta l'editor in primo piano: annotarlo). Con *Cos'è questo?* attivo,
+  un clic dentro la finestra del tutor non apre il fumetto: la finestra
+  funziona normalmente. Ripetere in *Single Window Mode*.
 - [ ] **Autoload.** Al primo caricamento del plugin `project.godot` riceve la
   riga `TutorGameProbe="*res://addons/godot_ai_tutor/runtime/tutor_game_probe.gd"`
   (*Project Settings → Globals → Autoload*). Disattivando il plugin la riga
   sparisce; riattivandolo torna.
 - [ ] **Screenshot dell'editor.** Menu con l'immagine → *Screenshot
-  dell'editor*. Atteso: compare una miniatura nitida della finestra
-  dell'editor (senza il menu aperto), il contatore dice `1/5`, il tooltip
-  della miniatura dice «Screenshot dell'editor».
-- [ ] **Video dell'editor.** *Video dell'editor (fino a 5 s)*: compaiono
-  «Registrazione: … s» e il pulsante stop; muovere qualcosa nell'editor. Dopo
-  5 s si ferma da solo con una miniatura «Video dell'editor: 10 fotogrammi».
-  Ripetere fermandolo dopo 1-2 s: meno fotogrammi.
+  dell'editor*. Atteso: la finestra «Chiedi al tutor» sparisce per un istante
+  e torna; compare una miniatura nitida della finestra dell'editor (senza il
+  menu aperto e **senza la finestra del tutor**, anche quando era sopra
+  l'editor), il contatore dice `1/5`, il tooltip della miniatura dice
+  «Screenshot dell'editor». Ripetere in *Single Window Mode*.
+- [ ] **Video dell'editor.** *Video dell'editor (fino a 5 s)*: la finestra
+  «Chiedi al tutor» si nasconde e nella barra del pannello compare il
+  pulsante stop (tooltip con i secondi); muovere qualcosa nell'editor. Dopo
+  5 s si ferma da solo, la finestra torna con una miniatura «Video dell'editor:
+  10 fotogrammi» e nei fotogrammi la finestra non c'è. Ripetere fermandolo
+  dopo 1-2 s con lo stop della barra: meno fotogrammi, lo stop sparisce.
+- [ ] **Catture del gioco con la finestra aperta.** Screenshot e video del
+  gioco: la finestra «Chiedi al tutor» resta dov'è.
 - [ ] **Gioco non avviato.** Le voci del gioco sono grigie con il tooltip
   «Avvia il gioco dall'editor per catturarlo.».
 - [ ] **Screenshot e video del gioco.** Avviare una scena con F5/F6: le voci
@@ -935,13 +978,24 @@ cartella della cache nessun file nuovo con le immagini.
 - [ ] **Consenso.** Con il consenso non ancora dato, *Chiedi* apre la
   finestra del consenso, che nomina anche le immagini allegate; *No, non
   inviare* non manda nulla e lo dice sotto il campo.
+- [ ] **Finestre figlie sopra.** Dalla finestra «Chiedi al tutor» (spostata
+  sopra il centro dell'editor): il consenso, *Impostazioni* aperte dal
+  cancello (senza API key) e *Immagine dal disco (PNG o JPG)…* si aprono sopra
+  la finestra del tutor, non dietro, e si usano senza spostarla. Le stesse
+  finestre aperte dal pannello si aprono come prima.
+- [ ] **Disattivare il plugin.** Con la finestra aperta, *Project Settings →
+  Plugins* → disattivare Godot AI Tutor: la finestra sparisce, nessun errore
+  nell'Output; riattivandolo e aprendo *Chiedi al tutor* torna nel punto di
+  prima, vuota.
 - [ ] **Gioco esportato o avviato da terminale** (senza editor): nessun
   messaggio o errore dello script del tutor nell'Output del gioco.
 
 ## Pulsanti a icona
 
-- [ ] **Icone riconoscibili.** Barra del pannello (punto di domanda, occhio
-  barrato, chiave inglese), scheda del passo (occhio, freccia circolare,
+- [ ] **Icone riconoscibili.** Barra del pannello (libro «DOC», punto di
+  domanda in un cerchio, occhio barrato, chiave inglese; lo stop durante il
+  video dell'editor), finestra «Chiedi al tutor» (frecce di *Riduci a una
+  barra* / *Espandi la finestra*), scheda del passo (occhio, freccia circolare,
   matita, avanti di un passo), fumetto («i», matita, croce), «Passi» con la
   freccia: ogni icona si vede nitida e nessuna è un quadratino vuoto.
 - [ ] **Tooltip.** Passando il mouse su ogni pulsante a icona compare il suo

@@ -1,10 +1,11 @@
 @tool
 class_name TutorDock
 extends VBoxContainer
-## Pannello "Tutor". Mostra richiesta, «Chiedi al tutor» (TutorAskBox: una
-## domanda libera con allegati, sempre disponibile), «Percorso» (la mappa del tutorial: titolo,
-## avanzamento, passi ripiegabili) e la scheda del passo corrente (TutorStepCard),
-## poi i messaggi. Non tocca il motore né l'editor: emette le intenzioni della
+## Pannello "Tutor". In alto una barra di icone: "Cos'è questo?", «Chiedi al
+## tutor» (apre la sua finestra, TutorAskWindow, e si colora se lì c'è una
+## risposta non vista), l'interruttore dell'evidenziazione e le impostazioni.
+## Sotto: richiesta, «Percorso» (la mappa del tutorial: titolo, avanzamento,
+## passi ripiegabili) e la scheda del passo corrente (TutorStepCard), poi i messaggi. Non tocca il motore né l'editor: emette le intenzioni della
 ## persona come segnali e il plugin chiama i metodi `show_*` a partire dai segnali
 ## del motore. Nessun pulsante copia o inserisce la soluzione: la si ricopia a mano.
 
@@ -22,6 +23,10 @@ signal settings_requested()
 signal hide_highlight_requested()
 signal show_highlight_requested()
 signal explore_toggled(on: bool)
+## L'icona «Chiedi al tutor»: aprire la finestra o portarla in primo piano.
+signal ask_window_requested()
+## Il pulsante di stop della barra (durante il video dell'editor la finestra è nascosta).
+signal stop_recording_requested()
 
 const VERSION_WARNING := "Plugin provato con Godot 4.5: alcune evidenziazioni potrebbero mancare."
 const LANGUAGE_WARNING := "L'editor non è in inglese: alcune evidenziazioni potrebbero mancare e le spiegazioni usano i nomi inglesi dell'interfaccia."
@@ -47,14 +52,26 @@ const HIGHLIGHT_ON_TIP := "Nascondi evidenziazione"
 const HIGHLIGHT_OFF_TIP := "Mostra evidenziazione"
 const CREATE_HEADING := "Crea un tutorial"
 const EXPLORE_TOOLTIP := "Cos'è questo? Clicca un controllo dell'editor per sapere cos'è."
+const ASK_TOOLTIP := "Chiedi al tutor"
+const ASK_NEWS_TOOLTIP := "Chiedi al tutor: c'è una risposta da leggere"
+## Il punto di domanda nel cerchio: diverso dal libro di "Cos'è questo?" (Help). Verificata in Godot 4.5.1.
+const ASK_ICONS := ["Info"]
+const RECORD_STOP_TOOLTIP := "Ferma la registrazione dell'editor (%s s)"
+## Colori dell'icona e del testo di «Chiedi al tutor» quando c'è una risposta non vista.
+const NEWS_COLORS := ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color",
+	"icon_hover_pressed_color", "font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]
 ## Pulsanti che restano attivi anche durante l'attesa.
-const ALWAYS_ENABLED := ["settings", "highlight_toggle", "outline_toggle"]
+const ALWAYS_ENABLED := ["settings", "highlight_toggle", "outline_toggle", "ask", "record_stop"]
 
 var version_warning := Label.new()
 var language_warning := Label.new()
 var request_field := LineEdit.new()
-## «Chiedi al tutor»: non dipende dal tutorial né dall'attesa del motore.
-var ask_box: TutorAskBox
+## La barra in alto: Cos'è questo? · Chiedi al tutor (· stop) | evidenziazione | impostazioni.
+var toolbar := HFlowContainer.new()
+## «Chiedi al tutor»: apre la finestra; non dipende dal tutorial né dall'attesa del motore.
+var ask_button := Button.new()
+## Visibile solo durante il video dell'editor, quando la finestra è nascosta.
+var record_stop_button := Button.new()
 ## La zona «Percorso» e, per comodità, alcuni suoi controlli.
 var outline_box: TutorOutlineView
 var outline_title: Label
@@ -101,22 +118,33 @@ var _keep_feedback := false
 # Un riferimento di «Chiedi al tutor» è evidenziato; interruttore e riga di prima.
 var _link_shown := false
 var _before_link := {}
+var _ask_news := false
 
 
 func _init() -> void:
 	name = "Tutor"
 	custom_minimum_size = Vector2(220, 0)
 	palette = TutorStyle.palette()
-	var toolbar := HFlowContainer.new()
 	explore_switch.text = "Cos'è questo?"
 	explore_switch.toggle_mode = true
 	explore_switch.toggled.connect(func(on: bool) -> void: explore_toggled.emit(on))
 	toolbar.add_child(explore_switch)
+	ask_button.text = ASK_TOOLTIP
+	ask_button.pressed.connect(ask_window_requested.emit)
+	_buttons["ask"] = ask_button
+	toolbar.add_child(ask_button)
+	record_stop_button.text = "Ferma la registrazione"
+	record_stop_button.visible = false
+	record_stop_button.pressed.connect(stop_recording_requested.emit)
+	_buttons["record_stop"] = record_stop_button
+	toolbar.add_child(record_stop_button)
+	toolbar.add_child(VSeparator.new())
 	highlight_switch.text = HIGHLIGHT_ON_TIP
 	highlight_switch.toggle_mode = true
 	highlight_switch.toggled.connect(_on_highlight_toggled)
 	_buttons["highlight_toggle"] = highlight_switch
 	toolbar.add_child(highlight_switch)
+	toolbar.add_child(VSeparator.new())
 	toolbar.add_child(_button("settings", "Impostazioni", settings_requested.emit))
 	add_child(_pad(toolbar))
 	# Tutto il resto scorre: il pannello non impone la sua altezza all'editor.
@@ -141,9 +169,6 @@ func _init() -> void:
 	request_field.text_submitted.connect(func(_t: String) -> void: _on_create_pressed())
 	create_box.add_child(TutorStyle.field_row(request_field, [_button("create", "Crea tutorial", _on_create_pressed)]))
 	_content.add_child(create_box)
-	_content.add_child(HSeparator.new())
-	ask_box = TutorAskBox.new(palette)
-	_content.add_child(ask_box)
 	_content.add_child(HSeparator.new())
 
 	outline_box = TutorOutlineView.new(palette)
@@ -193,13 +218,14 @@ func _apply_style() -> void:
 	for id in TOOLBAR_ICONS:
 		TutorStyle.icon_button(_buttons[id], TOOLBAR_ICONS[id])
 	TutorStyle.icon_button(explore_switch, ["Help"], EXPLORE_TOOLTIP)
+	TutorStyle.icon_button(record_stop_button, ["Stop"], record_stop_button.tooltip_text)
+	_refresh_ask_button()
 	TutorStyle.icon_with_text(_buttons.create, ["Add"])
 	TutorStyle.label(create_heading, palette, "section")
 	TutorStyle.primary_button(_buttons.create, palette)
 	_refresh_highlight_switch()
 	outline_box.apply_style(palette)
 	card.apply_style(palette)
-	ask_box.apply_style(palette)
 
 
 ## Il tema dell'editor è cambiato (per esempio da scuro a chiaro): si rilegge.
@@ -250,7 +276,7 @@ func _wrap(label: Label) -> void:
 	label.custom_minimum_size.x = 1
 
 
-## Pulsanti per id: create, settings, highlight_toggle, retry, detail_retry,
+## Pulsanti per id: create, settings, highlight_toggle, ask, record_stop, retry, detail_retry,
 ## verify, observed, different, hint, solution, skip, outline_toggle,
 ## reword, reword_send.
 func get_button(id: String) -> Button:
@@ -264,6 +290,26 @@ func get_button(id: String) -> Button:
 ## emettere `explore_toggled`.
 func set_explore(on: bool) -> void:
 	explore_switch.set_pressed_no_signal(on)
+
+
+## C'è (true) o non c'è più una risposta di «Chiedi al tutor» non vista: l'icona
+## prende il colore d'accento e il tooltip lo dice.
+func set_ask_news(on: bool) -> void:
+	_ask_news = on
+	_refresh_ask_button()
+
+
+func has_ask_news() -> bool:
+	return _ask_news
+
+
+## Durante il video dell'editor ("editor") la finestra di «Chiedi al tutor» è
+## nascosta: il suo stop compare qui, con i secondi registrati. Per il gioco no.
+func set_recording(kind: String, seconds: float) -> void:
+	record_stop_button.visible = kind == "editor"
+	var tip := RECORD_STOP_TOOLTIP % ("%.1f" % seconds).replace(".", ",")
+	record_stop_button.tooltip_text = tip
+	record_stop_button.accessibility_name = tip
 
 
 func show_warnings(version_ok: bool, language_ok: bool) -> void:
@@ -467,6 +513,15 @@ func _set_highlight_state(on: bool, available: bool) -> void:
 	highlight_switch.set_pressed_no_signal(on and available)
 	highlight_switch.disabled = not available
 	_refresh_highlight_switch()
+
+
+func _refresh_ask_button() -> void:
+	TutorStyle.icon_button(ask_button, ASK_ICONS, ASK_NEWS_TOOLTIP if _ask_news else ASK_TOOLTIP)
+	for c in NEWS_COLORS:
+		if _ask_news:
+			ask_button.add_theme_color_override(c, palette.accent)
+		else:
+			ask_button.remove_theme_color_override(c)
 
 
 func _refresh_highlight_switch() -> void:

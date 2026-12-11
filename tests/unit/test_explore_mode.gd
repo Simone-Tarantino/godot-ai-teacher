@@ -135,6 +135,17 @@ func test_find_control_at_returns_deepest_visible():
 	assert_null(ExploreMode.find_control_at(root, Vector2(500, 500)))
 
 
+func test_the_ask_window_is_never_a_target():
+	var root := Control.new(); root.size = Vector2(400, 400); add_child_autofree(root)
+	var win := TutorAskWindow.new()
+	root.add_child(win)
+	win.position = Vector2i(0, 0)
+	win.open()
+	assert_true(win.visible)
+	assert_eq(ExploreMode.find_control_at(root, Vector2(win.ask_box.field.get_global_rect().get_center())), root,
+		"a click over the window is not a click on one of its controls")
+
+
 func test_describe_control_collects_class_text_tooltip_ancestors():
 	var box := VBoxContainer.new(); add_child_autofree(box)
 	var b := Button.new(); b.text = "Play"; b.tooltip_text = "Run the project"; box.add_child(b)

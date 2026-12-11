@@ -327,7 +327,8 @@ README usa i nomi dei pulsanti, che sono anche i loro tooltip.
 
 | Icona | Azione |
 | --- | --- |
-| punto di domanda (resta premuto quando è attivo) | *Cos'è questo?* |
+| libro «DOC» (resta premuto quando è attivo) | *Cos'è questo?* |
+| punto di domanda in un cerchio (nel colore d'accento se c'è una risposta da leggere) | *Chiedi al tutor*: apre la sua finestra |
 | occhio barrato | *Nascondi evidenziazione* |
 | occhio | *Mostra evidenziazione* |
 | chiave inglese e cacciavite | *Impostazioni* |
@@ -338,7 +339,8 @@ README usa i nomi dei pulsanti, che sono anche i loro tooltip.
 | croce | *Chiudi* (fumetto) |
 | freccia a destra / in giù accanto a «Passi» | *Mostra tutti i passi* / *Nascondi i passi* |
 | immagine (accanto alla domanda) | *Allega*: menu con screenshot e video dell'editor e del gioco, immagine dal disco |
-| quadrato (stop) | *Ferma la registrazione* |
+| quadrato (stop) | *Ferma la registrazione* (nella finestra; durante il video dell'editor anche nella barra del pannello) |
+| frecce verso una riga / frecce che si allontanano (nella finestra) | *Riduci a una barra* / *Espandi la finestra* |
 | croce (su una miniatura / sulla risposta) | *Togli l'allegato* / *Chiudi la risposta* |
 
 ## Come sono scritti i testi
@@ -393,15 +395,36 @@ chiamata, serve API key e consenso.
 
 ## Chiedi al tutor (domande e allegati)
 
-Sotto *Crea tutorial* il pannello ha **Chiedi al tutor**: un campo per una
-domanda libera su Godot, sul tuo progetto o su quello che vedi. È sempre
-disponibile, con o senza un tutorial in corso, anche mentre il tutor prepara
-un passo. Premi *Chiedi* (o `Invio`). La risposta compare sotto, in una scheda
+La barra in alto del pannello ha, nell'ordine: *Cos'è questo?*, **Chiedi al
+tutor**, un separatore, l'interruttore dell'evidenziazione, un separatore e
+*Impostazioni*. L'icona *Chiedi al tutor* apre una **finestra a sé** (o la
+porta in primo piano) con un campo per una domanda libera su Godot, sul tuo
+progetto o su quello che vedi; il pannello resta tutto per il tutorial. È
+sempre disponibile, con o senza un tutorial in corso, anche mentre il tutor
+prepara un passo. Premi *Chiedi* (o `Invio`). La risposta compare sotto, in una scheda
 con la stessa grafica della scheda del passo (didascalia «RISPOSTA DEL TUTOR»,
 titolo, una frase, alcuni punti e «Prova:» in un riquadro a parte); resta
 finché non la chiudi (croce) o fai un'altra domanda. Non cambia il tutorial e
 non fa il lavoro al posto tuo: se chiedi il codice di un passo ti rimanda a
 *Suggerimento* e *Mostra soluzione*.
+
+**La finestra.** Non blocca l'editor: resta aperta mentre lavori, sopra la
+finestra dell'editor ma senza fermarla, e non si chiude cliccando altrove. Puoi
+spostarla e ridimensionarla; il contenuto scorre se la risposta è lunga. Il
+pulsante in alto a destra (*Riduci a una barra*) la riduce alla sola
+intestazione, che dice anche «Il tutor sta pensando…» o «Nuova risposta» /
+«Risposta pronta»; lo stesso pulsante (*Espandi la finestra*) la riporta alla
+dimensione di prima. Posizione, dimensione e stato ridotto si ricordano tra una
+sessione e l'altra (impostazioni dell'editor, `godot_ai_tutor/ask_window/…`);
+se la posizione salvata non è più su nessuno schermo la finestra si ricentra.
+Chiuderla (X) la nasconde soltanto: domanda scritta, allegati, ultima risposta
+e domanda in attesa restano, e riaprendola li ritrovi; un riferimento
+evidenziato non si spegne. Se una risposta arriva mentre la finestra è chiusa
+o ridotta, l'icona *Chiedi al tutor* nel pannello prende il colore d'accento
+(tooltip «c'è una risposta da leggere») finché non la riapri; da ridotta,
+l'icona la riespande solo se c'è una risposta nuova. Le finestre che partono
+da lì (consenso, *Impostazioni*, la scelta dell'immagine dal disco) si aprono
+sopra di lei.
 
 **Riferimenti cliccabili.** Quando la risposta nomina un elemento dell'editor
 che il tutor sa evidenziare (un pannello, un pulsante, una scheda: gli id del
@@ -430,11 +453,16 @@ nodo, una proprietà, un file) restano solo testo.
 
 - *Screenshot dell'editor*: la finestra principale dell'editor;
 - *Video dell'editor (fino a 5 s)*: 2 fotogrammi al secondo, al massimo 10;
-  durante la registrazione il pannello mostra i secondi e un pulsante per
-  fermarla prima;
+  durante la registrazione la finestra di «Chiedi al tutor» si nasconde e
+  nella barra del pannello compare un pulsante di stop (il tooltip dice i
+  secondi) per fermarla prima;
 - *Screenshot del gioco* e *Video del gioco (fino a 5 s)*: attivi solo mentre
   il gioco gira avviato dall'editor;
 - *Immagine dal disco (PNG o JPG)…*.
+
+Durante lo screenshot e il video dell'editor la finestra di «Chiedi al tutor»
+si nasconde, così non compare nell'immagine e non copre l'editor, e torna
+subito dopo; per le catture del gioco resta dov'è.
 
 Al massimo **5 allegati** per domanda (un video conta come uno): le miniature
 compaiono sotto il campo, ognuna con una croce per toglierla, e il contatore

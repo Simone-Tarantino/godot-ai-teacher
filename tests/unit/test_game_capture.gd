@@ -224,6 +224,48 @@ func test_recording_reports_seconds():
 	assert_signal_emitted_with_parameters(_cap, "recording_changed", ["", 0.0])
 
 
+func test_an_editor_shot_says_when_the_editor_is_being_captured():
+	await _cap.editor_shot()
+	assert_signal_emit_count(_cap, "editor_capturing", 2)
+	assert_signal_emitted_with_parameters(_cap, "editor_capturing", [true], 0)
+	assert_signal_emitted_with_parameters(_cap, "editor_capturing", [false], 1)
+
+
+func test_editor_capturing_ends_even_without_an_image():
+	_editor_img = null
+	await _cap.editor_shot()
+	assert_signal_emitted_with_parameters(_cap, "editor_capturing", [false], 1)
+	await _cap.start_editor_video()
+	assert_signal_emit_count(_cap, "editor_capturing", 4)
+	assert_signal_emitted_with_parameters(_cap, "editor_capturing", [false], 3)
+
+
+func test_an_editor_video_is_one_capture_from_start_to_stop():
+	await _cap.start_editor_video()
+	await _cap.editor_tick()
+	assert_signal_emit_count(_cap, "editor_capturing", 1, "no flicker between frames")
+	_cap.stop_recording()
+	assert_signal_emit_count(_cap, "editor_capturing", 2)
+	assert_signal_emitted_with_parameters(_cap, "editor_capturing", [false], 1)
+
+
+func test_an_editor_video_stopped_while_grabbing_the_first_frame_ends_the_capture():
+	_cap.start_editor_video()  # senza await: si ferma mentre aspetta il primo fotogramma
+	_cap.stop_recording()
+	await wait_until(func() -> bool: return not _cap.is_grabbing(), 1)
+	await wait_process_frames(2)
+	assert_signal_emit_count(_cap, "editor_capturing", 2)
+	assert_signal_emitted_with_parameters(_cap, "editor_capturing", [false], 1)
+
+
+func test_game_captures_do_not_touch_the_editor():
+	_start_game()
+	_cap.game_shot()
+	_cap.on_game_message("frame", [1, 0, _image(40, 20).save_jpg_to_buffer()])
+	_cap.on_game_message("done", [1])
+	assert_signal_not_emitted(_cap, "editor_capturing")
+
+
 # --- TutorCapture: gioco ---
 
 

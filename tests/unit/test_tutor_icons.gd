@@ -5,7 +5,7 @@ extends GutTest
 
 ## Tutte le icone che il plugin usa (verificate nel tema di Godot 4.5.1).
 const USED := ["Help", "GuiVisibilityHidden", "GuiVisibilityVisible", "Tools", "Reload", "Edit", "NextFrame",
-	"ImportCheck", "Add", "Info", "Close", "GuiTreeArrowRight", "GuiTreeArrowDown"]
+	"ImportCheck", "Add", "Info", "Close", "GuiTreeArrowRight", "GuiTreeArrowDown", "CollapseTree", "ExpandTree", "Stop"]
 
 
 func _fake_theme(names: Array) -> Theme:
@@ -83,7 +83,9 @@ func _build() -> Array:
 	dock.show_step(_code_step())
 	var bubble := ExploreBubble.new()
 	add_child_autofree(bubble)
-	return [dock, bubble]
+	var win := TutorAskWindow.new()
+	add_child_autofree(win)
+	return [dock, bubble, win]
 
 
 func _check_no_blank_buttons() -> void:
@@ -127,6 +129,16 @@ func test_which_buttons_become_icons_and_which_keep_text() -> void:
 	assert_eq(dock.explore_switch.text, "")
 	assert_true(dock.explore_switch.toggle_mode)
 	assert_string_contains(dock.explore_switch.tooltip_text, "Cos'è questo?")
+	for b in [dock.ask_button, dock.record_stop_button]:
+		assert_eq(b.text, "")
+		assert_not_null(b.icon)
+	assert_eq(dock.ask_button.tooltip_text, "Chiedi al tutor")
+	assert_ne(dock.ask_button.icon, dock.explore_switch.icon, "«Chiedi al tutor» is not «Cos'è questo?»")
+	assert_eq(dock.ask_button.icon, TutorStyle.icon_theme.get_icon(TutorDock.ASK_ICONS[0], "EditorIcons"))
+	assert_eq(dock.ask_button.accessibility_name, "Chiedi al tutor")
+	var win: TutorAskWindow = parts[2]
+	assert_eq(win.compact_button.text, "")
+	assert_not_null(win.compact_button.icon)
 	for b in [bubble.deep_button, bubble.close_button, bubble.regen_button]:
 		assert_eq(b.text, "")
 		assert_not_null(b.icon)
@@ -152,7 +164,8 @@ func test_no_two_actions_share_an_icon_in_the_same_row() -> void:
 	var dock: TutorDock = parts[0]
 	var bubble: ExploreBubble = parts[1]
 	var rows := [
-		[dock.explore_switch, dock.get_button("highlight_toggle"), dock.get_button("settings")],
+		[dock.explore_switch, dock.ask_button, dock.record_stop_button, dock.get_button("highlight_toggle"),
+			dock.get_button("settings")],
 		["verify", "observed", "different", "hint", "solution", "skip"].map(func(id: String) -> Button: return dock.get_button(id)),
 		[bubble.deep_button, bubble.regen_button, bubble.close_button],
 	]

@@ -38,6 +38,8 @@ const SUGGESTED := "Suggeriti"
 
 
 func _init() -> void:
+	# Aperta dalla finestra di «Chiedi al tutor» (cancello di TutorFlow) le va sopra, non dietro.
+	transient_to_focused = true
 	title = "Impostazioni del Tutor"
 	ok_button_text = "Salva"
 	min_size = Vector2i(420, 0)

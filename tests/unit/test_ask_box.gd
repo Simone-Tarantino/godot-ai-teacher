@@ -1,18 +1,23 @@
 extends GutTest
-## «Chiedi al tutor» nel pannello: campo, invio, allegati (miniature, X, n/5),
-## menu «allega», registrazione, risposta in una scheda propria, errori.
+## «Chiedi al tutor» (nella sua finestra, TutorAskWindow): campo, invio, allegati
+## (miniature, X, n/5), menu «allega», registrazione, risposta in una scheda propria,
+## errori. Il pannello del tutorial c'è accanto: la domanda non dipende da lui.
 
 const USED := ["Image", "MainMovieWrite", "PlayScene", "Load", "Stop", "Close", "Help", "Tools", "Reload",
 	"GuiVisibilityHidden", "GuiVisibilityVisible", "Edit", "NextFrame", "Add"]
 
 var dock: TutorDock
+var win: TutorAskWindow
 var box: TutorAskBox
 
 
 func before_each() -> void:
 	dock = TutorDock.new()
 	add_child_autofree(dock)
-	box = dock.ask_box
+	win = TutorAskWindow.new(dock.palette)  # la stessa tavolozza: si confrontano i font
+	add_child_autofree(win)
+	win.open()
+	box = win.ask_box
 	watch_signals(box)
 
 
@@ -248,7 +253,7 @@ func test_errors_keep_the_question_and_the_attachments():
 
 func test_icon_buttons_with_italian_tooltips():
 	TutorStyle.icon_theme = _fake_theme(USED)
-	var d := TutorDock.new()
+	var d := TutorAskWindow.new()
 	add_child_autofree(d)
 	var b := d.ask_box
 	b.add_attachment(_att())
