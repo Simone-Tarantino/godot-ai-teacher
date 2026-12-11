@@ -164,39 +164,44 @@ GODOT_AI_TUTOR_DOCTOR=1 "$GODOT" --headless --path . -e
 - Lingua dell'editor stampata dal doctor: `en`.
 - Nessun resolver dipende dal testo: i controlli si trovano per classe,
   struttura, icona o nome interno del nodo (non tradotto).
-- Gli id nelle finestre di dialogo e quelli che richiedono una scena sono
-  stati verificati con una sonda provvisoria (non inclusa nel progetto) che
-  crea una scena 2D non salvata con un nodo `Hero` (Sprite2D), apre le
-  finestre via codice e chiama `resolve`. Nessun file scritto nel progetto,
-  nessuna impostazione dell'editor o del progetto modificata.
+- Colonna «Doctor senza interfaccia»: l'esito del comando qui sopra, così
+  com'è all'avvio (nessuna scena, schermata 2D, cartelle chiuse). Si
+  riproduce con quel comando.
+- Colonna «Con la sonda di sviluppo»: l'esito di una sonda provvisoria **non
+  inclusa nel progetto** (quindi non riproducibile senza riscriverla), che
+  crea una scena 2D non salvata con un nodo `Hero` (Sprite2D), lo seleziona,
+  apre le cartelle del FileSystem, passa alla schermata Script, apre le
+  finestre di dialogo via codice e chiama `resolve`. Nessun file scritto nel
+  progetto, nessuna impostazione dell'editor o del progetto modificata.
+  «—» = non serviva la sonda.
 
-| Id | Esito | Come è stato verificato | Dipende dal testo |
+| Id | Doctor senza interfaccia | Con la sonda di sviluppo (non inclusa) | Dipende dal testo |
 |---|---|---|---|
-| `scene_dock` | found | doctor all'avvio | no |
-| `scene_dock.add_node_button` | found | doctor all'avvio | no |
-| `scene_dock.root_2d_button` | found | doctor all'avvio (scena vuota) | no |
-| `scene_dock.attach_script_button` | found | sonda, con un nodo selezionato | no |
-| `scene_tree.node` | found | sonda: `Hero` e il nodo radice trovati, nome inesistente e nome doppio → nessun bersaglio | no |
-| `create_dialog.search` | found | sonda, finestra *Create New Node* aperta | no |
-| `create_dialog.create_button` | found | sonda, finestra *Create New Node* aperta | no |
-| `attach_script_dialog.create_button` | found | sonda, finestra *Attach Node Script* aperta | no |
-| `inspector` | found | doctor all'avvio | no |
-| `inspector.property` | found | sonda: `texture` di uno Sprite2D; `position` (sezione chiusa) → nessun bersaglio | no |
-| `main_screen.2d` | found | doctor all'avvio | no |
-| `main_screen.3d` | found | doctor all'avvio | no |
-| `main_screen.script` | found | doctor all'avvio | no |
-| `script_editor` | found | sonda, con la schermata Script attiva | no |
-| `filesystem_dock` | found | doctor all'avvio | no |
-| `filesystem.file` | found | sonda: file visibile trovato; file in cartella chiusa o fuori dall'area visibile → nessun bersaglio | no |
-| `menu.scene` | found | doctor all'avvio (menu dentro la finestra) | no |
-| `menu.project` | found | doctor all'avvio (menu dentro la finestra) | no |
-| `project_settings.input_map_tab` | found | sonda, finestra *Project Settings* aperta | no |
-| `project_settings.add_action_field` | found | sonda, scheda *Input Map* attiva | no |
-| `project_settings.add_action_button` | found | sonda, scheda *Input Map* attiva | no |
-| `run.play_button` | found | doctor all'avvio | no |
-| `run.play_scene_button` | found | doctor all'avvio | no |
-| `run.stop_button` | found | doctor all'avvio | no |
-| `bottom.output` | found | doctor all'avvio (pulsante *Output*) e sonda (pannello aperto) | no |
+| `scene_dock` | found | — | no |
+| `scene_dock.add_node_button` | found | — | no |
+| `scene_dock.root_2d_button` | found | — (all'avvio la scena è vuota) | no |
+| `scene_dock.attach_script_button` | missing (nessun nodo selezionato) | found, con un nodo selezionato | no |
+| `scene_tree.node` | missing (nessuna scena) | found: `Hero` e il nodo radice; nome inesistente e nome doppio → nessun bersaglio | no |
+| `create_dialog.search` | missing (in dialog) | found, *Create New Node* aperta | no |
+| `create_dialog.create_button` | missing (in dialog) | found, *Create New Node* aperta | no |
+| `attach_script_dialog.create_button` | missing (in dialog) | found, *Attach Node Script* aperta | no |
+| `inspector` | found | — | no |
+| `inspector.property` | missing (nessun oggetto modificato) | found: `texture` di uno Sprite2D; `position` (sezione chiusa) → nessun bersaglio | no |
+| `main_screen.2d` | found | — | no |
+| `main_screen.3d` | found | — | no |
+| `main_screen.script` | found | — | no |
+| `script_editor` | missing (schermata 2D attiva) | found, schermata Script attiva | no |
+| `filesystem_dock` | found | — | no |
+| `filesystem.file` | missing (cartelle chiuse) | found per un file visibile; cartella chiusa o riga fuori dall'area visibile → nessun bersaglio | no |
+| `menu.scene` | found (menu dentro la finestra) | — | no |
+| `menu.project` | found (menu dentro la finestra) | — | no |
+| `project_settings.input_map_tab` | missing (in dialog) | found, *Project Settings* aperta | no |
+| `project_settings.add_action_field` | missing (in dialog) | found, scheda *Input Map* attiva | no |
+| `project_settings.add_action_button` | missing (in dialog) | found, scheda *Input Map* attiva | no |
+| `run.play_button` | found | — | no |
+| `run.play_scene_button` | found | — | no |
+| `run.stop_button` | found | — | no |
+| `bottom.output` | found (pulsante *Output*) | found anche con il pannello aperto (il pannello stesso) | no |
 
 Id tolti da `TutorIds.TARGETS`: nessuno.
 
@@ -235,3 +240,34 @@ Editor in inglese. Tenere aperto il pannello Output.
   cade esattamente sul controllo giusto, compresi i rettangoli parziali:
   titolo del menu *Scene*/*Project*, riga del nodo nel pannello Scene, riga
   del file nel pannello FileSystem, scheda *Input Map*.
+- [ ] **Bersaglio che sparisce.** Con il tutor che evidenzia il campo di
+  ricerca di *Create New Node*, chiudere la finestra; ripetere spostando il
+  pannello Scene su un'altra scheda del suo slot mentre il "+" è evidenziato.
+  Atteso: la maschera smette subito di bloccare i click e il tutor torna
+  all'evidenziazione precedente che si trova (o al solo testo).
+- [ ] **Proprietà in fondo all'Inspector.** Finestra dell'editor piccola, un
+  nodo con molte proprietà, evidenziare una proprietà in fondo all'elenco
+  (non visibile senza scorrere). Atteso: solo testo, oppure l'evidenziazione
+  sulla proprietà quando la si fa scorrere in vista; mai un ritaglio sopra un
+  altro pannello.
+- [ ] **Riga dell'albero della scena che si sposta.** Con una riga del pannello
+  Scene evidenziata, aggiungere un nodo sopra di essa, poi scorrere l'albero.
+  Atteso: entro un attimo l'evidenziazione segue la riga del nodo giusto.
+- [ ] **Finestre che riusano *Create New Node*.** Aprire *Change Type* e
+  *Reparent to New Node* dal menu contestuale di un nodo con il tutor su
+  `create_dialog.search` / `create_dialog.create_button`. Annotare che cosa
+  viene evidenziato (atteso: il campo di ricerca e il pulsante di conferma di
+  quella finestra, anche se si chiama *Change* o simile).
+- [ ] ***Attach Node Script* e *New Script*.** Aprire *New Script* dal pannello
+  FileSystem e dall'editor di script. Annotare se
+  `attach_script_dialog.create_button` lo evidenzia (è la stessa classe di
+  finestra) e se è un problema per i tutorial.
+- [ ] **Pannelli staccati.** Rendere flottanti i pannelli Scene, FileSystem e
+  Inspector e aprire l'editor di script in una finestra separata. Atteso: per
+  ogni id di quei pannelli l'evidenziazione cade sul controllo giusto nella
+  finestra staccata, oppure il passo mostra solo il testo.
+- [ ] **macOS con il menu globale.** `menu.scene` e `menu.project` danno solo
+  il testo (doctor: `missing`), senza ritagli fuori posto.
+- [ ] **Editor non in inglese.** Gli id che si affidano a nomi interni dei
+  nodi, `main_screen.2d`, `main_screen.3d`, `main_screen.script`,
+  `menu.scene` e `menu.project`, risultano `found` come in inglese.

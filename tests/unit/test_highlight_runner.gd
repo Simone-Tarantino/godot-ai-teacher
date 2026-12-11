@@ -4,9 +4,13 @@ extends GutTest
 class FakeCatalog:
 	var resolvable := {}
 	var control := Control.new()
+	## id -> {"control", "rect"} che sostituisce il risultato predefinito.
+	var results := {}
 
 	func resolve(id: String, _arg: String) -> Dictionary:
-		return {"control": control, "rect": Rect2()} if resolvable.has(id) else {}
+		if not resolvable.has(id):
+			return {}
+		return results.get(id, {"control": control, "rect": Rect2()})
 
 
 class FakeOverlay:
@@ -25,6 +29,29 @@ class FakeOverlay:
 
 	func last_text() -> String:
 		return shown[-1].text if not shown.is_empty() else ""
+
+
+## Maschera che rifiuta subito alcuni controlli emettendo `target_lost` dentro
+## `show_target`, come TutorOverlay con un ritaglio senza area.
+class RejectingOverlay:
+	signal target_clicked()
+	signal target_lost()
+
+	var rejected: Array = []
+	var calls := 0
+	var shown: Array = []
+
+	func show_target(control, local_rect: Rect2, text: String, _k: Array[Control]) -> void:
+		calls += 1
+		if calls > 50:
+			return
+		if rejected.has(control):
+			target_lost.emit()
+			return
+		shown.append({"control": control, "rect": local_rect, "text": text})
+
+	func clear() -> void:
+		pass
 
 
 class FakeOverlayWithoutDismiss:
@@ -50,6 +77,7 @@ func before_each() -> void:
 	runner = HighlightRunner.new()
 	add_child_autofree(runner)
 	runner.setup(catalog, overlay, [])
+	runner.click_debounce_msec = 0
 	texts = []
 	runner.text_only.connect(func(t: String) -> void: texts.append(t))
 
@@ -245,3 +273,76 @@ func test_overlay_without_dismissed_signal_still_works() -> void:
 	runner.setup(catalog, overlay, [])
 	overlay.dismissed.emit()
 	assert_eq(texts, [])
+
+
+func test_same_control_with_moved_rect_is_shown_again() -> void:
+	catalog.resolvable = {"a": true}
+	catalog.results = {"a": {"control": catalog.control, "rect": Rect2(0, 10, 50, 20)}}
+	runner.run([_hl("a", "A")])
+	assert_eq(overlay.shown.size(), 1)
+	# Un nodo aggiunto sopra: la riga si sposta, il controllo (Tree) è lo stesso.
+	catalog.results = {"a": {"control": catalog.control, "rect": Rect2(0, 30, 50, 20)}}
+	runner.poll()
+	assert_eq(overlay.shown.size(), 2)
+	assert_eq(overlay.shown[-1].rect, Rect2(0, 30, 50, 20))
+	runner.poll()
+	assert_eq(overlay.shown.size(), 2)
+
+
+func test_different_control_for_same_id_is_shown() -> void:
+	var other := Control.new()
+	catalog.resolvable = {"a": true}
+	runner.run([_hl("a", "A")])
+	catalog.results = {"a": {"control": other, "rect": Rect2()}}
+	runner.poll()
+	assert_eq(overlay.shown.size(), 2)
+	assert_eq(overlay.shown[-1].control, other)
+	other.free()
+
+
+func test_overlay_rejecting_synchronously_does_not_recurse() -> void:
+	var rej := RejectingOverlay.new()
+	var bad := Control.new()
+	runner.setup(catalog, rej, [])
+	rej.rejected = [bad]
+	catalog.resolvable = {"a": true, "b": true}
+	catalog.results = {"b": {"control": bad, "rect": Rect2()}}
+	runner.run([_hl("a", "A"), _hl("b", "B")])
+	rej.target_clicked.emit()
+	# "b" è rifiutato: si ripiega su "a" senza ricorsione.
+	assert_lt(rej.calls, 5)
+	assert_eq(rej.shown[-1].text, "A")
+	var calls := rej.calls
+	runner.poll()
+	assert_eq(rej.calls, calls, "not retried before the next timer tick")
+	bad.free()
+
+
+func test_overlay_rejecting_everything_emits_text_only_once() -> void:
+	var rej := RejectingOverlay.new()
+	runner.setup(catalog, rej, [])
+	rej.rejected = [catalog.control]
+	catalog.resolvable = {"a": true}
+	runner.run([_hl("a", "A")])
+	assert_lt(rej.calls, 5)
+	assert_eq(texts, ["A"])
+	runner.poll()
+	assert_eq(texts, ["A"])
+
+
+func test_run_before_setup_does_not_crash() -> void:
+	var fresh := HighlightRunner.new()
+	add_child_autofree(fresh)
+	fresh.run([_hl("a", "A")])
+	fresh.poll()
+	fresh.stop()
+	assert_false(fresh.is_polling())
+
+
+func test_double_click_does_not_skip_a_highlight() -> void:
+	runner.click_debounce_msec = HighlightRunner.CLICK_DEBOUNCE_MSEC
+	catalog.resolvable = {"a": true, "b": true, "c": true}
+	runner.run(_three())
+	overlay.target_clicked.emit()
+	overlay.target_clicked.emit()
+	assert_eq(overlay.last_text(), "B")

@@ -74,7 +74,7 @@ func identify(control: Control) -> String:
 		if r.is_empty() or (r.rect as Rect2).has_area():
 			continue
 		var c: Control = r.control
-		if c != control and not c.is_ancestor_of(control):
+		if not same_window(c, control) or (c != control and not c.is_ancestor_of(control)):
 			continue
 		var depth := str(c.get_path()).count("/")
 		if depth > best_depth:
@@ -122,6 +122,21 @@ func _sample_arg(id: String) -> String:
 
 
 # --- Aiutanti --------------------------------------------------------------
+
+## La parte di `rect` dentro `view` se il centro di `rect` è in `view`,
+## altrimenti un rettangolo vuoto (stessa regola delle righe dei Tree).
+static func clip_to_view(rect: Rect2, view: Rect2) -> Rect2:
+	if not rect.has_area() or not view.has_point(rect.get_center()):
+		return Rect2()
+	return rect.intersection(view)
+
+
+## Vero se `a` e `b` stanno nella stessa finestra: un antenato in un'altra
+## finestra (es. una finestra di dialogo figlia di un pannello) non conta.
+static func same_window(a: Node, b: Node) -> bool:
+	return a != null and b != null and a.is_inside_tree() and b.is_inside_tree() \
+		and a.get_viewport() == b.get_viewport()
+
 
 static func _hit(control: Control, rect := Rect2()) -> Dictionary:
 	return {} if control == null else {"control": control, "rect": rect}
@@ -200,10 +215,10 @@ static func _item_rect(tree: Tree, item: TreeItem) -> Rect2:
 			return Rect2()
 		p = p.get_parent()
 	var full := tree.get_item_area_rect(item)
-	var area := Rect2(Vector2.ZERO, tree.size)
-	if not area.has_point(full.get_center()) or tree.get_item_at_position(full.get_center()) != item:
+	var r := clip_to_view(full, Rect2(Vector2.ZERO, tree.size))
+	if not r.has_area() or tree.get_item_at_position(full.get_center()) != item:
 		return Rect2()
-	return full.intersection(area)
+	return r
 
 
 # --- Pannello Scene --------------------------------------------------------
@@ -332,8 +347,14 @@ func _inspector_property(arg: String) -> Dictionary:
 	var insp := EditorInterface.get_inspector()
 	if insp == null or arg.is_empty():
 		return {}
-	return _hit(_only_shown(insp.find_children("*", "EditorProperty", true, false),
-		func(p): return str((p as EditorProperty).get_edited_property()) == arg and _owner_inspector(p) == insp))
+	var prop := _only_shown(insp.find_children("*", "EditorProperty", true, false),
+		func(p): return str((p as EditorProperty).get_edited_property()) == arg and _owner_inspector(p) == insp)
+	if prop == null:
+		return {}
+	# L'Inspector scorre: una proprietà fuori dall'area visibile resta "visibile"
+	# ma il suo rettangolo cade su altri pannelli.
+	var view := clip_to_view(prop.get_global_rect(), insp.get_global_rect())
+	return _hit(prop, Rect2(view.position - prop.get_global_rect().position, view.size)) if view.has_area() else {}
 
 
 # --- Schermate principali ----------------------------------------------------

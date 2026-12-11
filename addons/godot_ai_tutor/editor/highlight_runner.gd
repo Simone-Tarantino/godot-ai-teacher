@@ -14,6 +14,11 @@ extends Node
 signal text_only(text: String)
 
 const POLL_SECONDS := 0.3
+## Un secondo click entro questo intervallo dall'avanzamento precedente (doppio
+## click: la maschera emette `target_clicked` a ogni pressione) è ignorato.
+const CLICK_DEBOUNCE_MSEC := 400
+
+var click_debounce_msec := CLICK_DEBOUNCE_MSEC
 
 var _catalog = null
 var _overlay = null
@@ -23,7 +28,14 @@ var _index := 0
 var _running := false
 var _shown_index := -1
 var _shown_control: Control = null
+var _shown_rect := Rect2()
 var _text_only_sent := false
+# Rientranza: la maschera può emettere `target_lost` dentro `show_target`.
+var _showing := false
+var _lost_while_showing := false
+# Indici che la maschera ha rifiutato: non si riprovano fino al prossimo tick.
+var _rejected := {}
+var _last_advance_msec := -1000000
 var _timer := Timer.new()
 
 
@@ -31,7 +43,7 @@ func _init() -> void:
 	_timer.wait_time = POLL_SECONDS
 	_timer.one_shot = false
 	_timer.autostart = false
-	_timer.timeout.connect(poll)
+	_timer.timeout.connect(_on_tick)
 	add_child(_timer, false, Node.INTERNAL_MODE_BACK)
 
 
@@ -58,6 +70,8 @@ func setup(catalog, overlay, keep_clickable: Array[Control]) -> void:
 ## Riparte da capo con `highlights` (ognuno `{"target", "arg", "text"}`).
 func run(highlights: Array) -> void:
 	_reset()
+	if _overlay == null:
+		return  # setup() non ancora chiamato: niente da mostrare.
 	_list = highlights.duplicate()
 	if _list.is_empty():
 		_overlay.clear()
@@ -82,45 +96,82 @@ func is_polling() -> bool:
 
 ## Rivaluta che cosa mostrare. Chiamato dal Timer, da `target_lost` e dai test.
 func poll() -> void:
-	if not _running:
+	if not _running or _showing:
 		return
 	if _index >= _list.size():
 		_finish()
 		return
-	for i in range(_index, -1, -1):
+	for i in range(mini(_index, _list.size() - 1), -1, -1):
+		if _rejected.has(i):
+			continue
 		var found: Dictionary = _resolve(_list[i])
 		if found.is_empty():
 			continue
 		var control: Control = found.control
-		if i != _shown_index or control != _shown_control:
-			_shown_index = i
-			_shown_control = control
-			_text_only_sent = false
-			_overlay.show_target(control, found.get("rect", Rect2()), str(_list[i].get("text", "")), _keep)
-		return
+		var rect: Rect2 = found.get("rect", Rect2())
+		if i == _shown_index and control == _shown_control and rect == _shown_rect:
+			return
+		if _show(i, control, rect):
+			return
 	if _shown_index != -1 or not _text_only_sent:
-		_shown_index = -1
-		_shown_control = null
+		_forget_shown()
 		_text_only_sent = true
 		_overlay.clear()
 		text_only.emit(str(_list[_index].get("text", "")))
 
 
-func _on_target_clicked() -> void:
-	if not _running:
-		return
-	# Si avanza da quello mostrato: se era un ripiego si torna al successivo.
-	_index = (_shown_index if _shown_index >= 0 else _index) + 1
+## Mostra l'evidenziazione `i`; false se la maschera l'ha rifiutata subito
+## (emettendo `target_lost` dentro `show_target`).
+func _show(i: int, control: Control, rect: Rect2) -> bool:
+	_shown_index = i
+	_shown_control = control
+	_shown_rect = rect
+	_showing = true
+	_lost_while_showing = false
+	_overlay.show_target(control, rect, str(_list[i].get("text", "")), _keep)
+	_showing = false
+	if _lost_while_showing or not _running:
+		_rejected[i] = true
+		_forget_shown()
+		return not _running
+	_text_only_sent = false
+	return true
+
+
+func _forget_shown() -> void:
 	_shown_index = -1
 	_shown_control = null
+	_shown_rect = Rect2()
+
+
+func _on_tick() -> void:
+	_rejected.clear()
+	poll()
+
+
+func _on_target_clicked() -> void:
+	if not _running or _shown_index < 0:
+		return
+	var now := Time.get_ticks_msec()
+	if now - _last_advance_msec < click_debounce_msec:
+		return
+	_last_advance_msec = now
+	# Si avanza da quello mostrato: se era un ripiego si torna al successivo.
+	_index = _shown_index + 1
+	_forget_shown()
+	_rejected.clear()
 	_text_only_sent = false
 	poll()
 
 
 ## La maschera ha perso il bersaglio: non è più mostrato nulla, si rivaluta.
+## Se succede dentro `show_target` (rifiuto immediato) non si riprova subito:
+## `_show` lo segna e quell'indice si salta fino al prossimo tick del Timer.
 func _on_target_lost() -> void:
-	_shown_index = -1
-	_shown_control = null
+	if _showing:
+		_lost_while_showing = true
+		return
+	_forget_shown()
 	poll()
 
 
@@ -138,8 +189,7 @@ func _on_dismissed() -> void:
 func _finish() -> void:
 	_running = false
 	_timer.stop()
-	_shown_index = -1
-	_shown_control = null
+	_forget_shown()
 	_overlay.clear()
 
 
@@ -147,9 +197,10 @@ func _reset() -> void:
 	_running = false
 	_timer.stop()
 	_index = 0
-	_shown_index = -1
-	_shown_control = null
+	_forget_shown()
+	_rejected.clear()
 	_text_only_sent = false
+	_last_advance_msec = -1000000
 
 
 func _resolve(h) -> Dictionary:
