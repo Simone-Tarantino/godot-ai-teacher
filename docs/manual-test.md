@@ -407,8 +407,10 @@ averlo visto.
 Preparazione: Godot 4.5.x per Windows, il progetto scaricato (per esempio con
 `git clone`), un terminale PowerShell nella cartella del progetto. In tutti i
 comandi `<PERCORSO>\Godot.exe` va sostituito con il percorso dell'eseguibile di
-Godot (per esempio `C:\Godot\Godot_v4.5.1-stable_win64.exe`; per avere l'Output
-nel terminale usare la versione `_console.exe`).
+Godot (per esempio `C:\Godot\Godot_v4.5.1-stable_win64.exe`; usare la versione
+`_console.exe` per tutti i comandi PowerShell di questa sezione: l'eseguibile
+normale non fa aspettare PowerShell e non scrive nel terminale, quindi
+`$LASTEXITCODE` può restare vuoto o vecchio).
 
 - [ ] **Versione.** Annotare la versione esatta di Godot
   (`& "<PERCORSO>\Godot.exe" --version`) e la versione di Windows.
@@ -418,9 +420,12 @@ nel terminale usare la versione `_console.exe`).
   & "<PERCORSO>\Godot.exe" --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://tests/unit -ginclude_subdirs -gexit
   ```
 
-  Atteso: stessa conclusione che su macOS (nessun test fallito, codice di
-  uscita 0: `$LASTEXITCODE` subito dopo il comando). Annotare l'esito e
-  l'eventuale test che fallisce.
+  Atteso: stessa conclusione che su macOS. Leggere la riga finale «All tests
+  passed!» e il numero di script di test eseguiti (riga `Scripts`, da
+  confrontare con quello di macOS); il codice di uscita (`$LASTEXITCODE`
+  subito dopo il comando) da solo non basta, perché GUT esce con 0 anche se
+  uno script di test non si carica. Annotare l'esito e l'eventuale test che
+  fallisce.
 - [ ] **Doctor senza interfaccia.** Eseguire:
 
   ```powershell

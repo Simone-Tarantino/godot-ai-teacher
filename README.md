@@ -57,6 +57,9 @@ La chiave è salvata nelle impostazioni dell'editor, sul tuo computer
 quindi non finisce nel tuo repository. Non scrivere la chiave in script o in
 file del progetto.
 
+Se usi git nel tuo progetto, aggiungi `.godot_ai_tutor/` al `.gitignore`: è
+l'avanzamento del tutorial, non va nel repository.
+
 ## Cosa viene inviato ad Anthropic
 
 Le richieste partono dal tuo computer verso `https://api.anthropic.com`, con la
@@ -77,9 +80,10 @@ tua chiave. Cosa contengono dipende dall'azione:
   con estensione `gd`, `tscn`, `tres`, `godot`, `cfg`, `gdshader`, `json`,
   `txt`, `md` (quindi anche `project.godot`).
   - Un file di testo sopra 200.000 byte non viene inviato.
-  - Quando il totale dei file inviati supererebbe 1.500.000 byte, i file
-    successivi (nell'ordine in cui il plugin li legge: cartelle prima, poi i
-    file di ogni cartella, in ordine alfabetico) non vengono inviati.
+  - Un file che farebbe superare il totale di 1.500.000 byte viene omesso; i
+    file dopo di lui, se ci stanno ancora nel totale, vengono inviati. I file
+    sono letti nell'ordine: cartelle prima, poi i file di ogni cartella, in
+    ordine alfabetico.
   - Un file escluso è omesso per intero, mai tagliato. Il pannello ti dice
     quali file non sono stati inviati e perché («troppo grande» o «oltre il
     limite totale»).
@@ -97,7 +101,7 @@ dimensione.
 impostazioni) viene inviato ad Anthropic tramite la tua API key. Vuoi
 continuare?» Con *No, non inviare* (o chiudendo la finestra) non parte nulla.
 Con *Continua* la scelta è ricordata nelle impostazioni dell'editor
-(`godot_ai_tutor/consent`); per rivedere la finestra togli quella voce.
+(`godot_ai_tutor/consent`); la voce sta nel file delle impostazioni dell'editor, non nel progetto.
 
 Il plugin non stampa mai la chiave, gli header o il corpo delle richieste.
 Cosa Anthropic fa dei dati inviati è regolato dai suoi termini: leggili prima
@@ -124,6 +128,10 @@ di usare un progetto con contenuti riservati.
    - **`observe`**: da guardare (per esempio il pannello Output). Ha solo *Ho
      visto* e *Salta passo*. Il passo è segnato 👁.
 4. Pulsanti del passo:
+   Quali pulsanti compaiono dipende dal tipo di passo: `action` ha
+   *Verifica*, *L'ho fatto diversamente* e *Salta passo*; `code` ha anche
+   *Suggerimento* e *Mostra soluzione*; `observe` ha solo *Ho visto* e *Salta
+   passo*.
    - *Verifica*: controlla il passo ora.
    - *Suggerimento*: tre livelli, uno per click. 1, un indizio sul concetto; 2,
      la struttura da seguire a parole; 3, un frammento parziale, mai completo.
@@ -176,8 +184,8 @@ pannello mostra l'errore in rosso con *Riprova*.
   fa l'azione ma apre un fumetto che spiega cosa fa (subito, se l'elemento è
   nel catalogo; chiedendo a Claude, se non lo è). Funzionerà solo nella finestra
   principale dell'editor, non nelle finestre di dialogo.
-- **Id del catalogo tolti.** Nessuno: tutti gli id definiti sono ancora nel
-  catalogo (vedi `docs/manual-test.md`).
+- **Id del catalogo.** Nessun id è stato tolto dal catalogo (vedi
+  `docs/manual-test.md`).
 - **Solo GDScript, solo Godot 4.** Non copre C#, visual scripting né Godot 3.
 - Il plugin parla italiano; i nomi dell'interfaccia di Godot restano in
   inglese.
