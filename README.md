@@ -31,16 +31,24 @@ agire e controlla sul tuo progetto che il passo sia stato fatto davvero.
 
 Il lavoro lo fai sempre tu. Il plugin:
 
-- non crea né modifica scene, script o impostazioni del progetto;
+- non crea né modifica scene o script, e delle impostazioni del progetto tocca
+  solo la riga del suo autoload (vedi sotto);
 - non ha pulsanti che inseriscono il codice al posto tuo;
 - non chiude un passo se non lo hai fatto davvero (a meno che tu scelga
   *Salta passo*, *Ho visto* o *L'ho fatto diversamente*);
 - non mostra la soluzione di un passo di codice se non la chiedi.
 
-L'unico file che scrive nel progetto è l'avanzamento del tutorial, in
-`.godot_ai_tutor/progress.json` (insieme a un file `.gdignore` nella stessa
-cartella). Il file viene cancellato quando il tutorial finisce. Fuori dal
-progetto tiene una cache delle risposte del modello (vedi
+Nel progetto scrive solo due cose:
+
+- l'avanzamento del tutorial, in `.godot_ai_tutor/progress.json` (insieme a un
+  file `.gdignore` nella stessa cartella), cancellato quando il tutorial finisce;
+- una riga di autoload in `project.godot`, `TutorGameProbe`, aggiunta quando
+  l'editor carica il plugin (se manca) e tolta quando disattivi il plugin. Serve
+  a catturare il gioco per gli allegati di
+  [Chiedi al tutor](#chiedi-al-tutor-domande-e-allegati). Lo script non fa
+  nulla in un gioco esportato o avviato fuori dall'editor.
+
+Fuori dal progetto tiene una cache delle risposte del modello (vedi
 [Cache delle risposte](#cache-delle-risposte)).
 
 ## Requisiti
@@ -139,6 +147,33 @@ Note e verifiche:
   serie GLM-5.4, GLM-5.3 e GLM-5.3-Flash (per questo i suggeriti sono quelli).
   Uscita massima 128K token. Il motivo di stop `sensitive` vale come rifiuto.
 
+### Quali modelli leggono le immagini
+
+Gli allegati di [Chiedi al tutor](#chiedi-al-tutor-domande-e-allegati) arrivano
+al modello come immagini JPEG in base64: per Anthropic blocchi `image` con
+`source.type: base64`; per gli altri parti `image_url` con un data URL
+(`data:image/jpeg;base64,…`) nel messaggio dell'utente, prima del testo.
+Controllato sulla documentazione ufficiale l'11 dicembre 2026:
+
+| Fornitore | Legge immagini | Fonte |
+|---|---|---|
+| Anthropic | sì, tutti e tre i suggeriti | [Vision](https://platform.claude.com/docs/en/build-with-claude/vision): fino a 100/600 immagini per richiesta, 8000×8000 px e 10 MB (base64) per immagine; oltre 20 immagini per richiesta conviene restare sotto 3000 px per lato |
+| OpenAI | sì, tutti e tre i suggeriti | [Models](https://developers.openai.com/api/docs/models) («All latest OpenAI models support text and image input»); [Images and vision](https://developers.openai.com/api/docs/guides/images-vision): fino a 1500 immagini e 512 MB per richiesta |
+| DeepSeek | solo `deepseek-flash`; **non** `deepseek-v4-pro` (il predefinito) | [Models & pricing](https://api-docs.deepseek.com/quick_start/pricing/) (riga *Vision*); [Chat completion](https://api-docs.deepseek.com/api/create-chat-completion/): `image_url` con URL o data URL base64 |
+| Gemini | sì, tutti e tre i suggeriti | [OpenAI compatibility](https://aistudio.google.com/docs/openai) (esempio `image_url` con data URL); [Image understanding](https://aistudio.google.com/docs/image-understanding): «All Gemini model versions are multimodal», richiesta con immagini in linea fino a 20 MB |
+| Z.ai | `glm-5.4` e `glm-5.3-flash`; **non** `glm-5.3` | [Chat completion](https://docs.z.ai/api-reference/llm/chat-completion.md) (contenuto multimodale solo per le serie GLM-5.4 e GLM-5.3-Flash; 5 MB e 6000×6000 px per immagine, jpg/png); [GLM-5.3](https://docs.z.ai/guides/llm/glm-5.3.md) «text-only inputs» |
+
+Con un modello che non legge immagini il pulsante «allega» è disattivato e il
+suo tooltip lo spiega. Con un modello scritto a mano che non è in tabella il
+pulsante resta attivo: se il fornitore rifiuta le immagini, il pannello mostra
+il suo errore. Non verificato: per Gemini il numero massimo di immagini
+attraverso l'endpoint compatibile OpenAI (la pagina indica 3600 file per
+richiesta per l'API nativa); per Z.ai e DeepSeek un numero massimo di immagini
+per richiesta (non dichiarato). Nella scelta prudente del plugin una domanda
+porta al massimo 50 immagini (5 allegati, 10 fotogrammi per video), ognuna con
+il lato lungo di 1568 px al massimo (1024 per i fotogrammi) e in JPEG: restano
+sotto tutti i limiti documentati, compreso il tetto di 20 MB di Gemini.
+
 Con i fornitori in modalità `json_object` (DeepSeek e Z.ai) lo schema non è
 garantito: un JSON non leggibile viene richiesto una volta in più; una risposta
 leggibile ma di forma sbagliata passa dalla stessa validazione (e dallo stesso
@@ -180,15 +215,29 @@ la tua chiave. Cosa contengono dipende dall'azione (e non dal fornitore):
     limite totale»), anche per verifica e suggerimenti.
   - Immagini, audio, modelli 3D e altri file non di testo non vengono mai
     inviati (nell'elenco dei percorsi compare solo il nome).
+- **Chiedi al tutor.** La domanda, il passo corrente (se c'è un tutorial in
+  corso) e lo stato del progetto con gli script, come per la verifica di un
+  passo di codice. Se alleghi immagini, anche quelle (vedi sotto).
+- **Allegati.** Solo quelli che aggiungi tu a una domanda: screenshot o brevi
+  video della finestra principale dell'editor (quindi tutto ciò che vi è
+  visibile, compreso il testo degli script aperti) o del gioco in esecuzione,
+  oppure un'immagine PNG/JPG scelta dal disco. Un video è inviato come
+  fotogrammi a 0,5 s di distanza. Gli allegati restano solo in memoria: non
+  vengono scritti su disco, nell'avanzamento, nella cache o nell'Output, e si
+  svuotano quando arriva la risposta.
 - **Esclusi.** Le cartelle `addons` (quindi anche GUT e il plugin stesso),
   `.godot`, `.godot_ai_tutor` e `.git` non sono né elencate né lette. I file
   generati da Godot `.import` e `.uid` (e i `.tmp`) non compaiono nemmeno
   nell'elenco dei percorsi.
 
-**Consenso.** La prima volta che premi *Crea tutorial* compare una finestra:
-«Per generare i tutorial, il contenuto di questo progetto (scene, script,
-impostazioni) viene inviato ad Anthropic tramite la tua API key. Vuoi
-continuare?» (con un altro fornitore la finestra nomina la sua azienda). Il
+**Consenso.** La prima volta che premi *Crea tutorial* (o *Chiedi*) compare una finestra:
+«Per generare i tutorial e rispondere alle tue domande, il contenuto di
+questo progetto (scene, script, impostazioni) viene inviato ad Anthropic
+tramite la tua API key. Se a una domanda alleghi screenshot o video dello
+schermo dell'editor o del gioco, o immagini dal disco, vengono inviate anche
+quelle immagini. Vuoi continuare?» (con un altro fornitore la finestra nomina
+la sua azienda). Chi aveva già dato il consenso non lo deve ridare: ogni
+allegato è un gesto esplicito. Il
 consenso è separato per ogni fornitore: averlo dato ad Anthropic non vale per
 OpenAI. Con *No, non inviare* (o chiudendo la finestra) non parte nulla.
 Con *Continua* la scelta è ricordata nelle impostazioni dell'editor
@@ -219,6 +268,9 @@ pagata due volte:
   nel frattempo non è cambiato nulla (per esempio *Verifica* premuto due volte
   sullo stesso codice, o lo stesso passo richiesto dopo aver riaperto Godot).
   Basta una modifica, anche il nodo selezionato, per avere una risposta nuova.
+- **Chiedi al tutor**: una domanda senza allegati è riusata come le altre
+  (stessa domanda, stesso passo, stesso progetto). Una domanda **con allegati
+  non legge né scrive mai la cache**: le immagini non vi finiscono.
 - **Non vengono mai riusate**: la scaletta di *Crea tutorial* (riscrivere la
   stessa richiesta significa volerne un'altra) e la sua revisione dopo un
   passo saltato o fatto diversamente. Nemmeno gli errori, i rifiuti e le
@@ -275,6 +327,9 @@ README usa i nomi dei pulsanti, che sono anche i loro tooltip.
 | «i» in un cerchio | *Approfondisci* (fumetto) |
 | croce | *Chiudi* (fumetto) |
 | freccia a destra / in giù accanto a «Passi» | *Mostra tutti i passi* / *Nascondi i passi* |
+| immagine (accanto alla domanda) | *Allega*: menu con screenshot e video dell'editor e del gioco, immagine dal disco |
+| quadrato (stop) | *Ferma la registrazione* |
+| croce (su una miniatura / sulla risposta) | *Togli l'allegato* / *Chiudi la risposta* |
 
 ## Come sono scritti i testi
 
@@ -325,6 +380,44 @@ chiamata, serve API key e consenso.
   salvato nell'avanzamento del tutorial (non nella cache, e ogni richiesta è
   nuova). Se fallisce, il testo di prima resta e *Riprova* ripete la
   riformulazione.
+
+## Chiedi al tutor (domande e allegati)
+
+Sotto *Crea tutorial* il pannello ha **Chiedi al tutor**: un campo per una
+domanda libera su Godot, sul tuo progetto o su quello che vedi. È sempre
+disponibile, con o senza un tutorial in corso, anche mentre il tutor prepara
+un passo. Premi *Chiedi* (o `Invio`). La risposta compare sotto, in una scheda
+con titolo, una frase, alcuni punti e «Prova:»; resta finché non la chiudi
+(croce) o fai un'altra domanda. Non cambia il tutorial e non fa il lavoro al
+posto tuo: se chiedi il codice di un passo ti rimanda a *Suggerimento* e
+*Mostra soluzione*.
+
+**Allegati.** Il pulsante con l'immagine accanto al campo apre un menu:
+
+- *Screenshot dell'editor*: la finestra principale dell'editor;
+- *Video dell'editor (fino a 5 s)*: 2 fotogrammi al secondo, al massimo 10;
+  durante la registrazione il pannello mostra i secondi e un pulsante per
+  fermarla prima;
+- *Screenshot del gioco* e *Video del gioco (fino a 5 s)*: attivi solo mentre
+  il gioco gira avviato dall'editor;
+- *Immagine dal disco (PNG o JPG)…*.
+
+Al massimo **5 allegati** per domanda (un video conta come uno): le miniature
+compaiono sotto il campo, ognuna con una croce per toglierla, e il contatore
+`n/5`; a 5 il pulsante si disattiva. Puoi anche inviare solo gli allegati,
+senza testo: la domanda diventa «Cosa vedi e cosa devo fare?». Le immagini
+sono ridotte prima dell'invio (lato lungo 1568 px, 1024 per i fotogrammi dei
+video) e codificate in JPEG. Se la risposta non arriva (errore in rosso),
+domanda e allegati restano: premi di nuovo *Chiedi*.
+
+**Come si cattura il gioco.** Il plugin aggiunge al progetto l'autoload
+`TutorGameProbe` (`addons/godot_ai_tutor/runtime/tutor_game_probe.gd`). Quando
+il gioco parte dall'editor, lo script si collega al canale del debugger e,
+solo su richiesta del pannello, cattura l'immagine del gioco, la riduce, la
+codifica e la manda un fotogramma per messaggio. Non crea nodi, non lavora a
+ogni fotogramma e in un gioco esportato o avviato fuori dall'editor non fa
+nulla. Se il gioco si chiude durante un video si tengono i fotogrammi
+arrivati.
 
 ## Come funziona un tutorial
 
@@ -406,6 +499,14 @@ caso chiudendo Godot si perde l'avanzamento recente.
 
 ## Limiti noti
 
+- **Allegati.** Lo screenshot dell'editor è l'immagine della finestra
+  principale: finestre separate (pannelli staccati, il gioco in una sua
+  finestra) non compaiono; per il gioco usa *Screenshot del gioco*. Il gioco
+  si cattura solo se è stato avviato **dopo** che l'autoload è stato aggiunto
+  (al primo caricamento del plugin): se le voci del gioco restano disattivate
+  con il gioco aperto, fermalo e riavvialo. Un gioco senza finestra
+  (`--headless`) non produce immagini. Le catture reali non sono ancora state
+  provate a schermo (vedi `docs/manual-test.md`).
 - **Il plugin non è ancora stato verificato a schermo**, né su macOS né su
   Windows. I test automatici coprono solo la logica che non ha bisogno
   dell'interfaccia. Le verifiche da fare a mano sono in

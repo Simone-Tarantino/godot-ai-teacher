@@ -833,6 +833,64 @@ Pannello *Tutor* alla larghezza predefinita.
   di prova, non il tutorial in corso), riaprire il progetto: il passo corrente
   si legge come prima, in un unico blocco, senza errori.
 
+## Chiedi al tutor e allegati
+
+Pannello Output aperto. Dopo ogni prova: nell'Output nessun errore di script,
+nessuna chiave, nessun dato delle immagini; in `.godot_ai_tutor/` e nella
+cartella della cache nessun file nuovo con le immagini.
+
+- [ ] **Sempre disponibile.** Senza tutorial, poi con un tutorial in corso e
+  mentre il pannello dice «Attendi la risposta…»: il campo «Chiedi al tutor» e
+  *Chiedi* rispondono. Una domanda (`cos'è un nodo?`) dà una scheda con
+  titolo, frase, punti e «Prova:»; il tutorial non cambia. La croce la chiude.
+- [ ] **Autoload.** Al primo caricamento del plugin `project.godot` riceve la
+  riga `TutorGameProbe="*res://addons/godot_ai_tutor/runtime/tutor_game_probe.gd"`
+  (*Project Settings → Globals → Autoload*). Disattivando il plugin la riga
+  sparisce; riattivandolo torna.
+- [ ] **Screenshot dell'editor.** Menu con l'immagine → *Screenshot
+  dell'editor*. Atteso: compare una miniatura nitida della finestra
+  dell'editor (senza il menu aperto), il contatore dice `1/5`, il tooltip
+  della miniatura dice «Screenshot dell'editor».
+- [ ] **Video dell'editor.** *Video dell'editor (fino a 5 s)*: compaiono
+  «Registrazione: … s» e il pulsante stop; muovere qualcosa nell'editor. Dopo
+  5 s si ferma da solo con una miniatura «Video dell'editor: 10 fotogrammi».
+  Ripetere fermandolo dopo 1-2 s: meno fotogrammi.
+- [ ] **Gioco non avviato.** Le voci del gioco sono grigie con il tooltip
+  «Avvia il gioco dall'editor per catturarlo.».
+- [ ] **Screenshot e video del gioco.** Avviare una scena con F5/F6: le voci
+  del gioco si attivano. *Screenshot del gioco*: miniatura del gioco.
+  *Video del gioco*: muovere il personaggio; miniatura «Video del gioco: N
+  fotogrammi». Chiudere il gioco a metà di un video: restano i fotogrammi
+  arrivati (se almeno uno). Fermato il gioco, le voci tornano grigie.
+- [ ] **Gioco con finestra incorporata** (macOS, *Game* nell'editor) e **in
+  finestra separata**: lo screenshot del gioco funziona in entrambi i casi.
+- [ ] **Immagine dal disco.** *Immagine dal disco (PNG o JPG)…*: un PNG e un
+  JPG vanno; un file di altro tipo dà «Non riesco a leggere questa immagine:
+  scegli un file PNG o JPG.».
+- [ ] **Limite di 5.** Con 5 allegati il pulsante è grigio con il tooltip
+  «Hai già 5 allegati…»; la croce su una miniatura la toglie e lo riattiva.
+- [ ] **Invio con allegati** (per ogni fornitore che legge immagini, con un
+  modello della tabella del README): screenshot del gioco con un errore
+  visibile e la domanda `cosa vedi?`. Atteso: la risposta parla di ciò che si
+  vede; dopo la risposta campo e miniature sono vuoti. Solo allegati, senza
+  testo: risposta a «Cosa vedi e cosa devo fare?».
+- [ ] **Video al modello.** Un video del gioco di 5 s: la risposta descrive
+  un movimento (i fotogrammi sono in ordine di tempo).
+- [ ] **Nessuna cache con allegati.** La stessa domanda con lo stesso
+  screenshot due volte: due richieste (il numero di risposte in
+  *Impostazioni* non cresce). La stessa domanda senza allegati due volte: la
+  seconda arriva subito.
+- [ ] **Modello senza vista.** DeepSeek con `deepseek-v4-pro`, Z.ai con
+  `glm-5.3`: il pulsante «allega» è grigio e il tooltip nomina il modello.
+  Con un modello scritto a mano (per esempio `glm-9`) il pulsante è attivo;
+  inviando un'immagine l'errore del fornitore compare in rosso e domanda e
+  allegati restano.
+- [ ] **Consenso.** Con il consenso non ancora dato, *Chiedi* apre la
+  finestra del consenso, che nomina anche le immagini allegate; *No, non
+  inviare* non manda nulla e lo dice sotto il campo.
+- [ ] **Gioco esportato o avviato da terminale** (senza editor): nessun
+  messaggio o errore dello script del tutor nell'Output del gioco.
+
 ## Pulsanti a icona
 
 - [ ] **Icone riconoscibili.** Barra del pannello (punto di domanda, occhio
