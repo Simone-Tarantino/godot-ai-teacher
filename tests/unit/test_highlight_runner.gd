@@ -12,6 +12,7 @@ class FakeCatalog:
 class FakeOverlay:
 	signal target_clicked()
 	signal target_lost()
+	signal dismissed()
 
 	var shown: Array = []
 	var clears := 0
@@ -24,6 +25,17 @@ class FakeOverlay:
 
 	func last_text() -> String:
 		return shown[-1].text if not shown.is_empty() else ""
+
+
+class FakeOverlayWithoutDismiss:
+	signal target_clicked()
+	signal target_lost()
+
+	func show_target(_c, _r: Rect2, _t: String, _k: Array[Control]) -> void:
+		pass
+
+	func clear() -> void:
+		pass
 
 
 var catalog: FakeCatalog
@@ -202,3 +214,34 @@ func test_target_lost_with_same_target_shows_it_again() -> void:
 	overlay.target_lost.emit()
 	assert_eq(overlay.shown.size(), 2)
 	assert_eq(overlay.last_text(), "A")
+
+
+func test_dismissed_stops_and_falls_back_to_text_of_current_highlight() -> void:
+	catalog.resolvable = {"a": true, "b": true, "c": true}
+	runner.run(_three())
+	overlay.target_clicked.emit()
+	assert_eq(overlay.last_text(), "B")
+	overlay.dismissed.emit()
+	assert_eq(texts, ["B"])
+	assert_false(runner.is_polling())
+	runner.poll()
+	overlay.target_lost.emit()
+	overlay.target_clicked.emit()
+	assert_eq(overlay.shown.size(), 2, "nothing is shown again after Esc")
+	assert_eq(texts, ["B"])
+
+
+func test_dismissed_when_not_running_does_nothing() -> void:
+	overlay.dismissed.emit()
+	assert_eq(texts, [])
+
+
+func test_overlay_without_dismissed_signal_still_works() -> void:
+	var plain := FakeOverlayWithoutDismiss.new()
+	runner.setup(catalog, plain, [])
+	catalog.resolvable = {"a": true}
+	runner.run([_hl("a", "A")])
+	assert_true(runner.is_polling())
+	runner.setup(catalog, overlay, [])
+	overlay.dismissed.emit()
+	assert_eq(texts, [])

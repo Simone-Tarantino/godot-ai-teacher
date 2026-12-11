@@ -8,10 +8,12 @@ extends Control
 ## Si aggancia come figlio interno della `Window` del bersaglio (finestra
 ## principale o finestra di dialogo, incorporata o no: stesso codice). Quando
 ## il bersaglio sparisce smette subito di bloccare i click ed emette
-## `target_lost`.
+## `target_lost`. Con `Esc` la persona toglie l'evidenziazione: `dismissed`.
 
 signal target_clicked()
 signal target_lost()
+## La persona ha premuto Esc: l'evidenziazione va tolta, non rimostrata.
+signal dismissed()
 
 const ESC_HINT := "Premi Esc per togliere l'evidenziazione."
 const PADDING := 4.0
@@ -35,6 +37,12 @@ var _local_rect := Rect2()
 var _keep: Array[Control] = []
 var _cutout := Rect2()
 var _holes: Array[Rect2] = []
+var _drawn_state := []
+# AcceptDialog chiude la finestra su Esc in _input_from_window, prima che
+# l'evento arrivi a _input: finché siamo agganciati a una AcceptDialog le si
+# toglie temporaneamente la chiusura con Esc e la si ripristina al distacco.
+var _esc_dialog = null
+var _esc_dialog_prev := true
 var _bubble := PanelContainer.new()
 var _label := Label.new()
 
@@ -81,6 +89,10 @@ func show_target(control, local_rect: Rect2, text: String, keep_clickable: Array
 	_label.text = ESC_HINT if text.is_empty() else text + "\n" + ESC_HINT
 	_blocking = block_clicks_in_dialogs or win == win.get_tree().root
 	win.add_child(self, false, Node.INTERNAL_MODE_BACK)
+	if win is AcceptDialog:
+		_esc_dialog = win
+		_esc_dialog_prev = (win as AcceptDialog).dialog_close_on_escape
+		(win as AcceptDialog).dialog_close_on_escape = false
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_STOP if _blocking else MOUSE_FILTER_IGNORE
 	_active = true
@@ -121,7 +133,12 @@ func _input(event: InputEvent) -> void:
 		return
 	var key := event as InputEventKey
 	if key != null and key.pressed and not key.echo and key.keycode == KEY_ESCAPE:
-		_lose()
+		# Si consuma solo questo Esc: non deve chiudere anche la finestra di
+		# dialogo né arrivare all'editor. Gli altri tasti passano intatti.
+		var viewport := get_viewport()
+		clear()
+		viewport.set_input_as_handled()
+		dismissed.emit()
 		return
 	var mb := event as InputEventMouseButton
 	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
@@ -178,7 +195,10 @@ func _update() -> void:
 	_label.custom_minimum_size.x = minf(BUBBLE_MAX_WIDTH * _scale(), maxf(bounds.size.x - 2.0 * GAP, 1.0))
 	_bubble.reset_size()
 	_bubble.position = bubble_position(_bubble.size, cut, bounds, GAP)
-	queue_redraw()
+	var state := [_cutout, _holes.duplicate(), size, _blocking]
+	if state != _drawn_state:
+		_drawn_state = state
+		queue_redraw()
 
 
 func _lose() -> void:
@@ -200,6 +220,10 @@ func _reset() -> void:
 	_keep = []
 	_cutout = Rect2()
 	_holes.clear()
+	_drawn_state = []
+	if is_instance_valid(_esc_dialog):
+		(_esc_dialog as AcceptDialog).dialog_close_on_escape = _esc_dialog_prev
+	_esc_dialog = null
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_process(false)
 	set_process_input(false)

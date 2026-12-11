@@ -18,47 +18,103 @@ Su Windows: aprire il progetto con l'eseguibile di Godot 4.5 (`Godot.exe --path 
 Voce di prova: *Project → Tools → Tutor: prova maschera*. Evidenzia il
 pulsante "+" del pannello Scene; dopo il click, quando si apre la finestra
 *Create New Node*, evidenzia il suo campo di ricerca. Prima di ogni prova
-tenere aperto il pannello Output (in basso) per vedere eventuali errori.
+tenere aperto il pannello Output (in basso): la voce di prova vi scrive righe
+`[tutor-probe] ...` (click rilevato, bersaglio perso, evidenziazione tolta con
+Esc) e lì compaiono eventuali errori.
+
+**Tutta la sezione va ripetuta su Windows** (stessi passi; dove è indicato
+`Cmd` usare `Ctrl`). Annotare l'esito separatamente per macOS e Windows.
 
 ### Finestre separate (impostazione predefinita)
 
-- [ ] **Il ritaglio segue il pulsante.** Avviare la voce di prova. Trascinare
-  il divisore tra il pannello Scene e la vista centrale, e quello tra Scene e
-  FileSystem. Atteso: il ritaglio e il bordo restano attorno al pulsante "+"
-  mentre i pannelli si ridimensionano; il fumetto resta accanto al ritaglio,
-  tutto dentro la finestra, senza coprire il pulsante.
+- [ ] **Il ritaglio segue il pulsante.** Con la maschera attiva i divisori dei
+  pannelli sono bloccati, quindi lo spostamento del pulsante va provocato
+  dall'esterno della finestra, che la maschera non tocca. Preparazione, *prima*
+  di avviare la voce di prova: spostare il pannello Scene in uno slot sul lato
+  destro dell'editor (dal menu della scheda *Scene*, con le frecce di
+  spostamento, oppure trascinando la scheda), così la posizione del "+"
+  dipende dalla larghezza della finestra. Avviare la voce di prova, poi
+  ridimensionare la finestra dell'editor dal sistema operativo: trascinare il
+  bordo sinistro o destro della finestra; su macOS anche *Window → Zoom* dalla
+  barra dei menu in cima allo schermo; su Windows `Win+←`/`Win+→` o il
+  pulsante Ingrandisci/Ripristina della barra del titolo. Atteso: mentre la
+  finestra cambia larghezza il ritaglio e il bordo restano attorno al "+", il
+  fumetto resta accanto al ritaglio, tutto dentro la finestra, senza coprire
+  il pulsante. Alla fine rimettere la disposizione con *Editor → Editor Layout
+  → Default*.
 - [ ] **Click fuori dal ritaglio: nulla.** Con la maschera sul "+", cliccare su
   altri pulsanti, menu, sull'albero della scena e nella vista centrale. Atteso:
   non succede niente, l'editor non reagisce.
-- [ ] **Click nel ritaglio: la finestra si apre.** Cliccare il "+". Atteso: si
-  apre *Create New Node* e la maschera passa sulla nuova finestra.
+- [ ] **Click nel ritaglio: la finestra si apre.** Cliccare il "+". Atteso:
+  nell'Output `[tutor-probe] click rilevato sul pulsante +`, si apre *Create
+  New Node* e la maschera passa sulla nuova finestra.
 - [ ] **Campo di ricerca evidenziato e scrivibile.** Nella finestra *Create New
   Node* il campo di ricerca in alto è nel ritaglio, il resto della finestra è
   scurito e il fumetto è dentro la finestra. Cliccare nel campo e scrivere
   `Sprite`. Atteso: il testo compare e l'elenco si filtra; i click sull'elenco
   e sui pulsanti *Create*/*Cancel* sono bloccati.
+- [ ] **Click rilevato in una finestra nativa.** Con le finestre separate
+  *Create New Node* è una finestra del sistema operativo a sé. Cliccare nel
+  campo di ricerca evidenziato. Atteso: nell'Output `[tutor-probe] click
+  rilevato sul campo di ricerca` (una riga per click) e il campo prende il
+  focus.
+- [ ] **Menu a comparsa aperti dal controllo evidenziato.** Con la maschera sul
+  campo di ricerca, clic destro nel campo. Atteso: il menu contestuale del
+  campo (*Cut*, *Copy*, *Paste*, *Select All*...) compare sopra la parte
+  scurita, non è scurito e le sue voci si possono cliccare (provare *Select
+  All*, poi scrivere: il testo selezionato viene sostituito).
+- [ ] **Scorciatoie da tastiera fuori dal ritaglio.** Prima di avviare la voce
+  di prova cliccare un nodo nel pannello Scene (per dargli il focus) e
+  controllare che `Cmd+A` apra *Create New Node*; chiuderla. Avviare la voce
+  di prova (maschera sul "+") e premere `Cmd+A`. Atteso: *Create New Node* si
+  apre comunque (la maschera non blocca la tastiera), nell'Output non compare
+  `[tutor-probe] click rilevato`, il campo di ricerca **non** viene
+  evidenziato (la prova non avanza) e, chiusa la finestra, la maschera è
+  ancora sul "+".
 - [ ] **Chiudere la finestra con la maschera attiva.** Con la maschera sul
-  campo di ricerca, chiudere *Create New Node* (pulsante di chiusura della
-  finestra, oppure `Esc`). Atteso: la maschera sparisce, l'editor principale
-  risponde di nuovo a tutti i click, nessun errore nell'Output.
-- [ ] **`Esc` toglie la maschera.** Riavviare la voce di prova e, con la
-  maschera sul "+", premere `Esc`. Atteso: la maschera sparisce e l'editor
-  risponde di nuovo a tutti i click. Ripetere con la maschera sul campo di
-  ricerca: atteso lo stesso (la finestra può chiudersi anche lei, per via
-  dello stesso `Esc`).
+  campo di ricerca, chiudere *Create New Node* con il pulsante di chiusura
+  della barra del titolo. Atteso: nell'Output `[tutor-probe] bersaglio perso`,
+  la maschera sparisce, l'editor principale risponde di nuovo a tutti i
+  click, nessun errore nell'Output.
+- [ ] **`Esc` toglie l'evidenziazione e basta.** Avviare la voce di prova e,
+  con la maschera sul "+", premere `Esc`. Atteso: nell'Output
+  `[tutor-probe] evidenziazione tolta con Esc`, la maschera sparisce, non si
+  riattiva da sola, l'editor risponde di nuovo a tutti i click e lo stesso
+  `Esc` non produce altri effetti nell'editor. Ripetere con la maschera sul
+  campo di ricerca: atteso lo stesso, e *Create New Node* **resta aperta**;
+  un secondo `Esc` (ora senza maschera) la chiude come al solito.
+- [ ] **Fumetto con scala dell'editor sopra il 100% (HiDPI).** Impostare
+  *Editor → Editor Settings → Interface → Editor → Display Scale* a 150% e poi
+  a 200% (l'editor chiede di riavviarsi). A ogni scala avviare la voce di
+  prova più volte, guardando il primo istante in cui compare il fumetto, sia
+  sul "+" sia sul campo di ricerca. Atteso: testo leggibile e della scala
+  giusta, a capo dentro il fumetto (larghezza massima circa 320 punti × la
+  scala), fumetto tutto dentro la finestra e accanto al ritaglio già dal primo
+  fotogramma (niente fumetto stretto, tagliato o fuori posto che poi si
+  sistema). Alla fine rimettere la scala precedente.
 
 ### Single Window Mode
 
 Attivare *Editor → Editor Settings → Interface → Editor → Single Window Mode*,
 riavviare l'editor come richiesto, poi ripetere:
 
-- [ ] Il ritaglio segue il pulsante ridimensionando i pannelli.
+- [ ] Il ritaglio segue il pulsante ridimensionando la finestra dell'editor dal
+  sistema operativo, con il pannello Scene a destra (stessa preparazione di
+  sopra).
 - [ ] Click fuori dal ritaglio: nulla. Click nel ritaglio: la finestra si apre.
 - [ ] Il campo di ricerca nella finestra di dialogo è evidenziato e ci si può
   scrivere; il resto della finestra di dialogo è scurito e bloccato.
-- [ ] Chiudendo la finestra con la maschera attiva non restano blocchi né
-  errori nell'Output.
-- [ ] `Esc` toglie la maschera.
+- [ ] Il clic destro nel campo evidenziato apre il menu contestuale sopra la
+  parte scurita e le sue voci si possono cliccare.
+- [ ] Con la maschera sul campo di ricerca, il pulsante di chiusura nella barra
+  del titolo della finestra incorporata *Create New Node* funziona (la barra
+  del titolo non è coperta dalla maschera): la finestra si chiude,
+  nell'Output `[tutor-probe] bersaglio perso`, nessun blocco residuo né
+  errori.
+- [ ] `Cmd+A` con la maschera sul "+" apre *Create New Node* e la prova non
+  avanza (come sopra).
+- [ ] `Esc` toglie l'evidenziazione senza chiudere la finestra di dialogo (come
+  sopra).
 
 Alla fine disattivare di nuovo *Single Window Mode*.
 
@@ -79,11 +135,12 @@ cambio, ripetere le verifiche sulle finestre di dialogo.
 
 ### Esito
 
-Da compilare da chi esegue le verifiche.
+Da compilare da chi esegue le verifiche, una volta per macOS e una per Windows.
 
 - Data, sistema operativo, versione di Godot:
 - Esito con finestre separate:
 - Esito con Single Window Mode:
+- Esito HiDPI (150%, 200%):
 - Ripiego attivato (sì/no) e motivo:
 - Note ed errori visti nell'Output:
 

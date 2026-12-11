@@ -62,6 +62,7 @@ func _get_overlay() -> TutorOverlay:
 		_overlay = TutorOverlay.new()
 		_overlay.target_clicked.connect(_on_probe_target_clicked)
 		_overlay.target_lost.connect(_on_probe_target_lost)
+		_overlay.dismissed.connect(_on_probe_dismissed)
 	return _overlay
 
 
@@ -75,8 +76,12 @@ func _start_probe() -> void:
 
 
 func _on_probe_target_clicked() -> void:
+	# Le righe [tutor-probe] nell'Output servono alla verifica manuale.
+	if _probe_step == 3:
+		print("[tutor-probe] click rilevato sul campo di ricerca")
 	if _probe_step != 1:
 		return
+	print("[tutor-probe] click rilevato sul pulsante +")
 	_probe_step = 2
 	_overlay.clear()
 	var field := {}
@@ -101,4 +106,11 @@ func _on_probe_target_clicked() -> void:
 
 
 func _on_probe_target_lost() -> void:
+	if _probe_step != 0:
+		print("[tutor-probe] bersaglio perso")
+	_probe_step = 0
+
+
+func _on_probe_dismissed() -> void:
+	print("[tutor-probe] evidenziazione tolta con Esc")
 	_probe_step = 0

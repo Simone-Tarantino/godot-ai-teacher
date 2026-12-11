@@ -36,12 +36,14 @@ func _init() -> void:
 
 
 ## `catalog` ha `resolve(id, arg)`; `overlay` ha `show_target`, `clear` e i
-## segnali `target_clicked` e `target_lost`.
+## segnali `target_clicked` e `target_lost` (e, se c'è, `dismissed`).
 func setup(catalog, overlay, keep_clickable: Array[Control]) -> void:
 	stop()
 	if _overlay != null and _overlay != overlay and is_instance_valid(_overlay):
 		_overlay.target_clicked.disconnect(_on_target_clicked)
 		_overlay.target_lost.disconnect(_on_target_lost)
+		if _overlay.has_signal("dismissed") and _overlay.is_connected("dismissed", _on_dismissed):
+			_overlay.disconnect("dismissed", _on_dismissed)
 	_catalog = catalog
 	_overlay = overlay
 	_keep = keep_clickable.duplicate()
@@ -49,6 +51,8 @@ func setup(catalog, overlay, keep_clickable: Array[Control]) -> void:
 		_overlay.target_clicked.connect(_on_target_clicked)
 	if not _overlay.target_lost.is_connected(_on_target_lost):
 		_overlay.target_lost.connect(_on_target_lost)
+	if _overlay.has_signal("dismissed") and not _overlay.is_connected("dismissed", _on_dismissed):
+		_overlay.connect("dismissed", _on_dismissed)
 
 
 ## Riparte da capo con `highlights` (ognuno `{"target", "arg", "text"}`).
@@ -118,6 +122,17 @@ func _on_target_lost() -> void:
 	_shown_index = -1
 	_shown_control = null
 	poll()
+
+
+## La persona ha tolto l'evidenziazione con Esc: non la si rimostra, resta
+## solo il testo dell'evidenziazione corrente.
+func _on_dismissed() -> void:
+	if not _running:
+		return
+	var i := _shown_index if _shown_index >= 0 else _index
+	var text := str(_list[i].get("text", "")) if i < _list.size() else ""
+	stop()
+	text_only.emit(text)
 
 
 func _finish() -> void:
