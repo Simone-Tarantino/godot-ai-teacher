@@ -103,6 +103,11 @@ static func explain_schema() -> Dictionary:
 	return _obj({"title": _str(), "summary": _str(), "points": _arr(_str()), "try_it": _str()})
 
 
+## Risposta a «Chiedi al tutor»: la stessa forma della spiegazione di un controllo.
+static func question_schema() -> Dictionary:
+	return explain_schema()
+
+
 static func validate_outline(d: Dictionary) -> Array[String]:
 	var errors: Array[String] = []
 	var steps = d.get("steps")
@@ -206,6 +211,11 @@ static func validate_explain(d: Dictionary, deep: bool) -> Array[String]:
 	else:
 		_cap(errors, "try_it", d.try_it, MAX_POINT_CHARS)
 	return errors
+
+
+## Come una spiegazione ampia (fino a MAX_POINTS_DEEP punti).
+static func validate_question(d: Dictionary) -> Array[String]:
+	return validate_explain(d, true)
 
 
 static func validate_hint(d: Dictionary) -> Array[String]:

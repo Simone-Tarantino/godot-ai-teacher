@@ -94,6 +94,17 @@ func rephrase_step(tutorial_outline: Dictionary, step: Dictionary, comment: Stri
 		StepSchema.rephrase_schema(), _wording_errors, false, false)
 
 
+## «Chiedi al tutor»: a free question (may be empty when there are attachments), the current step
+## ({} without a tutorial), the full snapshot and the attachments (TutorAttachments). Structured like
+## `explain`. Without attachments it goes through the cache like the other calls; with attachments
+## the images go to the client and the cache is neither read nor written.
+func question(text: String, step: Dictionary, snap: Dictionary, attachments: Array) -> Dictionary:
+	var user := TutorPrompts.question_user(text, step, snap, TutorAttachments.describe(attachments))
+	var images := TutorAttachments.images(attachments)
+	return await _validated(user, StepSchema.question_schema(), StepSchema.validate_question, false,
+		images.is_empty(), ClaudeClient.ERR_UNREADABLE, images)
+
+
 # --- Call plumbing ---
 
 
@@ -107,8 +118,15 @@ static func _fail(msg: String) -> Dictionary:
 
 ## One call. A successful answer always comes back with Dictionary data ({} if it was anything else)
 ## and the client's cache "key" ("" if none), which `_reject` uses and `_done` removes.
-func _ask(user: String, schema: Dictionary, use_cache: bool) -> Dictionary:
-	var r: Variant = await _client.ask(TutorPrompts.system_prompt(TutorSettings.level()), user, schema, use_cache)
+## `images` (TutorAttachments.images) reach the client only when there are some, so clients that
+## know nothing about images keep working.
+func _ask(user: String, schema: Dictionary, use_cache: bool, images: Array = []) -> Dictionary:
+	var system := TutorPrompts.system_prompt(TutorSettings.level())
+	var r: Variant
+	if images.is_empty():
+		r = await _client.ask(system, user, schema, use_cache)
+	else:
+		r = await _client.ask(system, user, schema, false, images)
 	if not r is Dictionary:
 		return _fail(ClaudeClient.ERR_UNREADABLE)
 	if r.get("ok") != true:
@@ -140,15 +158,15 @@ func _typed(user: String, schema: Dictionary, is_well_formed: Callable, use_cach
 
 
 func _validated(user: String, schema: Dictionary, errors_of: Callable, is_step: bool, use_cache: bool,
-		fail_message := ERR_INVALID) -> Dictionary:
-	var r := await _ask(user, schema, use_cache)
+		fail_message := ERR_INVALID, images: Array = []) -> Dictionary:
+	var r := await _ask(user, schema, use_cache, images)
 	if not r.ok:
 		return r
 	var errors: Array[String] = errors_of.call(r.data)
 	if errors.is_empty():
 		return _done(r)
 	_reject(r)
-	r = await _ask(TutorPrompts.retry_user(user, r.data, errors), schema, use_cache)
+	r = await _ask(TutorPrompts.retry_user(user, r.data, errors), schema, use_cache, images)
 	if not r.ok:
 		return r
 	errors = errors_of.call(r.data)

@@ -23,7 +23,10 @@ const ERR_TOO_LONG := "La risposta era troppo lunga ed è stata interrotta. Ripr
 const ERR_UNREADABLE := "Risposta del modello non leggibile. Riprova."
 
 
-static func build_request(api_key: String, model: String, system: String, user: String, schema: Dictionary) -> Dictionary:
+## `images`: {"media_type", "data" (base64)} sent before the text, in order (TutorAttachments.images).
+## Without images the user content stays a plain string, as before images existed.
+static func build_request(api_key: String, model: String, system: String, user: String, schema: Dictionary,
+		images: Array = []) -> Dictionary:
 	var headers := PackedStringArray([
 		"content-type: application/json",
 		"x-api-key: " + api_key,
@@ -33,13 +36,22 @@ static func build_request(api_key: String, model: String, system: String, user: 
 		"model": model,
 		"max_tokens": 16000,
 		"system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
-		"messages": [{"role": "user", "content": user}],
+		"messages": [{"role": "user", "content": user if images.is_empty() else _content(user, images)}],
 		"output_config": {"effort": "medium", "format": {"type": "json_schema", "schema": schema}},
 	}
 	if model in FALLBACK_MODELS:
 		body["fallbacks"] = "default"
 		headers.append("anthropic-beta: " + BETA_FALLBACK)
 	return {"url": URL, "headers": headers, "body": JSON.stringify(body)}
+
+
+static func _content(user: String, images: Array) -> Array:
+	var parts: Array = []
+	for img in images:
+		parts.append({"type": "image", "source": {"type": "base64", "media_type": str(img.media_type),
+			"data": str(img.data)}})
+	parts.append({"type": "text", "text": user})
+	return parts
 
 
 static func _json(text: String) -> Variant:
@@ -111,7 +123,11 @@ static func cache_key(system: String, user: String, schema: Dictionary, version 
 
 ## Successful answers carry "key" (pass it to `forget` if the caller rejects the answer) and, when
 ## served from the cache, "cached": true. `use_cache` false: neither read nor write the cache.
-func ask(system: String, user: String, schema: Dictionary, use_cache := true) -> Dictionary:
+## `images` ({"media_type", "data"}, see build_request) go before the text; a request with images
+## never touches the cache (its answer has no "key"), and the images are never stored anywhere.
+func ask(system: String, user: String, schema: Dictionary, use_cache := true, images: Array = []) -> Dictionary:
+	if not images.is_empty():
+		use_cache = false
 	var cfg: Dictionary = settings_reader.call()
 	var key := str(cfg.get("api_key", "")).strip_edges()
 	if key.is_empty():
@@ -132,8 +148,8 @@ func ask(system: String, user: String, schema: Dictionary, use_cache := true) ->
 		await get_tree().process_frame
 		return {"ok": true, "data": hit, "error": "", "cached": true, "key": ckey}
 	var compat: bool = p.kind == "openai_compat"
-	var req := OpenAICompat.build_request(p, key, model, system, user, schema) if compat \
-		else build_request(key, model, system, user, schema)
+	var req := OpenAICompat.build_request(p, key, model, system, user, schema, images) if compat \
+		else build_request(key, model, system, user, schema, images)
 	# Without a schema enforced by the provider, unreadable JSON is asked for once more. Answers
 	# that parse but break the shape are TutorAI's job (validation and its own retry).
 	var tries := 2 if compat and p.json_mode == "json_object" else 1
@@ -150,7 +166,7 @@ func ask(system: String, user: String, schema: Dictionary, use_cache := true) ->
 		if r.ok or r.error != ERR_UNREADABLE:
 			break
 	if r.ok:
-		r["key"] = ckey
+		r["key"] = ckey if images.is_empty() else ""
 		if use_cache and cache != null:
 			cache.put(ckey, r.data)
 	return r

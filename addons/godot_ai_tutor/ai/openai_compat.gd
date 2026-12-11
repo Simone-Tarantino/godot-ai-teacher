@@ -12,9 +12,11 @@ const REFUSAL_REASONS := ["content_filter", "sensitive"]
 const OVERLOAD_REASONS := ["insufficient_system_resource"]
 
 
-## `provider`: an entry of TutorProviders with kind "openai_compat".
+## `provider`: an entry of TutorProviders with kind "openai_compat". `images` ({"media_type", "data"}
+## in base64) go before the text as `image_url` parts with a data URL; without images the user content
+## stays a plain string.
 static func build_request(provider: Dictionary, api_key: String, model: String, system: String, user: String,
-		schema: Dictionary) -> Dictionary:
+		schema: Dictionary, images: Array = []) -> Dictionary:
 	var headers := PackedStringArray([
 		"Content-Type: application/json",
 		"Authorization: Bearer " + api_key,
@@ -28,11 +30,19 @@ static func build_request(provider: Dictionary, api_key: String, model: String, 
 		sys += "\n\n" + JSON_INSTRUCTION % JSON.stringify(schema)
 	var body := {
 		"model": model,
-		"messages": [{"role": "system", "content": sys}, {"role": "user", "content": user}],
+		"messages": [{"role": "system", "content": sys}, {"role": "user", "content": user if images.is_empty() else _content(user, images)}],
 		"response_format": format,
 	}
 	body[str(provider.get("max_tokens_param", "max_tokens"))] = int(provider.get("max_tokens", 16000))
 	return {"url": str(provider.url), "headers": headers, "body": JSON.stringify(body)}
+
+
+static func _content(user: String, images: Array) -> Array:
+	var parts: Array = []
+	for img in images:
+		parts.append({"type": "image_url", "image_url": {"url": "data:%s;base64,%s" % [str(img.media_type), str(img.data)]}})
+	parts.append({"type": "text", "text": user})
+	return parts
 
 
 static func _fail(msg: String) -> Dictionary:
