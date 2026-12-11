@@ -25,6 +25,8 @@ const SMALL_SCALE := 0.85
 const SECTION_SCALE := 1.1
 ## Spazio in più tra le righe dei testi lunghi (RichTextLabel), per scorrerli meglio.
 const LINE_GAP := 3.0
+## Spazio in più tra un capoverso e l'altro, e tra le voci di un elenco.
+const PARAGRAPH_GAP := 8.0
 ## Quanto il testo attenuato si avvicina allo sfondo: abbastanza per distinguerlo,
 ## non tanto da perdere contrasto (circa 6:1 sul tema scuro predefinito).
 const DIM_MIX := 0.32
@@ -117,6 +119,7 @@ static func label(l: Control, p: Dictionary, role: String) -> void:
 	if l is RichTextLabel:
 		l.add_theme_font_override("bold_font", p["bold"])
 		l.add_theme_constant_override("line_separation", px(p, LINE_GAP))
+		l.add_theme_constant_override("paragraph_separation", px(p, PARAGRAPH_GAP))
 
 
 ## Riquadro con sfondo e, se `border` ha alfa, un bordo sinistro di quel colore.
