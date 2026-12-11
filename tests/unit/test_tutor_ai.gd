@@ -180,3 +180,38 @@ func _line_starting(lines: PackedStringArray, prefix: String) -> String:
 		if l.begins_with(prefix):
 			return l
 	return "no line starting with '%s'" % prefix
+
+
+# --- I3: la spiegazione di un passo di codice non dà l'algoritmo ---
+
+func test_code_step_guidance_names_pieces_not_their_order():
+	for level in TutorSettings.LEVELS:
+		var s := TutorPrompts.system_prompt(level, false)
+		assert_false(s.contains("Input.get_vector, imposta velocity"), "no reference-demo algorithm")
+		assert_false(s.contains("esempi di sintassi generici"), "no permission for syntax examples")
+		assert_false(s.contains("sono accettabili"), "no permission for syntax examples")
+		assert_string_contains(s, "Nomina i pezzi, non l'ordine in cui combinarli")
+		assert_string_contains(s, "Timer")
+
+
+# --- I4: con la barra dei menu di sistema i menu.* non sono nel catalogo ---
+
+func test_native_menu_bar_leaves_menu_targets_out_and_says_why():
+	var native := TutorPrompts.system_prompt("beginner", true)
+	var lines := native.split("\n")
+	for id in TutorIds.TARGETS:
+		var listed := _line_starting(lines, "- %s " % id).begins_with("- ")
+		assert_eq(listed, not id.begins_with("menu."), id)
+	assert_string_contains(native, "la barra dei menu è quella di sistema")
+	assert_false(native.contains("evidenzia il menu che le contiene"))
+	assert_eq(native, TutorPrompts.system_prompt("beginner", true), "byte-stable within a platform")
+
+
+func test_embedded_menu_bar_keeps_menu_targets():
+	var embedded := TutorPrompts.system_prompt("beginner", false)
+	assert_string_contains(embedded, "- menu.project ")
+	assert_string_contains(embedded, "evidenzia il menu che le contiene")
+	assert_false(embedded.contains("la barra dei menu è quella di sistema"))
+	assert_ne(embedded, TutorPrompts.system_prompt("beginner", true))
+	# Fuori dall'editor (test) la barra non è di sistema: il default è il prompt completo.
+	assert_eq(TutorPrompts.system_prompt("beginner"), embedded)

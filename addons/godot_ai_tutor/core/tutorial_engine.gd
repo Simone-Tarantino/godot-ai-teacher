@@ -37,7 +37,8 @@ var _save_failure_reported := false
 
 
 ## ai: TutorAI or anything with the same awaitable methods.
-## snapshot: object with light(), full(), extended(), read_property(n, p), reset_game_ran().
+## snapshot: object with light(), full(first_script), extended(first_script), read_property(n, p),
+## reset_game_ran().
 func setup(ai, snapshot, store_path := ProgressStore.DEFAULT_PATH) -> void:
 	_ai = ai
 	_snap = snapshot
@@ -143,7 +144,7 @@ func _do_verify() -> void:
 			else:
 				feedback.emit(result.message)
 		"code":
-			var data: Variant = _unwrap(await _ai.code_review(step, _snap.full()))
+			var data: Variant = _unwrap(await _ai.code_review(step, _full()))
 			if data == null:
 				return
 			if data.get("passed") == true:
@@ -155,7 +156,7 @@ func _do_verify() -> void:
 
 
 func _do_did_differently(description: String) -> void:
-	var data: Variant = _unwrap(await _ai.judge_different(state.current_step(), description, _snap.full()))
+	var data: Variant = _unwrap(await _ai.judge_different(state.current_step(), description, _full()))
 	if data == null:
 		return
 	if data.get("achieved") == true:
@@ -166,7 +167,7 @@ func _do_did_differently(description: String) -> void:
 
 func _do_hint() -> void:
 	var level := mini(state.hint_level + 1, 3)
-	var data: Variant = _unwrap(await _ai.hint(state.current_step(), level, _snap.full()))
+	var data: Variant = _unwrap(await _ai.hint(state.current_step(), level, _full()))
 	if data == null:
 		return
 	state.hint_level = level
@@ -175,21 +176,39 @@ func _do_hint() -> void:
 
 
 func _do_solution() -> void:
-	var ext: Dictionary = _snap.extended()
-	var omitted: Variant = ext.get("omitted", [])
-	if omitted is Array and not omitted.is_empty():
-		var names: Array[String] = []
-		for o in omitted:
-			var reason := str(o.get("reason", "")) if o is Dictionary else ""
-			var path := str(o.get("path", "")) if o is Dictionary else str(o)
-			names.append("%s (%s)" % [path, OMITTED_REASONS[reason]] if OMITTED_REASONS.has(reason) else path)
-		notice.emit(MSG_OMITTED % ", ".join(names))
+	var ext: Dictionary = _snap.extended(_script_path())
+	_report_omitted(ext)
 	var data: Variant = _unwrap(await _ai.solution(state.current_step(), ext))
 	if data != null:
 		solution_ready.emit(data)
 
 
 # --- Helpers ---
+
+
+## Snapshot with the scripts, the current step's script first; omitted files become a notice.
+func _full() -> Dictionary:
+	var snap: Dictionary = _snap.full(_script_path())
+	_report_omitted(snap)
+	return snap
+
+
+func _script_path() -> String:
+	var detail: Variant = state.current_step().get("detail", {})
+	var code: Variant = detail.get("code", {}) if detail is Dictionary else {}
+	return str(code.get("script_path", "")) if code is Dictionary else ""
+
+
+func _report_omitted(snap: Dictionary) -> void:
+	var omitted: Variant = snap.get("omitted", [])
+	if not (omitted is Array) or omitted.is_empty():
+		return
+	var names: Array[String] = []
+	for o in omitted:
+		var reason := str(o.get("reason", "")) if o is Dictionary else ""
+		var path := str(o.get("path", "")) if o is Dictionary else str(o)
+		names.append("%s (%s)" % [path, OMITTED_REASONS[reason]] if OMITTED_REASONS.has(reason) else path)
+	notice.emit(MSG_OMITTED % ", ".join(names))
 
 
 ## Runs `body` with busy set; busy is reset whatever path the body takes.

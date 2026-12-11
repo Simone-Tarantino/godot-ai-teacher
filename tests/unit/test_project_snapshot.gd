@@ -129,3 +129,78 @@ func test_settings_defaults_outside_editor():
 	assert_eq(TutorSettings.api_key(), "")
 	TutorSettings.set_model("x")
 	assert_eq(TutorSettings.model(), "claude-opus-5-5")
+
+
+# --- I6: what is sent ---
+
+func test_generated_files_are_not_listed():
+	_w("/player.gd.uid", "uid://x")
+	_w("/icon.png.import", "[remap]")
+	_w("/progress.json.tmp", "{}")
+	var files := ProjectSnapshot.list_files(D)
+	assert_has(files, "res://player.gd")
+	assert_has(files, "res://icon.png", "binary files keep their name in the list")
+	for p in ["res://player.gd.uid", "res://icon.png.import", "res://progress.json.tmp"]:
+		assert_does_not_have(files, p)
+
+
+func test_excluded_folders_are_never_listed():
+	for d in ["/.godot/imported", "/.godot_ai_tutor", "/addons/gut"]:
+		DirAccess.make_dir_recursive_absolute(D + d)
+		_w(d + "/f.gd", "x")
+	var files := ProjectSnapshot.list_files(D)
+	for p in files:
+		assert_false(p.begins_with("res://.godot") or p.begins_with("res://addons"), p)
+
+
+func _snap_at_d() -> ProjectSnapshot:
+	var s := ProjectSnapshot.new()
+	s.root_dir = D
+	return s
+
+
+func test_full_sends_scripts_only_with_caps_and_reports_omissions():
+	_w("/huge.gd", "a".repeat(ProjectSnapshot.MAX_FILE_BYTES + 1))
+	var f := _snap_at_d().full()
+	assert_eq(f.scripts["res://player.gd"], "extends Node")
+	assert_false(f.scripts.has("res://scenes/main.tscn"))
+	assert_false(f.scripts.has("res://huge.gd"))
+	assert_has(f.omitted, {"path": "res://huge.gd", "reason": "too_large"})
+
+
+func test_full_respects_the_scripts_total_and_keeps_the_step_script_first():
+	var chunk := "b".repeat(ProjectSnapshot.MAX_FILE_BYTES - 10)
+	for i in 3:
+		_w("/a%d.gd" % i, chunk)
+	_w("/zz_step.gd", chunk)
+	var f := _snap_at_d().full("res://zz_step.gd")
+	assert_true(f.scripts.has("res://zz_step.gd"), "the step's script is never the one left out")
+	var total := 0
+	for t in f.scripts.values():
+		total += t.length()
+	assert_lte(total, ProjectSnapshot.MAX_SCRIPTS_BYTES)
+	assert_true(f.omitted.any(func(o): return o.reason == "total_limit"))
+
+
+func test_extended_never_sends_scripts_twice_and_respects_the_total():
+	var e := _snap_at_d().extended()
+	assert_true(e.scripts.has("res://player.gd"))
+	assert_true(e.file_contents.has("res://scenes/main.tscn"))
+	for p in e.file_contents:
+		assert_ne(p.get_extension(), "gd", "scripts only in 'scripts'")
+	assert_false(e.file_contents.has("res://icon.png"))
+	var total := 0
+	for t in e.scripts.values() + e.file_contents.values():
+		total += t.to_utf8_buffer().size()
+	assert_lte(total, ProjectSnapshot.MAX_TOTAL_BYTES)
+
+
+func test_limits_match_the_readme():
+	var readme := FileAccess.get_file_as_string("res://README.md")
+	for n in [ProjectSnapshot.MAX_FILE_BYTES, ProjectSnapshot.MAX_SCRIPTS_BYTES, ProjectSnapshot.MAX_TOTAL_BYTES]:
+		var dotted := str(n).reverse()
+		var groups := []
+		for i in range(0, dotted.length(), 3):
+			groups.append(dotted.substr(i, 3).reverse())
+		groups.reverse()
+		assert_string_contains(readme, ".".join(groups) + " byte", "README states %d" % n)

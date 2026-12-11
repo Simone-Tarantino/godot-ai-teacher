@@ -36,18 +36,15 @@ const VALUE_TYPES := [TYPE_NIL, TYPE_BOOL, TYPE_INT, TYPE_FLOAT, TYPE_STRING, TY
 	TYPE_VECTOR2, TYPE_VECTOR2I, TYPE_VECTOR3, TYPE_VECTOR3I, TYPE_VECTOR4, TYPE_VECTOR4I,
 	TYPE_COLOR, TYPE_RECT2, TYPE_RECT2I]
 
-static var _literal: RegEx = null
-
 
 ## Parses the `value` of a property_equals check, written by the model. Only plain literals are
 ## accepted (null, true/false, numbers, quoted strings, Vector*/Color/Rect2 with numbers), so
 ## str_to_var never sees Object(...) or Resource(...) and cannot construct or load anything.
 ## Returns {"ok": bool, "value": Variant}; value is null when ok is false.
 static func parse_value(text: String) -> Dictionary:
-	if _literal == null:
-		_literal = RegEx.create_from_string("^\\s*(?:null|true|false|%s|%s|(?:%s)\\(\\s*%s(?:\\s*,\\s*%s)*\\s*\\))\\s*$"
-			% [_NUM, _STR, _CTORS, _NUM, _NUM])
-	if _literal.search(text) == null:
+	var literal := RegEx.create_from_string("^\\s*(?:null|true|false|%s|%s|(?:%s)\\(\\s*%s(?:\\s*,\\s*%s)*\\s*\\))\\s*$"
+		% [_NUM, _STR, _CTORS, _NUM, _NUM])
+	if literal.search(text) == null:
 		return {"ok": false, "value": null}
 	var value: Variant = str_to_var(text.strip_edges())
 	if typeof(value) not in VALUE_TYPES or (value == null and text.strip_edges() != "null"):

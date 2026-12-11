@@ -73,28 +73,31 @@ tua chiave. Cosa contengono dipende dall'azione:
   selezionati e se hai già avviato il gioco. Di quei file non viene inviato il
   contenuto.
 - **Verifica di un passo di codice, Suggerimento, *L'ho fatto diversamente*.**
-  Lo stato leggero più il testo di **tutti gli script `.gd`** del progetto,
-  interi. In *L'ho fatto diversamente* anche quello che scrivi nel campo.
-- **Mostra soluzione.** Lo stato precedente più il contenuto dei file di testo
-  del progetto, per dare una risposta che tocca più file. Sono inviati i file
-  con estensione `gd`, `tscn`, `tres`, `godot`, `cfg`, `gdshader`, `json`,
-  `txt`, `md` (quindi anche `project.godot`).
-  - Un file di testo sopra 200.000 byte non viene inviato.
-  - Un file che farebbe superare il totale di 1.500.000 byte viene omesso; i
-    file dopo di lui, se ci stanno ancora nel totale, vengono inviati. I file
-    sono letti nell'ordine: cartelle prima, poi i file di ogni cartella, in
-    ordine alfabetico.
+  Lo stato leggero più il testo degli script `.gd` del progetto, con un tetto:
+  - uno script sopra 100.000 byte non viene inviato;
+  - gli script insieme non superano 250.000 byte: quelli che farebbero
+    superare il totale vengono omessi. Lo script del passo di codice è letto per
+    primo, quindi non è mai lui a restare fuori per il totale.
+  In *L'ho fatto diversamente* anche quello che scrivi nel campo.
+- **Mostra soluzione.** Gli script come sopra, più il contenuto degli altri
+  file di testo del progetto, per dare una risposta che tocca più file. Sono
+  inviati i file con estensione `gd`, `tscn`, `tres`, `godot`, `cfg`,
+  `gdshader`, `json`, `txt`, `md` (quindi anche `project.godot`). Ogni script è
+  inviato una volta sola.
+  - Un file di testo sopra 100.000 byte non viene inviato.
+  - Script e altri file insieme non superano 500.000 byte: un file che farebbe
+    superare il totale viene omesso; i file dopo di lui, se ci stanno ancora,
+    vengono inviati. I file sono letti nell'ordine: cartelle prima, poi i file
+    di ogni cartella, in ordine alfabetico (gli script prima degli altri file).
   - Un file escluso è omesso per intero, mai tagliato. Il pannello ti dice
     quali file non sono stati inviati e perché («troppo grande» o «oltre il
-    limite totale»).
+    limite totale»), anche per verifica e suggerimenti.
   - Immagini, audio, modelli 3D e altri file non di testo non vengono mai
     inviati (nell'elenco dei percorsi compare solo il nome).
-- **Cartelle escluse.** `addons`, `.godot`, `.godot_ai_tutor` e `.git` non sono
-  né elencate né lette.
-
-Il limite dei 200.000 byte e del totale vale solo per *Mostra soluzione*. Gli
-script `.gd` inviati per verifica e suggerimenti non hanno un tetto di
-dimensione.
+- **Esclusi.** Le cartelle `addons` (quindi anche GUT e il plugin stesso),
+  `.godot`, `.godot_ai_tutor` e `.git` non sono né elencate né lette. I file
+  generati da Godot `.import` e `.uid` (e i `.tmp`) non compaiono nemmeno
+  nell'elenco dei percorsi.
 
 **Consenso.** La prima volta che premi *Crea tutorial* compare una finestra:
 «Per generare i tutorial, il contenuto di questo progetto (scene, script,

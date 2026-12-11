@@ -446,6 +446,13 @@ static func _in_favorites(item: TreeItem) -> bool:
 
 # --- Menu ---------------------------------------------------------------------
 
+## Vero se la barra dei menu dell'editor è quella di sistema (macOS): i menu
+## non sono controlli dell'editor e non si possono evidenziare.
+static func native_menu_bar() -> bool:
+	var bar := _unique("MenuBar") as MenuBar
+	return bar != null and bar.is_native_menu()
+
+
 ## Il titolo del menu il cui popup si chiama `popup_name` (nome interno, non
 ## tradotto). Il rettangolo si calcola come fa MenuBar e si accetta solo se la
 ## somma torna con la larghezza minima della barra. Con il menu nativo del

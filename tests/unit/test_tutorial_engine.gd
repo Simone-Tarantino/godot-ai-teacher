@@ -12,18 +12,22 @@ const OUTLINE := {"title": "Personaggio 2D", "steps": [
 class FakeSnap:
 	var snap := {"scene": {"path": "res://main.tscn", "root": {"name": "Main", "type": "Node2D", "children": []}}, "files": []}
 	var omitted: Array = []
+	var full_omitted: Array = []
 	var resets := 0
+	var first_scripts: Array = []
 
 	func light() -> Dictionary:
 		return snap.duplicate(true)
 
-	func full() -> Dictionary:
+	func full(first := "") -> Dictionary:
+		first_scripts.append(first)
 		var s := light()
 		s["scripts"] = {}
+		s["omitted"] = full_omitted
 		return s
 
-	func extended() -> Dictionary:
-		var s := full()
+	func extended(first := "") -> Dictionary:
+		var s := full(first)
 		s["file_contents"] = {}
 		s["omitted"] = omitted
 		return s
@@ -174,6 +178,15 @@ func test_solution_reports_omitted_files():
 	await engine.solution()
 	assert_eq(order, ["notice", "solution"])
 	assert_string_contains(str(get_signal_parameters(engine, "notice")[0]), "res://big.png")
+
+
+func test_code_review_sends_the_step_script_first_and_reports_omitted():
+	await _start_with(_code())
+	snap.full_omitted = [{"path": "res://enorme.gd", "reason": "too_large"}]
+	_q("code_review", _ok({"passed": false, "feedback": "manca X"}))
+	await engine.verify()
+	assert_eq(snap.first_scripts, ["res://player.gd"])
+	assert_string_contains(str(get_signal_parameters(engine, "notice")[0]), "res://enorme.gd (troppo grande)")
 
 
 func test_did_differently_achieved_revises_outline():

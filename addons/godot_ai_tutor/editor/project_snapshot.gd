@@ -5,13 +5,24 @@ extends RefCounted
 ## Instance methods need the editor; outside it `light()` yields an empty-scene snapshot.
 
 const TEXT_EXT := ["gd", "tscn", "tres", "godot", "cfg", "gdshader", "json", "txt", "md"]
+## Never listed nor read: editor caches, the plugin's own progress, every addon (GUT included), git.
 const EXCLUDE_DIRS := ["addons", ".godot", ".godot_ai_tutor", ".git"]
-const MAX_FILE_BYTES := 200_000
-const MAX_TOTAL_BYTES := 1_500_000
+## Generated next to the real files by Godot (import settings, uids) or by a save in progress:
+## no information for the tutor, so they are left out of the file list.
+const EXCLUDE_EXT := ["import", "uid", "tmp"]
+## A single text file above this is never sent (scripts and other files alike).
+const MAX_FILE_BYTES := 100_000
+## Scripts sent with code review, hints and "L'ho fatto diversamente" (full()).
+const MAX_SCRIPTS_BYTES := 250_000
+## Everything sent with "Mostra soluzione" (extended()): scripts plus the other text files.
+const MAX_TOTAL_BYTES := 500_000
 
 var main_screen := ""
-## Whether the game is running now; replaceable in tests.
-var is_playing: Callable = func() -> bool: return Engine.is_editor_hint() and EditorInterface.is_playing_scene()
+## Project folder that is read; only tests change it.
+var root_dir := "res://"
+## Tests set this to a Callable returning whether the game is running; empty = ask the editor.
+## (No default lambda: nothing GDScript-callable is left alive for the engine's shutdown.)
+var is_playing := Callable()
 var _game_ran := false
 var _was_playing := false
 
@@ -28,7 +39,8 @@ static func node_to_dict(n: Node, scene_root: Node) -> Dictionary:
 	return {"name": str(n.name), "type": n.get_class(), "script": script_path, "children": children}
 
 
-## All files under root_dir (recursive, sorted, EXCLUDE_DIRS skipped) as res:// paths relative to root_dir.
+## All files under root_dir (recursive, sorted, EXCLUDE_DIRS and EXCLUDE_EXT skipped) as res://
+## paths relative to root_dir.
 static func list_files(root_dir: String) -> Array[String]:
 	var out: Array[String] = []
 	_walk(root_dir, "", out)
@@ -46,35 +58,48 @@ static func _walk(base: String, rel: String, out: Array[String]) -> void:
 	var files := Array(DirAccess.get_files_at(dir_path))
 	files.sort()
 	for f in files:
+		if f.get_extension().to_lower() in EXCLUDE_EXT:
+			continue
 		out.append("res://" + (f if rel == "" else rel.path_join(f)))
 
 
-## Text files only; each is included whole or omitted ("too_large" / "total_limit"), never truncated.
-static func collect_files(root_dir: String, max_file := MAX_FILE_BYTES, max_total := MAX_TOTAL_BYTES) -> Dictionary:
+## Files with an extension in `exts` (text files only); each is included whole or omitted
+## ("too_large" / "total_limit"), never truncated. `first` (a res:// path) is taken before the
+## others, so the step's own script is not the one left out by the total. Returns
+## {"contents": {path: text}, "omitted": [{"path", "reason"}], "bytes": total sent}.
+static func collect_files(root_dir: String, max_file := MAX_FILE_BYTES, max_total := MAX_TOTAL_BYTES,
+		exts: Array = TEXT_EXT, first := "") -> Dictionary:
 	var contents := {}
 	var omitted: Array = []
 	var total := 0
-	for path in list_files(root_dir):
-		if path.get_extension().to_lower() not in TEXT_EXT:
+	var paths := list_files(root_dir)
+	if paths.has(first):
+		paths.erase(first)
+		paths.push_front(first)
+	for path in paths:
+		if path.get_extension().to_lower() not in exts:
 			continue
 		var real := root_dir.path_join(path.trim_prefix("res://"))
-		var text := FileAccess.get_file_as_string(real)
-		var size := text.to_utf8_buffer().size()
+		var f := FileAccess.open(real, FileAccess.READ)
+		if f == null:
+			continue
+		var size := f.get_length()  # bytes on disk: checked before reading the file
 		if size > max_file:
 			omitted.append({"path": path, "reason": "too_large"})
 		elif total + size > max_total:
 			omitted.append({"path": path, "reason": "total_limit"})
 		else:
-			contents[path] = text
+			contents[path] = f.get_as_text()
 			total += size
-	return {"contents": contents, "omitted": omitted}
+		f.close()
+	return {"contents": contents, "omitted": omitted, "bytes": total}
 
 
 ## Called every second by the plugin. `game_ran` becomes true only on a not playing -> playing
 ## transition seen after the last `reset_game_ran()`: a game still running from an earlier step
 ## does not satisfy a new "avvia il gioco" step.
 func observe_game() -> void:
-	var playing: bool = is_playing.call()
+	var playing := _playing_now()
 	if playing and not _was_playing:
 		_game_ran = true
 	_was_playing = playing
@@ -84,7 +109,13 @@ func observe_game() -> void:
 ## baseline: if the game is running now, it must be stopped and started again to count.
 func reset_game_ran() -> void:
 	_game_ran = false
-	_was_playing = is_playing.call()
+	_was_playing = _playing_now()
+
+
+func _playing_now() -> bool:
+	if is_playing.is_valid():
+		return bool(is_playing.call())
+	return Engine.is_editor_hint() and EditorInterface.is_playing_scene()
 
 
 static func _in_editor() -> bool:
@@ -109,28 +140,34 @@ func light() -> Dictionary:
 			"root": node_to_dict(root, root) if root != null else null,
 		},
 		"input_actions": _input_actions(),
-		"files": list_files("res://"),
+		"files": list_files(root_dir),
 		"main_screen": main_screen,
 		"selected": selected,
 		"game_ran": _game_ran,
 	}
 
 
-func full() -> Dictionary:
+## Light snapshot plus the scripts (.gd) under MAX_FILE_BYTES / MAX_SCRIPTS_BYTES; `first_script`
+## goes first. Scripts left out are listed in "omitted".
+func full(first_script := "") -> Dictionary:
 	var snap := light()
-	var scripts := {}
-	for path in snap.files:
-		if path.get_extension() == "gd":
-			scripts[path] = FileAccess.get_file_as_string(path)
-	snap["scripts"] = scripts
+	var c := collect_files(root_dir, MAX_FILE_BYTES, MAX_SCRIPTS_BYTES, ["gd"], first_script)
+	snap["scripts"] = c.contents
+	snap["omitted"] = c.omitted
 	return snap
 
 
-func extended() -> Dictionary:
-	var snap := full()
-	var c := collect_files("res://")
+## full() plus the other text files, within what is left of MAX_TOTAL_BYTES. Scripts are sent
+## once, in "scripts" only.
+func extended(first_script := "") -> Dictionary:
+	var snap := full(first_script)
+	var used := 0
+	for text in snap.scripts.values():
+		used += (text as String).to_utf8_buffer().size()
+	var others: Array = TEXT_EXT.filter(func(e: String) -> bool: return e != "gd")
+	var c := collect_files(root_dir, MAX_FILE_BYTES, maxi(MAX_TOTAL_BYTES - used, 0), others)
 	snap["file_contents"] = c.contents
-	snap["omitted"] = c.omitted
+	snap["omitted"] = snap.omitted + c.omitted
 	return snap
 
 

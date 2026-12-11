@@ -1,8 +1,9 @@
 class_name TutorPrompts
 extends RefCounted
 ## System prompt and per-call user messages for the tutor.
-## The system prompt depends only on the level (it is cached), so it must stay deterministic:
-## no timestamps, no per-request data, catalogs iterated in their declaration order.
+## The system prompt depends only on the level and on whether the editor uses the system menu bar
+## (both fixed on a given machine; it is cached), so it must stay deterministic: no timestamps,
+## no per-request data, catalogs iterated in their declaration order.
 
 const ARG_REQUIRED := "[arg obbligatorio]"
 const ARG_EMPTY := "[arg vuoto]"
@@ -12,10 +13,10 @@ const CHECK_NOTES := {
 	"node_exists": "Passa se nella scena aperta c'è un nodo di tipo node_type (vale anche una sua sottoclasse). Facoltativi: node_name, il nome esatto del nodo; parent_type, il tipo del genitore diretto.",
 	"script_attached": "Passa se il nodo chiamato node_name nella scena aperta ha uno script allegato, qualunque esso sia.",
 	"input_action_exists": "Passa se nella Input Map c'è l'azione action e ha almeno un tasto o evento assegnato: l'obiettivo del passo comprende quindi anche l'assegnazione del tasto.",
-	"property_equals": "Passa se la proprietà property del nodo chiamato node_name (cercato in tutta la scena aperta) vale value. value è un'espressione Godot leggibile da str_to_var: 300.0, true, Vector2(10, 20), Color(1, 0, 0, 1); le stringhe vanno tra virgolette, per esempio \"Player\". Interi e decimali sono intercambiabili e vettori e decimali si confrontano con tolleranza.",
+	"property_equals": "Passa se la proprietà property del nodo chiamato node_name (cercato in tutta la scena aperta) vale value. value è un letterale Godot: null, true o false, un numero (300, 1.5), una stringa tra virgolette doppie (\"Player\"), oppure Vector2, Vector2i, Vector3, Vector3i, Vector4, Vector4i, Color, Rect2 o Rect2i con soli numeri (Vector2(10, 20), Color(1, 0, 0, 1)); ogni altra forma viene rifiutata. Interi e decimali sono intercambiabili e vettori e decimali si confrontano con tolleranza.",
 	"file_exists": "Passa se nel progetto esiste il file path, un percorso res:// esatto (per esempio res://player.gd).",
 	"scene_saved": "Passa se la scena aperta è stata salvata almeno una volta su file. Una scena già salvata la soddisfa subito, quindi serve solo per il primo salvataggio di una scena nuova.",
-	"game_ran": "Passa se il gioco è stato avviato dopo che il passo è stato preparato.",
+	"game_ran": "Passa se il gioco viene avviato dopo che il passo è comparso; se è già in esecuzione va fermato e avviato di nuovo.",
 	"ai_code": "Solo per i passi code: verifichi tu leggendo lo script, quando la persona preme Verifica.",
 	"manual_seen": "Solo per i passi observe: la persona chiude il passo premendo «Ho visto».",
 }
@@ -26,15 +27,21 @@ const _LEVELS := {
 }
 
 
-static func system_prompt(level: String) -> String:
+const _MENU_EMBEDDED := "Le voci dei menu e dei sottomenu non sono evidenziabili. Per arrivarci evidenzia il menu che le contiene (menu.scene, menu.project) e nel text nomina la voce da scegliere, per esempio «Apri il menu Project e scegli Project Settings...»."
+const _MENU_NATIVE := "Su questo computer la barra dei menu è quella di sistema, in cima allo schermo e fuori dalla finestra dell'editor: i menu e le loro voci non sono evidenziabili e nel catalogo non ci sono. Descrivili a parole nella explanation, per esempio «Apri il menu Project nella barra in cima allo schermo e scegli Project Settings...», ed evidenzia solo i controlli successivi, dentro la finestra che si apre."
+
+
+## `native_menu`: the editor's menu bar is the system one (macOS global menu), so `menu.*` cannot
+## be highlighted and is left out of the catalog. Decided at runtime by `native_menu_bar()`.
+static func system_prompt(level: String, native_menu := native_menu_bar()) -> String:
 	return "\n\n".join([
 		_role(),
 		_language(),
 		_level(level),
 		_snapshot_help(),
-		_steps(),
+		_steps(native_menu),
 		_catalog_note(),
-		"<targets>\n%s\n</targets>" % _targets_catalog(),
+		"<targets>\n%s\n</targets>" % _targets_catalog(native_menu),
 		"<checks>\n%s\n</checks>" % _checks_catalog(),
 		_code_help(),
 		_other_tasks(),
@@ -72,7 +79,12 @@ Usa sempre i nomi reali che trovi qui: se il nodo si chiama «Giocatore» e non 
 </snapshot_help>"""
 
 
-static func _steps() -> String:
+## True when the editor's menu bar is the system one (macOS with the global menu).
+static func native_menu_bar() -> bool:
+	return Engine.is_editor_hint() and TargetCatalog.native_menu_bar()
+
+
+static func _steps(native_menu: bool) -> String:
 	return """<steps>
 Un tutorial è una scaletta di passi. Un passo è un obiettivo con un esito verificabile sul progetto, per esempio «aggiungi un nodo CharacterBody2D» o «crea l'azione move_left con il tasto freccia sinistra», non un singolo click. Il passo si chiude solo quando il plugin constata l'esito, e questo garantisce che la persona abbia fatto davvero l'azione.
 
@@ -90,7 +102,7 @@ Campi del passo dettagliato:
 
 Evidenziazioni. Un'evidenziazione sbagliata confonde più di nessuna: se non sei sicuro che un controllo esista o che sia quello giusto, ometti l'evidenziazione e spiega a parole dove si trova. Usa solo id del catalogo, mai inventati. arg è obbligatorio per gli id marcati """ + ARG_REQUIRED + """ e va lasciato "" per quelli marcati """ + ARG_EMPTY + """. Per scene_tree.node l'arg è il nome di un nodo che esiste nella fotografia o che il passo stesso crea prima di quell'evidenziazione; per inspector.property è il nome della proprietà come in Godot (position, speed); per filesystem.file un percorso res:// presente nella fotografia.
 
-Le voci dei menu e dei sottomenu non sono evidenziabili. Per arrivarci evidenzia il menu che le contiene (menu.scene, menu.project) e nel text nomina la voce da scegliere, per esempio «Apri il menu Project e scegli Project Settings...».
+""" + (_MENU_NATIVE if native_menu else _MENU_EMBEDDED) + """
 
 Verifiche. Scegli una verifica che oggi, sulla fotografia, non è ancora soddisfatta e che lo diventa proprio con l'azione del passo: il plugin la riprova ogni secondo, quindi una verifica già vera chiuderebbe il passo prima che la persona faccia qualcosa. Formula l'obiettivo del passo in modo che un controllo del catalogo possa constatarlo: quasi ogni modifica lascia una traccia (un nodo, una proprietà, un file, uno script, un'azione di input, la scena salvata, il gioco avviato).
 
@@ -102,9 +114,11 @@ static func _catalog_note() -> String:
 	return """Seguono i due cataloghi: i controlli evidenziabili (<targets>) e le verifiche disponibili (<checks>). Le descrizioni sono scritte in italiano per chi legge il codice del plugin; nei testi per la persona usa i nomi inglesi che vede nell'editor (Create New Node, Attach Node Script, Input Map, menu Scene e Project)."""
 
 
-static func _targets_catalog() -> String:
+static func _targets_catalog(native_menu: bool) -> String:
 	var lines: Array[String] = []
 	for id in TutorIds.TARGETS:
+		if native_menu and id.begins_with("menu."):
+			continue
 		var t: Dictionary = TutorIds.TARGETS[id]
 		lines.append("- %s %s %s" % [id, ARG_REQUIRED if t["arg"] else ARG_EMPTY, t["desc"]])
 	return "\n".join(lines)
@@ -122,10 +136,10 @@ static func _checks_catalog() -> String:
 static func _code_help() -> String:
 	return """<code_steps>
 Nei passi code la persona scrive il codice da sé. Il passo presuppone che lo script esista e sia allegato al nodo giusto: se non è così, quello è un passo action precedente (verifica script_attached o file_exists).
-- explanation descrive cosa deve fare il codice, in quale script, e quali funzioni, proprietà o concetti di Godot servono e perché (per esempio: in _physics_process leggi la direzione con Input.get_vector, imposta velocity e chiama move_and_slide). Non contiene il codice risolutivo, nemmeno a pezzi: scoprire come combinarli è proprio ciò che si impara. Brevi esempi di sintassi generici, non legati alla soluzione, sono accettabili quando aiutano a capire un concetto.
+- explanation descrive COSA deve fare il codice e in quale script, e nomina le funzioni, proprietà o concetti di Godot da cercare nella documentazione, dicendo a cosa serve ciascuno. Nomina i pezzi, non l'ordine in cui combinarli: niente codice, nemmeno a pezzi o come esempio di sintassi, niente pseudocodice e nessuna sequenza di operazioni o algoritmo, perché scoprire come metterli insieme è proprio ciò che si impara. La struttura arriva solo con il suggerimento di livello 2, se la persona lo chiede. Esempio, per un'etichetta che mostra un conto alla rovescia: «Lo script di Countdown deve far scendere di uno il numero mostrato dalla Label ogni secondo, fino a zero. Cerca nella documentazione il nodo Timer con il suo segnale timeout e la proprietà text di Label.» Non: «collega timeout a una funzione che decrementa una variabile e la scrive in text», perché quella è già la soluzione.
 - code.script_path è il percorso res:// dello script (termina con .gd).
 - code.goal è il risultato atteso, in una o due frasi verificabili leggendo lo script: è il criterio con cui verrà giudicato.
-- code.concepts elenca i nomi esatti di classi, funzioni e proprietà di Godot coinvolti (Input.get_vector, move_and_slide, CharacterBody2D.velocity): il plugin li usa per rimandare alla documentazione integrata.
+- code.concepts elenca i nomi esatti di classi, funzioni e proprietà di Godot coinvolti (nell'esempio: Timer, Timer.timeout, Label.text), senza indicare come combinarli: il plugin li usa per rimandare alla documentazione integrata.
 </code_steps>"""
 
 
