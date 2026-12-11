@@ -1,0 +1,146 @@
+class_name TutorChecks
+extends RefCounted
+## Deterministic checks of a tutorial step's goal against the lightweight project snapshot.
+## `run` never errors: anything missing or invalid yields passed = false with a message.
+
+
+static func run(check: Dictionary, snap: Dictionary, read_property: Callable) -> Dictionary:
+	match str(check.get("type", "")):
+		"node_exists":
+			return _node_exists(check, snap)
+		"script_attached":
+			return _script_attached(check, snap)
+		"input_action_exists":
+			return _input_action_exists(check, snap)
+		"property_equals":
+			return _property_equals(check, snap, read_property)
+		"file_exists":
+			return _file_exists(check, snap)
+		"scene_saved":
+			return _scene_saved(snap)
+		"game_ran":
+			if snap.get("game_ran", false) == true:
+				return _ok("Il gioco è stato avviato.")
+			return _fail("Non hai ancora avviato il gioco: premi il pulsante Play.")
+		"ai_code", "manual_seen":
+			return _fail("Questo passo non si può verificare automaticamente.")
+		_:
+			return _fail("Tipo di verifica sconosciuto.")
+
+
+static func _ok(message: String) -> Dictionary:
+	return {"passed": true, "message": message}
+
+
+static func _fail(message: String) -> Dictionary:
+	return {"passed": false, "message": message}
+
+
+static func _root(snap: Dictionary) -> Variant:
+	var scene: Variant = snap.get("scene", null)
+	if not (scene is Dictionary):
+		return null
+	var root: Variant = scene.get("root", null)
+	return root if root is Dictionary else null
+
+
+## Depth-first search; `pred` is called with (node, parent) where parent is null for the root.
+static func _find(node: Dictionary, pred: Callable, parent: Variant = null) -> Variant:
+	if pred.call(node, parent):
+		return node
+	var children: Variant = node.get("children", [])
+	if children is Array:
+		for child in children:
+			if child is Dictionary:
+				var found: Variant = _find(child, pred, node)
+				if found != null:
+					return found
+	return null
+
+
+static func _type_matches(node_type: String, wanted: String) -> bool:
+	return node_type == wanted or (ClassDB.class_exists(node_type) and ClassDB.is_parent_class(node_type, wanted))
+
+
+static func _node_exists(check: Dictionary, snap: Dictionary) -> Dictionary:
+	var root: Variant = _root(snap)
+	if root == null:
+		return _fail("Non c'è nessuna scena aperta: creane o aprine una.")
+	var node_type := str(check.get("node_type", ""))
+	var node_name := str(check.get("node_name", ""))
+	var parent_type := str(check.get("parent_type", ""))
+	var pred := func(node: Dictionary, parent: Variant) -> bool:
+		if node_type != "" and not _type_matches(str(node.get("type", "")), node_type):
+			return false
+		if node_name != "" and str(node.get("name", "")) != node_name:
+			return false
+		if parent_type != "":
+			if not (parent is Dictionary) or not _type_matches(str(parent.get("type", "")), parent_type):
+				return false
+		return true
+	if _find(root, pred) != null:
+		return _ok("Il nodo c'è.")
+	var what := "un nodo %s" % node_type if node_type != "" else "un nodo"
+	if node_name != "":
+		what += " chiamato «%s»" % node_name
+	if parent_type != "":
+		what += " dentro un nodo %s" % parent_type
+	return _fail("Nella scena manca %s." % what)
+
+
+static func _script_attached(check: Dictionary, snap: Dictionary) -> Dictionary:
+	var root: Variant = _root(snap)
+	if root == null:
+		return _fail("Non c'è nessuna scena aperta: creane o aprine una.")
+	var node_name := str(check.get("node_name", ""))
+	var node: Variant = _find(root, func(n: Dictionary, _p) -> bool: return str(n.get("name", "")) == node_name)
+	if node == null:
+		return _fail("Nella scena non c'è nessun nodo chiamato «%s»." % node_name)
+	if str(node.get("script", "")) == "":
+		return _fail("Il nodo «%s» non ha ancora uno script allegato." % node_name)
+	return _ok("Lo script è allegato.")
+
+
+static func _input_action_exists(check: Dictionary, snap: Dictionary) -> Dictionary:
+	var action := str(check.get("action", ""))
+	var actions: Variant = snap.get("input_actions", {})
+	if not (actions is Dictionary) or not actions.has(action):
+		return _fail("Nella Mappa input non c'è ancora l'azione «%s»." % action)
+	if int(actions[action]) < 1:
+		return _fail("L'azione «%s» esiste ma non ha ancora nessun tasto assegnato." % action)
+	return _ok("L'azione c'è.")
+
+
+static func _property_equals(check: Dictionary, snap: Dictionary, read_property: Callable) -> Dictionary:
+	var node_name := str(check.get("node_name", ""))
+	var property := str(check.get("property", ""))
+	if _root(snap) == null:
+		return _fail("Non c'è nessuna scena aperta: creane o aprine una.")
+	if not read_property.is_valid():
+		return _fail("Non riesco a leggere le proprietà dei nodi in questo momento.")
+	var expected: Variant = str_to_var(str(check.get("value", "")))
+	if expected == null and str(check.get("value", "")).strip_edges() != "null":
+		return _fail("Il valore atteso «%s» non è valido." % str(check.get("value", "")))
+	var actual: Variant = read_property.call(node_name, property)
+	if actual == null:
+		return _fail("Non trovo la proprietà «%s» sul nodo «%s»." % [property, node_name])
+	if typeof(actual) != typeof(expected) or actual != expected:
+		return _fail("La proprietà «%s» di «%s» non ha ancora il valore richiesto." % [property, node_name])
+	return _ok("La proprietà ha il valore giusto.")
+
+
+static func _file_exists(check: Dictionary, snap: Dictionary) -> Dictionary:
+	var path := str(check.get("path", ""))
+	var files: Variant = snap.get("files", [])
+	if files is Array and path in files:
+		return _ok("Il file c'è.")
+	return _fail("Il file %s non esiste ancora." % path)
+
+
+static func _scene_saved(snap: Dictionary) -> Dictionary:
+	var scene: Variant = snap.get("scene", null)
+	var path := str(scene.get("path", "")) if scene is Dictionary else ""
+	var files: Variant = snap.get("files", [])
+	if path != "" and files is Array and path in files:
+		return _ok("La scena è salvata.")
+	return _fail("La scena non è ancora salvata: premi Ctrl+S (Cmd+S su Mac).")

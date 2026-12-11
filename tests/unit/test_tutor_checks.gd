@@ -1,0 +1,66 @@
+extends GutTest
+func _snap(root = null) -> Dictionary:
+	return {"scene": {"path": "", "root": root}, "input_actions": {}, "files": [],
+		"main_screen": "2D", "selected": [], "game_ran": false}
+func _chk(type: String, o := {}) -> Dictionary:
+	var c := {"type": type, "node_type": "", "node_name": "", "parent_type": "",
+		"action": "", "property": "", "value": "", "path": ""}
+	c.merge(o, true)
+	return c
+func _run(c, s, rp := func(_n, _p): return null) -> bool:
+	return TutorChecks.run(c, s, rp).passed
+func _tree() -> Dictionary:
+	return {"name": "Main", "type": "Node2D", "script": "", "children": [
+		{"name": "Player", "type": "CharacterBody2D", "script": "res://player.gd", "children": []}]}
+
+func test_no_scene_open_fails_with_message():
+	var r := TutorChecks.run(_chk("node_exists", {"node_type": "Node2D"}), _snap(), Callable())
+	assert_false(r.passed)
+	assert_ne(r.message, "")
+func test_node_exists_by_type_matches_subclass():
+	assert_true(_run(_chk("node_exists", {"node_type": "PhysicsBody2D"}), _snap(_tree())))
+func test_node_exists_with_name_and_parent():
+	assert_true(_run(_chk("node_exists", {"node_type": "CharacterBody2D", "node_name": "Player", "parent_type": "Node2D"}), _snap(_tree())))
+	assert_false(_run(_chk("node_exists", {"node_type": "CharacterBody2D", "node_name": "Hero"}), _snap(_tree())))
+func test_script_attached():
+	assert_true(_run(_chk("script_attached", {"node_name": "Player"}), _snap(_tree())))
+	assert_false(_run(_chk("script_attached", {"node_name": "Main"}), _snap(_tree())))
+func test_input_action_needs_at_least_one_event():
+	var s := _snap()
+	s.input_actions = {"move_left": 1, "empty": 0}
+	assert_true(_run(_chk("input_action_exists", {"action": "move_left"}), s))
+	assert_false(_run(_chk("input_action_exists", {"action": "empty"}), s))
+	assert_false(_run(_chk("input_action_exists", {"action": "jump"}), s))
+func test_property_equals_uses_reader_and_str_to_var():
+	var rp := func(n, p): return Vector2(10, 20) if n == "Player" and p == "position" else null
+	assert_true(_run(_chk("property_equals", {"node_name": "Player", "property": "position", "value": "Vector2(10, 20)"}), _snap(_tree()), rp))
+	assert_false(_run(_chk("property_equals", {"node_name": "Ghost", "property": "position", "value": "Vector2(10, 20)"}), _snap(_tree()), rp))
+func test_file_exists_scene_saved_game_ran():
+	var s := _snap(_tree())
+	s.files = ["res://main.tscn"]
+	assert_true(_run(_chk("file_exists", {"path": "res://main.tscn"}), s))
+	assert_false(_run(_chk("scene_saved"), s))
+	s.scene.path = "res://main.tscn"
+	assert_true(_run(_chk("scene_saved"), s))
+	assert_false(_run(_chk("game_ran"), s))
+	s.game_ran = true
+	assert_true(_run(_chk("game_ran"), s))
+func test_unknown_and_non_deterministic_types_fail():
+	for t in ["ai_code", "manual_seen", "bogus"]:
+		assert_false(_run(_chk(t), _snap(_tree())))
+
+# Robustness: never error, always a message.
+func test_robust_to_missing_keys_and_bad_inputs():
+	var rp_bad := Callable()
+	for c in [{}, {"type": "node_exists"}, {"type": "property_equals"}, {"type": "script_attached"}]:
+		var r := TutorChecks.run(c, {}, rp_bad)
+		assert_false(r.passed)
+		assert_ne(r.message, "")
+	var r2 := TutorChecks.run(_chk("property_equals", {"node_name": "Player", "property": "position", "value": "Vector2(10, 20)"}), _snap(_tree()), Callable())
+	assert_false(r2.passed)
+	assert_ne(r2.message, "")
+func test_property_equals_unparsable_value_fails():
+	var rp := func(_n, _p): return 5
+	var r := TutorChecks.run(_chk("property_equals", {"node_name": "Player", "property": "x", "value": "Vector2(("}), _snap(_tree()), rp)
+	assert_false(r.passed)
+	assert_ne(r.message, "")
