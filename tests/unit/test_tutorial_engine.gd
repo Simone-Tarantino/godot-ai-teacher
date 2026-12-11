@@ -1,0 +1,302 @@
+extends GutTest
+
+const P := "user://engine_test/progress.json"
+const MSG_REVISE_FAILED := "Non sono riuscito ad aggiornare la scaletta; continuo con quella attuale."
+const MSG_CORRUPT := "L'avanzamento salvato non era leggibile: si riparte da zero."
+const OUTLINE := {"title": "Personaggio 2D", "steps": [
+	{"id": "a", "title": "Aggiungi il nodo", "learn": "nodi"},
+	{"id": "b", "title": "Scrivi lo script", "learn": "script"},
+	{"id": "c", "title": "Guarda l'Output", "learn": "output"}]}
+
+
+class FakeSnap:
+	var snap := {"scene": {"path": "res://main.tscn", "root": {"name": "Main", "type": "Node2D", "children": []}}, "files": []}
+	var omitted: Array = []
+	var resets := 0
+
+	func light() -> Dictionary:
+		return snap.duplicate(true)
+
+	func full() -> Dictionary:
+		var s := light()
+		s["scripts"] = {}
+		return s
+
+	func extended() -> Dictionary:
+		var s := full()
+		s["file_contents"] = {}
+		s["omitted"] = omitted
+		return s
+
+	func read_property(_node_name: String, _property: String) -> Variant:
+		return null
+
+	func reset_game_ran() -> void:
+		resets += 1
+
+
+var ai: FakeAI
+var snap: FakeSnap
+var engine: TutorialEngine
+
+
+func _ok(data: Dictionary) -> Dictionary:
+	return {"ok": true, "data": data, "error": ""}
+
+
+func _detail(kind: String, check: Dictionary) -> Dictionary:
+	return {"explanation": "spiegazione", "kind": kind, "highlights": [], "check": check,
+		"code": {"script_path": "res://player.gd" if kind == "code" else "", "goal": "", "concepts": []}}
+
+
+func _action() -> Dictionary:
+	return _detail("action", {"type": "node_exists", "node_name": "Player"})
+
+
+func _code() -> Dictionary:
+	return _detail("code", {"type": "ai_code"})
+
+
+func _observe() -> Dictionary:
+	return _detail("observe", {"type": "manual_seen"})
+
+
+func _q(method: String, response: Dictionary) -> void:
+	if not ai.responses.has(method):
+		ai.responses[method] = []
+	ai.responses[method].append(response)
+
+
+func _start_with(first_detail: Dictionary, outline := OUTLINE) -> void:
+	_q("outline", _ok(outline))
+	_q("step_detail", _ok(first_detail))
+	await engine.start("voglio un personaggio che salta")
+
+
+func _add_player() -> void:
+	snap.snap.scene.root.children.append({"name": "Player", "type": "CharacterBody2D", "children": []})
+
+
+func _last_step_id() -> String:
+	return get_signal_parameters(engine, "step_ready", -1)[0].id
+
+
+func before_each() -> void:
+	ProgressStore.clear(P)
+	ai = FakeAI.new()
+	snap = FakeSnap.new()
+	engine = add_child_autofree(TutorialEngine.new())
+	engine.setup(ai, snap, P)
+	watch_signals(engine)
+
+
+func after_all() -> void:
+	ProgressStore.clear(P)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(P.get_base_dir().path_join(".gdignore")))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(P.get_base_dir()))
+
+
+func test_start_emits_outline_and_first_step():
+	await _start_with(_action())
+	assert_signal_emitted(engine, "outline_changed")
+	assert_signal_emitted(engine, "step_ready")
+	assert_eq(_last_step_id(), "a")
+	assert_true(FileAccess.file_exists(P))
+	assert_eq(snap.resets, 1)
+	assert_false(engine.busy)
+
+
+func test_tick_closes_action_step_when_check_passes():
+	await _start_with(_action())
+	await engine.tick()
+	assert_signal_not_emitted(engine, "step_closed")
+	assert_signal_not_emitted(engine, "feedback")
+	assert_eq(engine.state.current, 0)
+	_add_player()
+	_q("step_detail", _ok(_code()))
+	await engine.tick()
+	assert_signal_emitted_with_parameters(engine, "step_closed", ["done"])
+	assert_signal_emit_count(engine, "step_ready", 2)
+	assert_eq(_last_step_id(), "b")
+
+
+func test_verify_emits_feedback_when_check_fails():
+	await _start_with(_action())
+	await engine.verify()
+	assert_signal_emitted(engine, "feedback")
+	assert_ne(str(get_signal_parameters(engine, "feedback")[0]), "")
+	assert_eq(engine.state.current, 0)
+
+
+func test_code_step_review_fail_then_pass():
+	await _start_with(_code())
+	_q("code_review", _ok({"passed": false, "feedback": "manca X"}))
+	await engine.verify()
+	assert_signal_emitted_with_parameters(engine, "feedback", ["manca X"])
+	assert_eq(engine.state.current, 0)
+	_q("code_review", _ok({"passed": true, "feedback": ""}))
+	_q("step_detail", _ok(_observe()))
+	await engine.verify()
+	assert_signal_emitted_with_parameters(engine, "step_closed", ["done"])
+	assert_eq(engine.state.steps[0].status, "done")
+
+
+func test_hint_levels_progress_and_cap_at_three():
+	await _start_with(_code())
+	for i in 4:
+		_q("hint", _ok({"text": "indizio %d" % i}))
+	for i in 4:
+		await engine.hint()
+	var levels := []
+	for i in 4:
+		levels.append(get_signal_parameters(engine, "hint_ready", i)[0])
+	assert_eq(levels, [1, 2, 3, 3])
+
+
+func test_hint_and_solution_ignored_on_action_step():
+	await _start_with(_action())
+	var before := ai.calls.size()
+	await engine.hint()
+	await engine.solution()
+	assert_eq(ai.calls.size(), before)
+	assert_signal_not_emitted(engine, "hint_ready")
+	assert_signal_not_emitted(engine, "solution_ready")
+
+
+func test_solution_reports_omitted_files():
+	await _start_with(_code())
+	snap.omitted = [{"path": "res://big.png", "reason": "too_large"}]
+	_q("solution", _ok({"files": [], "notes": "note"}))
+	var order := []
+	engine.notice.connect(func(_t): order.append("notice"))
+	engine.solution_ready.connect(func(_d): order.append("solution"))
+	await engine.solution()
+	assert_eq(order, ["notice", "solution"])
+	assert_string_contains(str(get_signal_parameters(engine, "notice")[0]), "res://big.png")
+
+
+func test_did_differently_achieved_revises_outline():
+	await _start_with(_action())
+	_q("judge_different", _ok({"achieved": true, "feedback": "va bene"}))
+	_q("revise_outline", _ok({"steps": [{"id": "x", "title": "Nuovo", "learn": "altro"}]}))
+	_q("step_detail", _ok(_observe()))
+	await engine.did_differently("ho usato un Area2D")
+	assert_signal_emitted_with_parameters(engine, "step_closed", ["done_differently"])
+	assert_eq(engine.state.steps.size(), 2)
+	assert_eq(engine.state.steps[1].id, "x")
+	assert_signal_emit_count(engine, "outline_changed", 2)
+	assert_eq(_last_step_id(), "x")
+
+
+func test_did_differently_not_achieved_keeps_step():
+	await _start_with(_action())
+	_q("judge_different", _ok({"achieved": false, "feedback": "manca il nodo"}))
+	await engine.did_differently("ho fatto altro")
+	assert_signal_emitted_with_parameters(engine, "feedback", ["manca il nodo"])
+	assert_eq(engine.state.current, 0)
+	assert_false(ai.calls.has("revise_outline"))
+
+
+func test_skip_marks_skipped_and_revises():
+	await _start_with(_action())
+	_q("revise_outline", _ok({"steps": [{"id": "x", "title": "Nuovo", "learn": "altro"}]}))
+	_q("step_detail", _ok(_observe()))
+	await engine.skip()
+	assert_signal_emitted_with_parameters(engine, "step_closed", ["skipped"])
+	assert_eq(engine.state.steps[0].status, "skipped")
+	assert_true(ai.calls.has("revise_outline"))
+	assert_eq(engine.state.steps[1].id, "x")
+
+
+func test_revise_failure_keeps_outline_and_notifies():
+	await _start_with(_action())
+	_q("step_detail", _ok(_code()))
+	await engine.skip()
+	assert_signal_emitted_with_parameters(engine, "notice", [MSG_REVISE_FAILED])
+	assert_signal_not_emitted(engine, "error")
+	var ids := []
+	for s in engine.state.steps:
+		ids.append(s.id)
+	assert_eq(ids, ["a", "b", "c"])
+	assert_eq(engine.state.current, 1)
+	assert_eq(_last_step_id(), "b")
+
+
+func test_observed_only_closes_observe_steps():
+	await _start_with(_action())
+	await engine.observed()
+	assert_signal_not_emitted(engine, "step_closed")
+	_add_player()
+	_q("step_detail", _ok(_observe()))
+	await engine.tick()
+	_q("step_detail", _ok(_code()))
+	await engine.observed()
+	assert_signal_emitted_with_parameters(engine, "step_closed", ["seen"])
+	assert_eq(engine.state.steps[1].status, "seen")
+	assert_eq(engine.state.current, 2)
+
+
+func test_ai_error_on_step_detail_keeps_state_and_retries():
+	_q("outline", _ok(OUTLINE))
+	await engine.start("voglio un personaggio")
+	assert_signal_emitted(engine, "error")
+	assert_false(engine.busy)
+	assert_not_null(engine.state)
+	assert_eq(engine.state.current, 0)
+	assert_signal_not_emitted(engine, "step_ready")
+	assert_true(FileAccess.file_exists(P))
+	_q("step_detail", _ok(_action()))
+	await engine.verify()
+	assert_signal_emitted(engine, "step_ready")
+	assert_eq(_last_step_id(), "a")
+
+
+func test_finish_clears_progress_and_emits_finished():
+	await _start_with(_observe(), {"title": "Breve", "steps": [{"id": "a", "title": "Guarda", "learn": ""}]})
+	assert_true(FileAccess.file_exists(P))
+	await engine.observed()
+	assert_signal_emitted_with_parameters(engine, "step_closed", ["seen"])
+	assert_signal_emitted(engine, "finished")
+	assert_false(FileAccess.file_exists(P))
+	assert_true(engine.state.is_finished())
+
+
+func test_resume_restores_current_step():
+	await _start_with(_action())
+	_add_player()
+	_q("step_detail", _ok(_code()))
+	await engine.tick()
+	var ai2 := FakeAI.new()
+	var engine2: TutorialEngine = add_child_autofree(TutorialEngine.new())
+	engine2.setup(ai2, snap, P)
+	watch_signals(engine2)
+	var ok: bool = await engine2.resume()
+	assert_true(ok)
+	assert_signal_emitted(engine2, "outline_changed")
+	assert_signal_emitted(engine2, "step_ready")
+	assert_eq(get_signal_parameters(engine2, "step_ready")[0].id, "b")
+	assert_eq(engine2.state.current, 1)
+	assert_false(ai2.calls.has("outline"))
+
+
+func test_resume_with_corrupt_file_notifies_and_returns_false():
+	DirAccess.make_dir_recursive_absolute(P.get_base_dir())
+	var f := FileAccess.open(P, FileAccess.WRITE)
+	f.store_string("{non è json")
+	f.close()
+	var ok: bool = await engine.resume()
+	assert_false(ok)
+	assert_signal_emitted_with_parameters(engine, "notice", [MSG_CORRUPT])
+	assert_null(engine.state)
+
+
+func test_calls_ignored_while_busy():
+	await _start_with(_code())
+	_q("code_review", _ok({"passed": false, "feedback": "manca X"}))
+	_q("code_review", _ok({"passed": false, "feedback": "manca Y"}))
+	engine.verify()
+	assert_true(engine.busy)
+	await engine.verify()
+	await wait_until(func(): return not engine.busy, 2)
+	assert_eq(ai.calls.count("code_review"), 1)
+	assert_signal_emit_count(engine, "feedback", 1)

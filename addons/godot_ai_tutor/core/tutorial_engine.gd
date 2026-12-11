@@ -1,0 +1,283 @@
+class_name TutorialEngine
+extends Node
+## Drives a tutorial: asks the AI for the outline and for each step's detail, verifies steps on the
+## project, saves progress. It never does the work for the learner and never writes project files:
+## its only write is the progress file at `store_path`, through ProgressStore.
+## Every public method is awaitable and is ignored while `busy`.
+
+const MSG_OBSERVE := "Quando hai guardato, premi \"Ho visto\"."
+const MSG_REVISE_FAILED := "Non sono riuscito ad aggiornare la scaletta; continuo con quella attuale."
+const MSG_CORRUPT := "L'avanzamento salvato non era leggibile: si riparte da zero."
+const MSG_OMITTED := "Questi file non sono stati inviati a Claude: %s."
+const MSG_UNKNOWN_ERROR := "Errore sconosciuto."
+const OMITTED_REASONS := {"too_large": "troppo grande", "total_limit": "oltre il limite totale"}
+
+signal busy_changed(busy: bool)
+## `state` is null after abandon().
+signal outline_changed(state: TutorialState)
+## `step` is the state's step Dictionary: {"id", "title", "learn", "status", "detail"}, where
+## `detail` is the AI's detailed step {explanation, kind, highlights, check, code}.
+signal step_ready(step: Dictionary)
+signal step_closed(status: String)
+signal feedback(text: String)
+signal hint_ready(level: int, text: String)
+signal solution_ready(data: Dictionary)
+signal error(message: String)
+signal finished()
+signal notice(text: String)
+
+var state: TutorialState
+var busy := false
+
+var _ai
+var _snap
+var _store_path := ProgressStore.DEFAULT_PATH
+
+
+## ai: TutorAI or anything with the same awaitable methods.
+## snapshot: object with light(), full(), extended(), read_property(n, p), reset_game_ran().
+func setup(ai, snapshot, store_path := ProgressStore.DEFAULT_PATH) -> void:
+	_ai = ai
+	_snap = snapshot
+	_store_path = store_path
+
+
+# --- Public actions ---
+
+
+func start(request: String) -> void:
+	if busy or request.strip_edges() == "":
+		return
+	await _run(_do_start.bind(request))
+
+
+## Restores saved progress. Returns true when a tutorial was restored.
+func resume() -> bool:
+	if busy:
+		return false
+	var loaded := ProgressStore.load_state(_store_path)
+	if loaded.corrupt:
+		ProgressStore.clear(_store_path)
+		notice.emit(MSG_CORRUPT)
+		return false
+	if loaded.state == null:
+		return false
+	state = loaded.state
+	outline_changed.emit(state)
+	if state.is_finished():
+		_finish()
+	elif _kind() == "":
+		await _run(_detail_current)
+	else:
+		step_ready.emit(state.current_step())
+	return true
+
+
+## Cheap; called every second. Closes an `action` step whose check passes, silently otherwise.
+func tick() -> void:
+	if busy or not _active() or _kind() != "action" or not _check().passed:
+		return
+	await _run(_close.bind("done", false))
+
+
+func verify() -> void:
+	if busy or not _active():
+		return
+	await _run(_do_verify)
+
+
+func observed() -> void:
+	if busy or not _active() or _kind() != "observe":
+		return
+	await _run(_close.bind("seen", false))
+
+
+func did_differently(description: String) -> void:
+	if busy or not _active():
+		return
+	await _run(_do_did_differently.bind(description))
+
+
+func skip() -> void:
+	if busy or not _active():
+		return
+	await _run(_close.bind("skipped", true))
+
+
+func hint() -> void:
+	if busy or not _active() or _kind() != "code":
+		return
+	await _run(_do_hint)
+
+
+func solution() -> void:
+	if busy or not _active() or _kind() != "code":
+		return
+	await _run(_do_solution)
+
+
+func abandon() -> void:
+	if busy:
+		return
+	state = null
+	ProgressStore.clear(_store_path)
+	outline_changed.emit(null)
+
+
+# --- Bodies run under busy ---
+
+
+func _do_start(request: String) -> void:
+	var data: Variant = _unwrap(await _ai.outline(request, _snap.light()))
+	if data == null:
+		return
+	state = TutorialState.from_outline(request, data)
+	_save()
+	outline_changed.emit(state)
+	await _advance()
+
+
+func _do_verify() -> void:
+	var step := state.current_step()
+	match _kind():
+		"":
+			await _detail_current()
+		"action":
+			var result := _check()
+			if result.passed:
+				await _close("done", false)
+			else:
+				feedback.emit(result.message)
+		"code":
+			var data: Variant = _unwrap(await _ai.code_review(step, _snap.full()))
+			if data == null:
+				return
+			if data.get("passed") == true:
+				await _close("done", false)
+			else:
+				feedback.emit(str(data.get("feedback", "")))
+		"observe":
+			feedback.emit(MSG_OBSERVE)
+
+
+func _do_did_differently(description: String) -> void:
+	var data: Variant = _unwrap(await _ai.judge_different(state.current_step(), description, _snap.full()))
+	if data == null:
+		return
+	if data.get("achieved") == true:
+		await _close("done_differently", true)
+	else:
+		feedback.emit(str(data.get("feedback", "")))
+
+
+func _do_hint() -> void:
+	var level := mini(state.hint_level + 1, 3)
+	var data: Variant = _unwrap(await _ai.hint(state.current_step(), level, _snap.full()))
+	if data == null:
+		return
+	state.hint_level = level
+	_save()
+	hint_ready.emit(level, str(data.get("text", "")))
+
+
+func _do_solution() -> void:
+	var ext: Dictionary = _snap.extended()
+	var omitted: Variant = ext.get("omitted", [])
+	if omitted is Array and not omitted.is_empty():
+		var names: Array[String] = []
+		for o in omitted:
+			var reason := str(o.get("reason", "")) if o is Dictionary else ""
+			var path := str(o.get("path", "")) if o is Dictionary else str(o)
+			names.append("%s (%s)" % [path, OMITTED_REASONS[reason]] if OMITTED_REASONS.has(reason) else path)
+		notice.emit(MSG_OMITTED % ", ".join(names))
+	var data: Variant = _unwrap(await _ai.solution(state.current_step(), ext))
+	if data != null:
+		solution_ready.emit(data)
+
+
+# --- Helpers ---
+
+
+## Runs `body` with busy set; busy is reset whatever path the body takes.
+func _run(body: Callable) -> void:
+	_set_busy(true)
+	await body.call()
+	_set_busy(false)
+
+
+func _set_busy(value: bool) -> void:
+	if busy != value:
+		busy = value
+		busy_changed.emit(value)
+
+
+## Returns the call's data, or null after saving the unchanged state and emitting `error`.
+func _unwrap(result: Variant) -> Variant:
+	if result is Dictionary and result.get("ok") == true and result.get("data") is Dictionary:
+		return result["data"]
+	if state != null:
+		_save()
+	var message := str(result.get("error", "")) if result is Dictionary else ""
+	error.emit(message if message != "" else MSG_UNKNOWN_ERROR)
+	return null
+
+
+## Closes the current step, revises the rest of the outline if asked (and if any is left),
+## then details the next step or finishes.
+func _close(status: String, revise: bool) -> void:
+	state.close_current(status)
+	_save()
+	step_closed.emit(status)
+	if revise and not state.is_finished():
+		var result: Variant = await _ai.revise_outline(state.outline(), state.statuses(), _snap.light())
+		var data: Variant = result.get("data") if result is Dictionary and result.get("ok") == true else null
+		if data is Dictionary and data.get("steps") is Array:
+			state.replace_remaining(data.steps)
+			_save()
+			outline_changed.emit(state)
+		else:
+			notice.emit(MSG_REVISE_FAILED)
+	await _advance()
+
+
+func _advance() -> void:
+	if state.is_finished():
+		_finish()
+	else:
+		await _detail_current()
+
+
+## Asks the AI to detail the current step; on success stores it, saves and emits step_ready.
+func _detail_current() -> void:
+	var step := state.current_step()
+	_snap.reset_game_ran()
+	var data: Variant = _unwrap(await _ai.step_detail(state.outline(), step.id, state.statuses(), _snap.light()))
+	if data == null:
+		return
+	step["detail"] = data
+	_save()
+	step_ready.emit(step)
+
+
+func _finish() -> void:
+	ProgressStore.clear(_store_path)
+	finished.emit()
+
+
+func _save() -> void:
+	ProgressStore.save(state, _store_path)
+
+
+func _active() -> bool:
+	return state != null and not state.is_finished()
+
+
+## Kind of the current step's detail, "" when not detailed yet.
+func _kind() -> String:
+	var detail: Variant = state.current_step().get("detail", {})
+	return str(detail.get("kind", "")) if detail is Dictionary else ""
+
+
+func _check() -> Dictionary:
+	var check: Variant = state.current_step().detail.get("check", {})
+	return TutorChecks.run(check if check is Dictionary else {}, _snap.light(), _snap.read_property)
