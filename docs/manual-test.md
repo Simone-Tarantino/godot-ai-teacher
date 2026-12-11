@@ -86,3 +86,95 @@ Da compilare da chi esegue le verifiche.
 - Esito con Single Window Mode:
 - Ripiego attivato (sì/no) e motivo:
 - Note ed errori visti nell'Output:
+
+## Catalogo dei bersagli
+
+Il catalogo (`addons/godot_ai_tutor/editor/target_catalog.gd`) trova il
+controllo dell'editor per ogni id di `TutorIds.TARGETS`. Si controlla con
+*Project → Tools → Tutor: doctor*, che stampa nell'Output una riga per id
+(`[doctor] <id>: found|missing`, tra parentesi l'argomento provato, «in
+dialog» se l'id vive in una finestra di dialogo e «text-dependent» se il
+resolver dipende dal testo inglese). La stessa stampa si ottiene senza
+interfaccia grafica:
+
+```sh
+GODOT_AI_TUTOR_DOCTOR=1 "$GODOT" --headless --path . -e
+```
+
+### Esito della verifica senza interfaccia grafica (automatica)
+
+- Data: 2026-12-11. Godot 4.5.1.stable.official.f62fdbde1, macOS, `--headless`.
+- Lingua dell'editor stampata dal doctor: `en`.
+- Nessun resolver dipende dal testo: i controlli si trovano per classe,
+  struttura, icona o nome interno del nodo (non tradotto).
+- Gli id nelle finestre di dialogo e quelli che richiedono una scena sono
+  stati verificati con una sonda provvisoria (non inclusa nel progetto) che
+  crea una scena 2D non salvata con un nodo `Hero` (Sprite2D), apre le
+  finestre via codice e chiama `resolve`. Nessun file scritto nel progetto,
+  nessuna impostazione dell'editor o del progetto modificata.
+
+| Id | Esito | Come è stato verificato | Dipende dal testo |
+|---|---|---|---|
+| `scene_dock` | found | doctor all'avvio | no |
+| `scene_dock.add_node_button` | found | doctor all'avvio | no |
+| `scene_dock.root_2d_button` | found | doctor all'avvio (scena vuota) | no |
+| `scene_dock.attach_script_button` | found | sonda, con un nodo selezionato | no |
+| `scene_tree.node` | found | sonda: `Hero` e il nodo radice trovati, nome inesistente e nome doppio → nessun bersaglio | no |
+| `create_dialog.search` | found | sonda, finestra *Create New Node* aperta | no |
+| `create_dialog.create_button` | found | sonda, finestra *Create New Node* aperta | no |
+| `attach_script_dialog.create_button` | found | sonda, finestra *Attach Node Script* aperta | no |
+| `inspector` | found | doctor all'avvio | no |
+| `inspector.property` | found | sonda: `texture` di uno Sprite2D; `position` (sezione chiusa) → nessun bersaglio | no |
+| `main_screen.2d` | found | doctor all'avvio | no |
+| `main_screen.3d` | found | doctor all'avvio | no |
+| `main_screen.script` | found | doctor all'avvio | no |
+| `script_editor` | found | sonda, con la schermata Script attiva | no |
+| `filesystem_dock` | found | doctor all'avvio | no |
+| `filesystem.file` | found | sonda: file visibile trovato; file in cartella chiusa o fuori dall'area visibile → nessun bersaglio | no |
+| `menu.scene` | found | doctor all'avvio (menu dentro la finestra) | no |
+| `menu.project` | found | doctor all'avvio (menu dentro la finestra) | no |
+| `project_settings.input_map_tab` | found | sonda, finestra *Project Settings* aperta | no |
+| `project_settings.add_action_field` | found | sonda, scheda *Input Map* attiva | no |
+| `project_settings.add_action_button` | found | sonda, scheda *Input Map* attiva | no |
+| `run.play_button` | found | doctor all'avvio | no |
+| `run.play_scene_button` | found | doctor all'avvio | no |
+| `run.stop_button` | found | doctor all'avvio | no |
+| `bottom.output` | found | doctor all'avvio (pulsante *Output*) e sonda (pannello aperto) | no |
+
+Id tolti da `TutorIds.TARGETS`: nessuno.
+
+Comportamenti attesi da sapere prima della verifica a schermo:
+
+- `menu.scene` e `menu.project`: se l'editor usa il menu globale del sistema
+  (macOS, barra dei menu in cima allo schermo) i menu non sono nella finestra
+  e il doctor stampa `missing`: è voluto, il passo mostra solo il testo.
+- `bottom.output`: con il pannello in basso chiuso il bersaglio è il pulsante
+  *Output* che lo apre; con il pannello aperto è il pannello stesso.
+- `scene_tree.node` e `filesystem.file`: se il nodo o il file è in un ramo
+  chiuso o fuori dall'area visibile (bisogna scorrere), il bersaglio non si
+  trova e il passo mostra solo il testo.
+
+### Da verificare a schermo (persona davanti all'editor)
+
+Editor in inglese. Tenere aperto il pannello Output.
+
+- [ ] Con una scena 2D aperta e un nodo selezionato, *Project → Tools →
+  Tutor: doctor* stampa una riga per id: tutti `found` tranne gli id «in
+  dialog» e `script_editor` (se la schermata attiva non è Script); su macOS
+  anche `menu.scene` e `menu.project` possono essere `missing`.
+- [ ] Ripetere il doctor con l'editor in un'altra lingua (per esempio
+  italiano): stesso risultato.
+- [ ] Con *Create New Node* aperta, `create_dialog.search` e
+  `create_dialog.create_button` si risolvono (chiamata di prova da uno script
+  dell'editor) e l'evidenziazione cade sul campo di ricerca e sul pulsante
+  *Create*.
+- [ ] Con *Attach Node Script* aperta, `attach_script_dialog.create_button`
+  si risolve e l'evidenziazione cade sul pulsante *Create*.
+- [ ] Con *Project Settings → Input Map* aperta,
+  `project_settings.input_map_tab`, `project_settings.add_action_field` e
+  `project_settings.add_action_button` si risolvono e l'evidenziazione cade
+  sulla scheda *Input Map*, sul campo *Add New Action* e sul pulsante *Add*.
+- [ ] Per ogni id trovato, l'evidenziazione (bordo e ritaglio della maschera)
+  cade esattamente sul controllo giusto, compresi i rettangoli parziali:
+  titolo del menu *Scene*/*Project*, riga del nodo nel pannello Scene, riga
+  del file nel pannello FileSystem, scheda *Input Map*.
