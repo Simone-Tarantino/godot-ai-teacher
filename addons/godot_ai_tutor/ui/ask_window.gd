@@ -102,6 +102,12 @@ var _placed := false
 var _pending_rect := Rect2i()
 ## Nascosta per una cattura dell'editor: va rimostrata alla fine.
 var _hidden_for_capture := false
+## Una cattura dell'editor è in corso: aprirla adesso la metterebbe nell'immagine.
+var _capturing := false
+## Chiesta durante una cattura: si apre alla fine.
+var _open_after_capture := false
+## La chat che la conferma in corso elimina (quella mostrata quando la si è chiesta).
+var _delete_id := ""
 
 
 ## `p`: la tavolozza (TutorStyle.palette()); vuota = quella del tema dell'editor.
@@ -243,6 +249,9 @@ func restore(rect: Rect2i, compact: bool) -> void:
 ## che ci sia una risposta da leggere: allora si riespande. Il campo della
 ## domanda prende il focus.
 func open() -> void:
+	if _capturing:
+		_open_after_capture = true
+		return
 	if _compact and _unseen:
 		set_compact(false, true)
 	if not visible:
@@ -338,20 +347,25 @@ func show_answer(data: Dictionary) -> void:
 
 ## Un errore della domanda: come la risposta, va visto.
 func show_question_error(message: String) -> void:
-	ask_box.show_error(message)
+	ask_box.fail_question(message)
 	_note_news()
 
 
 ## Una cattura dell'editor sta per iniziare (true) o è finita (false): la
 ## finestra non deve finire nell'immagine né coprire l'editor.
 func hide_for_capture(on: bool) -> void:
+	_capturing = on
 	if on:
 		if visible:
 			_hidden_for_capture = true
 			hide()
-	elif _hidden_for_capture:
+		return
+	if _hidden_for_capture:
 		_hidden_for_capture = false
 		show()
+	if _open_after_capture:
+		_open_after_capture = false
+		open()
 
 
 ## Vero se `saved` (coordinate dello schermo) ha la parte alta su uno degli
@@ -450,14 +464,16 @@ func _on_chat_chosen(id: int) -> void:
 func _ask_delete() -> void:
 	if _chat == null or _chat.is_empty():
 		return
+	_delete_id = _chat.id
 	delete_dialog.dialog_text = DELETE_TEXT % (_chat.title if _chat.title != "" else UNTITLED)
 	if is_inside_tree() and visible:
 		delete_dialog.popup_centered()
 
 
 func _on_delete_confirmed() -> void:
-	if _chat != null:
-		chat_delete_requested.emit(_chat.id)
+	if _delete_id != "":
+		chat_delete_requested.emit(_delete_id)
+		_delete_id = ""
 
 
 func _on_close_requested() -> void:
@@ -502,10 +518,13 @@ func _refresh_header() -> void:
 	compact_chat_button.disabled = _busy or _chat == null or not _chat.can_compact(TutorChat.KEEP_MANUAL)
 	var status := ""
 	if _compact:
-		if _busy:
-			status = STATUS_COMPACTING if _compacting else STATUS_BUSY
+		# Una risposta da leggere conta più della compattazione che parte subito dopo.
+		if _busy and not _compacting:
+			status = STATUS_BUSY
 		elif _unseen:
 			status = STATUS_NEWS
+		elif _busy:
+			status = STATUS_COMPACTING
 		elif ask_box.message_count() > 0:
 			status = STATUS_ANSWER
 	header_status.text = status

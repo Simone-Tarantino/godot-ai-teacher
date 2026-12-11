@@ -13,6 +13,9 @@ const DEFAULT_DIR := "res://.godot_ai_tutor/chats"
 const MAX_CHATS := 50
 const GITIGNORE := "*\n"
 
+## Quante chat sono state lette e analizzate (per i test: salvare non deve rileggerle tutte).
+static var reads := 0
+
 
 ## Solo lettere, cifre, - e _: un id non può uscire dalla cartella.
 static func valid_id(id: String) -> bool:
@@ -62,13 +65,26 @@ static func save(chat: TutorChat, dir := DEFAULT_DIR) -> Error:
 	return OK
 
 
-## La chat `id`, o null (manca, illeggibile, versione sconosciuta, id non valido).
+## La chat `id`, o null (manca, illeggibile, versione sconosciuta, id non valido). Se manca il
+## file ma c'è il temporaneo (salvataggio interrotto tra la rimozione e la rinomina), quello è la
+## versione più recente: se è completo torna al suo posto.
 static func load_chat(id: String, dir := DEFAULT_DIR) -> TutorChat:
 	if not valid_id(id):
 		return null
 	var path := path_of(id, dir)
 	if not FileAccess.file_exists(path):
+		var c := _parse(path + ".tmp", id)
+		if c != null and DirAccess.rename_absolute(path + ".tmp", path) != OK:
+			DirAccess.copy_absolute(path + ".tmp", path)
+			DirAccess.remove_absolute(path + ".tmp")
+		return c
+	return _parse(path, id)
+
+
+static func _parse(path: String, id: String) -> TutorChat:
+	if not FileAccess.file_exists(path):
 		return null
+	reads += 1
 	var j := JSON.new()
 	if j.parse(FileAccess.get_file_as_string(path)) != OK:
 		return null
@@ -81,12 +97,8 @@ static func load_chat(id: String, dir := DEFAULT_DIR) -> TutorChat:
 ## Le chat leggibili, dalla più recente: [{"id", "title", "updated"}].
 static func list(dir := DEFAULT_DIR) -> Array:
 	var out: Array = []
-	if not DirAccess.dir_exists_absolute(dir):
-		return out
-	for f in DirAccess.get_files_at(dir):
-		if not f.ends_with(".json"):
-			continue
-		var c := load_chat(f.get_basename(), dir)
+	for id in _ids(dir):
+		var c := load_chat(id, dir)
 		if c != null:
 			out.append({"id": c.id, "title": c.title, "updated": c.updated})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -122,12 +134,36 @@ static func _ensure_dir(dir: String) -> Error:
 	return OK
 
 
-## Oltre MAX_CHATS si tolgono le meno recenti, mai `keep` (quella appena scritta).
+## Gli id dei file di chat della cartella (anche quelli rimasti solo come temporaneo).
+static func _ids(dir: String) -> Array[String]:
+	var out: Array[String] = []
+	if not DirAccess.dir_exists_absolute(dir):
+		return out
+	for f in DirAccess.get_files_at(dir):
+		var id := ""
+		if f.ends_with(".json"):
+			id = f.get_basename()
+		elif f.ends_with(".json.tmp") and not FileAccess.file_exists(dir.path_join(f.trim_suffix(".tmp"))):
+			id = f.trim_suffix(".json.tmp")
+		if valid_id(id) and not out.has(id):
+			out.append(id)
+	return out
+
+
+## Oltre MAX_CHATS file si tolgono quelli scritti meno di recente (data del file, poi nome:
+## gli id cominciano dalla data), mai `keep`. Sotto il limite non si legge nessuna chat.
 static func _prune(dir: String, keep: String) -> void:
-	var all := list(dir)
-	var i := all.size() - 1
-	while all.size() > MAX_CHATS and i >= 0:
-		if all[i].id != keep:
-			remove(all[i].id, dir)
-			all.remove_at(i)
-		i -= 1
+	var ids := _ids(dir)
+	if ids.size() <= MAX_CHATS:
+		return
+	var aged: Array = []
+	for id in ids:
+		aged.append([FileAccess.get_modified_time(path_of(id, dir)), id])
+	aged.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
+	var extra := ids.size() - MAX_CHATS
+	for e in aged:
+		if extra <= 0:
+			break
+		if e[1] != keep:
+			remove(e[1], dir)
+			extra -= 1

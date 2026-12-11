@@ -150,9 +150,12 @@ func _run(q: String, attachments: Array) -> void:
 			return
 	_set_busy(true)
 	var c := chat
+	attachments = TutorAttachments.fit(attachments, TutorChat.MAX_IMAGES)
 	var step: Variant = _step.call() if _step.is_valid() else {}
 	var snap: Variant = _snapshot.call() if _snapshot.is_valid() else {}
-	var history := c.history(TutorAttachments.images(attachments).size())
+	# Un modello senza vista rifiuterebbe l'intera richiesta: le immagini vecchie restano a casa.
+	var vision := not (image_check.is_valid() and str(image_check.call()) != "")
+	var history := c.history(TutorAttachments.images(attachments).size(), vision)
 	var r: Variant = await _ai.question(q, step if step is Dictionary else {}, snap if snap is Dictionary else {},
 		attachments, history)
 	_set_busy(false)

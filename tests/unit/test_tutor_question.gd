@@ -554,3 +554,28 @@ func test_manual_compaction_goes_through_the_gate_and_keeps_the_last_exchange():
 	_q.compact_now()
 	await wait_for_signal(_q.compacted, 1)
 	assert_eq(_q.chat.compacted, 2)
+
+
+
+func test_without_vision_the_old_images_stay_home():
+	var att := TutorAttachments.make("editor_shot", [_image()])
+	_ai.queue = [{"ok": true, "data": _answer(), "error": ""}]
+	_q.send("Cosa vedi?", [att])
+	await wait_for_signal(_q.answered, 1)
+	_q.image_check = func() -> String: return "niente vista"
+	await _ask("E adesso?")
+	assert_eq(_ai.args[1].history[0].images, [], "a model without vision would refuse the whole request")
+	assert_string_contains(_ai.args[1].history[0].text, "[allegati non più disponibili")
+
+
+func test_the_new_message_is_cut_to_twenty_images():
+	var five: Array = []
+	for i in 5:
+		var frames: Array = []
+		for j in 10:
+			frames.append(_image())
+		five.append(TutorAttachments.make("game_video", frames))
+	_ai.queue = [{"ok": true, "data": _answer(), "error": ""}]
+	_q.send("Guarda", five)
+	await wait_for_signal(_q.answered, 1)
+	assert_eq(TutorAttachments.images(_ai.args[0].attachments).size(), TutorChat.MAX_IMAGES)

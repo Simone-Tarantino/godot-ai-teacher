@@ -174,8 +174,12 @@ static func describe(attachments: Array) -> String:
 		if frames == 0:
 			continue
 		var what: String = KINDS[a.kind]
+		var of := int(a.get("of", frames))
 		if not a.kind in VIDEO_KINDS:
 			lines.append("Immagine %d: %s." % [n, what])
+		elif of > frames:
+			var gap := ("%.1f" % (FRAME_INTERVAL * (of - 1) / maxi(1, frames - 1))).replace(".", ",")
+			lines.append("Immagini %d-%d: %d fotogrammi di %s, scelti a intervalli regolari dei %d registrati (a circa %s s di distanza), in ordine di tempo." % [n, n + frames - 1, frames, what, of, gap])
 		elif frames == 1:
 			lines.append("Immagine %d: l'unico fotogramma di %s." % [n, what])
 		else:
@@ -184,6 +188,44 @@ static func describe(attachments: Array) -> String:
 	if lines.is_empty():
 		return ""
 	return DESCRIBE_HEAD + "\n" + "\n".join(lines)
+
+
+## Gli allegati con al massimo `most` immagini in tutto: gli screenshot restano, ai video si
+## tolgono fotogrammi lasciando quelli distribuiti uniformemente nel tempo (il primo e l'ultimo
+## compresi), finché non si rientra. Un video ridotto è una copia con "of" = fotogrammi registrati
+## (`describe` lo dice). Sotto il tetto torna lo stesso elenco.
+static func fit(attachments: Array, most: int) -> Array:
+	if images(attachments).size() <= most:
+		return attachments
+	var videos: Array[int] = []
+	var budget := most
+	for i in attachments.size():
+		var a: Variant = attachments[i]
+		if a is Dictionary and str(a.get("kind", "")) in VIDEO_KINDS:
+			videos.append(i)
+		elif a is Dictionary:
+			budget -= (a.get("frames", []) as Array).size()
+	if videos.is_empty():
+		return attachments
+	budget = maxi(budget, videos.size())
+	var share := budget / videos.size()
+	var extra := budget % videos.size()
+	var out := attachments.duplicate()
+	for j in videos.size():
+		var a: Dictionary = attachments[videos[j]]
+		var frames: Array = a.frames
+		var keep := mini(frames.size(), maxi(1, share + (1 if j < extra else 0)))
+		if keep >= frames.size():
+			continue
+		var picked: Array = []
+		for k in keep:
+			var idx := 0 if keep == 1 else roundi(float(k) * (frames.size() - 1) / (keep - 1))
+			picked.append(frames[idx])
+		var copy := a.duplicate()
+		copy["frames"] = picked
+		copy["of"] = frames.size()
+		out[videos[j]] = copy
+	return out
 
 
 ## I tipi degli allegati, nell'ordine: è ciò che di loro resta in una chat salvata.

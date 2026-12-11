@@ -359,6 +359,51 @@ func test_new_chat_and_compact_ask_the_plugin() -> void:
 	assert_signal_emit_count(win, "compact_requested", 1)
 
 
+func test_the_chat_to_delete_is_the_one_shown_when_asked() -> void:
+	var c := _chat(1, "Da buttare")
+	win.show_chat(c)
+	win.delete_button.pressed.emit()
+	win.show_chat(_chat(1, "Un'altra"))
+	win.delete_dialog.confirmed.emit()
+	assert_signal_emitted_with_parameters(win, "chat_delete_requested", [c.id])
+
+
+func test_a_new_answer_wins_over_the_compaction_in_the_bar() -> void:
+	win.open()
+	win.show_chat(_chat(4))
+	win.set_compact(true)
+	win.show_answer(_answer())
+	win.set_compacting(true)
+	win.set_busy(true)
+	assert_eq(win.header_status.text, TutorAskWindow.STATUS_NEWS)
+	win.set_compact(false)
+	win.set_compact(true)
+	assert_eq(win.header_status.text, TutorAskWindow.STATUS_COMPACTING, "once seen, the compaction shows")
+
+
+func test_a_failed_question_comes_back_to_the_field() -> void:
+	win.open()
+	win.ask_box.field.text = "Cos'è?"
+	win.ask_box.send_button.pressed.emit()
+	win.show_question_error("Errore di rete.")
+	assert_eq(win.ask_box.field.text, "Cos'è?")
+	assert_eq(win.ask_box.message_count(), 0)
+
+
+func test_opening_during_an_editor_video_waits_for_its_end() -> void:
+	win.hide_for_capture(true)
+	win.open()
+	assert_false(win.visible, "it would end up in the video")
+	win.hide_for_capture(false)
+	assert_true(win.visible, "opened as soon as the recording ends")
+	win.open()
+	win.hide_for_capture(true)
+	win.open()
+	assert_false(win.visible)
+	win.hide_for_capture(false)
+	assert_true(win.visible)
+
+
 func test_the_saved_chats_menu_lists_titles_and_dates_and_opens_one() -> void:
 	var c := _chat(1)
 	win.show_chat(c)

@@ -223,6 +223,40 @@ func _chat(n: int, attachments := []) -> TutorChat:
 	return c
 
 
+func test_the_question_shows_up_at_once_with_the_tutor_thinking_below():
+	box.field.text = "Cos'è?"
+	box.add_attachment(_att())
+	box.send_button.pressed.emit()
+	assert_eq(box.message_count(), 1)
+	var bubble: TutorAskBox.UserBubble = box.messages.get_child(0)
+	assert_eq(bubble.text_label.text, "Cos'è?")
+	assert_eq(bubble.thumbs.get_child_count(), 1)
+	assert_eq(box.field.text, "", "the field is free at once")
+	assert_eq(box.attachments.count(), 0)
+	assert_eq(box.thumbs.get_child_count(), 0)
+	box.set_busy(true)
+	assert_true(box.busy_label.visible)
+	assert_true(box.conversation.is_ancestor_of(box.busy_label), "under the question, in the conversation")
+
+
+func test_a_failed_turn_gives_the_question_back_to_the_field():
+	box.field.text = "Cos'è?"
+	var a := _att()
+	box.add_attachment(a)
+	box.send_button.pressed.emit()
+	box.set_busy(true)
+	box.field.text = "intanto scrivo"
+	box.set_busy(false)
+	box.fail_question("La API key non è valida o non ha i permessi.")
+	assert_eq(box.message_count(), 0, "only complete turns stay in the conversation")
+	assert_eq(box.field.text, "Cos'è?\nintanto scrivo", "nothing typed is lost")
+	assert_eq(box.attachments.items(), [a])
+	assert_eq(box.status_label.text, "La API key non è valida o non ha i permessi.")
+	assert_true(box.status_label.visible)
+	box.fail_question("di nuovo")
+	assert_eq(box.field.text, "Cos'è?\nintanto scrivo", "nothing in flight: only the error")
+
+
 func test_the_answer_joins_the_conversation_under_the_question():
 	box.field.text = "Cos'è?"
 	var a := _att()
@@ -262,6 +296,7 @@ func test_a_new_question_keeps_the_earlier_answers():
 func test_text_typed_while_waiting_is_not_lost():
 	box.field.text = "Prima"
 	box.send_button.pressed.emit()
+	assert_eq(box.field.text, "")
 	box.field.text = "Sto già scrivendo la prossima"
 	box.show_answer(_answer())
 	assert_eq(box.field.text, "Sto già scrivendo la prossima")
@@ -284,7 +319,7 @@ func test_the_field_is_capped_like_before():
 func test_errors_keep_the_question_and_the_attachments():
 	box.field.text = "Cos'è?"
 	box.add_attachment(_att())
-	box.show_error("La API key non è valida o non ha i permessi.")
+	box.show_error("La API key non è valida o non ha i permessi.")  # per esempio una cattura
 	assert_true(box.status_label.visible)
 	assert_eq(box.status_label.text, "La API key non è valida o non ha i permessi.")
 	assert_eq(box.field.text, "Cos'è?")
@@ -344,13 +379,35 @@ func test_showing_another_chat_drops_the_highlight():
 	assert_signal_emit_count(box, "links_dropped", 2, "a re-render after a compaction keeps it")
 
 
+func _frames(n := 6) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
 func test_the_view_follows_the_newest_message():
 	box.show_chat(_chat(12))
-	for i in 4:
-		await get_tree().process_frame
+	await _frames()
 	var bar := box.conversation.get_v_scroll_bar()
 	assert_gt(bar.max_value, bar.page, "the conversation is longer than the window")
 	assert_almost_eq(float(box.conversation.scroll_vertical), bar.max_value - bar.page, 2.0)
+
+
+func test_reading_an_old_answer_the_view_stays_put():
+	box.show_chat(_chat(12))
+	await _frames()
+	box.conversation.scroll_vertical = 0
+	await _frames()
+	var first := box.cards()[0]
+	first.body.meta_clicked.emit("scene_dock")
+	box.show_link_note(TutorHighlights.LINK_NOT_VISIBLE)  # la scheda si allunga
+	await _frames()
+	assert_eq(box.conversation.scroll_vertical, 0, "no jump to the bottom")
+	box.field.text = "Nuova"
+	box.send_button.pressed.emit()
+	box.show_answer(_answer())
+	await _frames()
+	var bar := box.conversation.get_v_scroll_bar()
+	assert_almost_eq(float(box.conversation.scroll_vertical), bar.max_value - bar.page, 2.0, "a new message: down")
 
 
 func test_compacting_says_so_while_waiting():

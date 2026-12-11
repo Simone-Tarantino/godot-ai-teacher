@@ -60,6 +60,9 @@ const THUMB_TIPS := {"editor_shot": "Screenshot dell'editor", "game_shot": "Scre
 const THUMB_SIZE := 48.0
 ## Altezza minima del campo (righe visibili prima che cresca con il testo).
 const FIELD_HEIGHT := 56.0
+## Per quanti fotogrammi dopo un messaggio nuovo la vista lo insegue in fondo (l'altezza
+## delle schede arriva con l'impaginazione); poi lo segue solo se era già in fondo.
+const FOLLOW_FRAMES := 3
 
 
 ## Una domanda della persona nella conversazione: testo, miniature degli allegati
@@ -107,6 +110,8 @@ var heading := Label.new()
 var conversation := ScrollContainer.new()
 ## I messaggi, in ordine: UserBubble, TutorAnswerCard e la riga della compattazione.
 var messages := VBoxContainer.new()
+## Dentro la conversazione: i messaggi e, sotto, «Il tutor sta pensando…».
+var _content := VBoxContainer.new()
 var empty_label := Label.new()
 var field := TextEdit.new()
 var attach_button := MenuButton.new()
@@ -139,8 +144,12 @@ var _link_card: TutorAnswerCard = null
 ## Gli id che possono diventare link (tutti quelli senza argomento: una risposta in
 ## cache resta valida anche su un'altra macchina; i menu di sistema li rifiuta il clic).
 var _link_ids: Array[String] = TutorPrompts.link_targets(false)
-## Un messaggio nuovo è arrivato: la vista va in fondo appena la sua altezza è nota.
-var _follow := false
+## Fino a questo fotogramma la vista insegue il fondo (un messaggio nuovo è appena arrivato).
+var _follow_until := -1
+## La vista era in fondo all'ultimo spostamento: se la conversazione si allunga ci resta.
+var _at_bottom := true
+## La domanda in volo, già nella conversazione: resta con la risposta, se ne va con un errore.
+var _pending: UserBubble = null
 
 
 func _init(p := {}) -> void:
@@ -148,9 +157,11 @@ func _init(p := {}) -> void:
 	add_child(heading)
 	conversation.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	conversation.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	messages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	conversation.add_child(messages)
+	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content.add_child(messages)
+	conversation.add_child(_content)
 	conversation.get_v_scroll_bar().changed.connect(_on_scroll_range)
+	conversation.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void: _at_bottom = _is_at_bottom())
 	empty_label.text = EMPTY
 	for l in [empty_label, status_label, notice_label, busy_label]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -158,7 +169,8 @@ func _init(p := {}) -> void:
 	add_child(empty_label)
 	add_child(conversation)
 	busy_label.text = BUSY
-	for l in [busy_label, status_label, notice_label]:
+	_content.add_child(busy_label)
+	for l in [status_label, notice_label]:
 		add_child(l)
 	recording_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	recording_row.add_child(recording_label)
@@ -282,6 +294,7 @@ func set_busy(busy: bool) -> void:
 	busy_label.visible = busy
 	if busy:
 		_set_status("")
+		_on_scroll_range()
 	_refresh()
 
 
@@ -292,22 +305,37 @@ func set_compacting(on: bool) -> void:
 
 
 ## La risposta (forma di StepSchema.question_schema) entra nella conversazione sotto la
-## domanda che l'ha chiesta: campo e allegati di quella domanda si svuotano.
+## domanda che l'ha chiesta, che da quel momento è definitiva.
 func show_answer(data: Dictionary) -> void:
 	links_dropped.emit()
 	_clear_link_notes()
-	var question := TutorPrompts.clean_question(_in_flight_text)
-	if question != "" or not _in_flight.is_empty():
-		_add_message(UserBubble.new(question, TutorAttachments.kinds_of(_in_flight), _thumbs_of(_in_flight)))
+	_pending = null
 	_add_card(data)
-	if field.text == _in_flight_text:
-		field.text = ""
-	for a in _in_flight:
-		attachments.remove_same(a)
 	_in_flight = []
 	_in_flight_text = ""
-	_rebuild_thumbs()
 	_set_status("")
+
+
+## Il turno non è andato (errore del modello, cancello rifiutato): la domanda lascia la
+## conversazione e torna nel campo con i suoi allegati, per riprovare; quello che la persona
+## ha scritto nel frattempo resta sotto. L'errore si vede sotto la conversazione.
+func fail_question(message: String) -> void:
+	if _pending != null:
+		messages.remove_child(_pending)
+		_pending.queue_free()
+		_pending = null
+		var typed := field.text
+		field.text = _in_flight_text + ("\n" + typed if typed.strip_edges() != "" else "")
+		_cap_field()
+		var later := attachments.items()
+		attachments.clear()
+		for a in _in_flight + later:
+			attachments.add(a)
+		_in_flight = []
+		_in_flight_text = ""
+		_rebuild_thumbs()
+		empty_label.visible = message_count() == 0
+	_set_status(message)
 
 
 ## Tutta la chat `chat` (TutorChat), con la riga dove è stata compattata.
@@ -316,6 +344,7 @@ func show_chat(chat: TutorChat, drop_links := true) -> void:
 	if drop_links:
 		links_dropped.emit()
 	_link_card = null
+	_pending = null
 	for c in messages.get_children():
 		messages.remove_child(c)
 		c.queue_free()
@@ -386,7 +415,7 @@ func _add_message(c: Control) -> void:
 	messages.add_child(c)
 	_style_message(c)
 	empty_label.visible = false
-	_follow = true
+	_follow_until = Engine.get_process_frames() + FOLLOW_FRAMES
 	_on_scroll_range()
 
 
@@ -421,11 +450,17 @@ func _divider() -> HBoxContainer:
 	return row
 
 
-## La vista resta in fondo dopo un messaggio nuovo: l'altezza arriva con l'impaginazione.
+## La conversazione ha cambiato altezza: la vista va in fondo solo subito dopo un messaggio
+## nuovo o se era già in fondo; chi sta rileggendo una risposta vecchia resta dov'è.
 func _on_scroll_range() -> void:
-	if _follow:
-		var bar := conversation.get_v_scroll_bar()
-		conversation.scroll_vertical = int(bar.max_value)
+	if _at_bottom or Engine.get_process_frames() <= _follow_until:
+		conversation.scroll_vertical = int(conversation.get_v_scroll_bar().max_value)
+	_at_bottom = _is_at_bottom()
+
+
+func _is_at_bottom() -> bool:
+	var bar := conversation.get_v_scroll_bar()
+	return bar.value >= bar.max_value - bar.page - 2.0
 
 
 func _clear_link_notes() -> void:
@@ -480,7 +515,15 @@ func _on_send() -> void:
 	show_notice("")
 	_in_flight = attachments.items()
 	_in_flight_text = field.text
-	ask_requested.emit(field.text, _in_flight.duplicate())
+	# La domanda entra subito nella conversazione; campo e allegati tornano liberi.
+	_pending = UserBubble.new(TutorPrompts.clean_question(_in_flight_text), TutorAttachments.kinds_of(_in_flight),
+		_thumbs_of(_in_flight))
+	_add_message(_pending)
+	field.text = ""
+	for a in _in_flight:
+		attachments.remove_same(a)
+	_rebuild_thumbs()
+	ask_requested.emit(_in_flight_text, _in_flight.duplicate())
 
 
 func _on_menu(id: int) -> void:

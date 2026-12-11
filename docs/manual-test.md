@@ -878,10 +878,21 @@ cartella della cache nessun file nuovo con le immagini.
   scheda con titolo, frase, punti e «Prova:»; il tutorial non cambia.
 - [ ] **Una chat.** Dopo `cos'è un nodo?`, chiedere `e come ne aggiungo uno?`
   senza ripetere il contesto: la risposta continua il discorso (parla di
-  nodi). Le domande compaiono in ordine con le risposte sotto, la vista scorre
-  in fondo a ogni risposta. `Invio` manda, `Maiusc+Invio` va a capo nel campo.
-  Scrivere qualcosa mentre il tutor pensa: arrivata la risposta il testo nuovo
-  resta nel campo.
+  nodi). La domanda compare subito nella conversazione con «Il tutor sta
+  pensando…» sotto, e il campo si svuota; la vista scorre in fondo a ogni
+  risposta. Risalire a una risposta vecchia e cliccare un riferimento non
+  evidenziabile: la riga che compare non fa saltare la vista in fondo.
+  `Invio` manda, `Maiusc+Invio` va a capo nel campo. Scrivere qualcosa mentre il
+  tutor pensa: arrivata la risposta il testo nuovo resta nel campo. Senza rete:
+  la domanda sparisce dalla conversazione e torna nel campo (con gli allegati e,
+  sotto, quello scritto nel frattempo), con l'errore in rosso.
+- [ ] **Cambio di modello a metà chat.** Una domanda con uno screenshot, poi in
+  *Impostazioni* un modello senza vista (DeepSeek `deepseek-v4-pro`), poi una
+  domanda senza allegati: la risposta arriva (nessun errore 400), lo
+  screenshot di prima non viene inviato.
+- [ ] **Video durante la registrazione.** Durante il *Video dell'editor*, clic
+  sull'icona *Chiedi al tutor* nel pannello: la finestra non compare nei
+  fotogrammi e si apre a registrazione finita.
 - [ ] **Titolo e chat salvate.** Il titolo della chat nell'intestazione è
   «Nuova chat» finché non arriva la prima risposta, poi il suo titolo. In
   `.godot_ai_tutor/chats/` c'è un file `chat-….json` (più `.gitignore` con `*`

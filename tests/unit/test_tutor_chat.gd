@@ -33,7 +33,9 @@ func _shot(kind := "editor_shot") -> Dictionary:
 func _video(frames: int) -> Dictionary:
 	var list: Array = []
 	for i in frames:
-		list.append(_image())
+		var img := Image.create(20, 10, false, Image.FORMAT_RGBA8)
+		img.fill(Color(float(i) / frames, 0.5, 0.2))
+		list.append(img)
 	return TutorAttachments.make("game_video", list)
 
 
@@ -162,13 +164,14 @@ func test_after_compaction_the_summary_opens_the_first_kept_question() -> void:
 	assert_eq(c.messages.size(), 10, "the screen keeps everything")
 
 
-func test_compaction_drops_the_images_of_the_compacted_turns() -> void:
+func test_compaction_drops_the_images_of_the_compacted_turns_but_keeps_the_thumbnails() -> void:
 	var c := TutorChat.create(T0)
 	c.add_exchange("uno", [_shot()], _answer(), T0)
 	for i in 3:
 		c.add_exchange("x", [], _answer(), T0)
 	c.apply_summary("riassunto", c.compactable_until())
 	assert_false(c.messages[0].has("_images"))
+	assert_eq(c.messages[0]._thumbs.size(), 1, "the screen still shows what was attached")
 
 
 func test_manual_compaction_keeps_only_the_last_exchange() -> void:
@@ -346,3 +349,86 @@ func test_a_compacted_index_past_the_last_exchange_is_clamped() -> void:
 	var c := TutorChat.from_dict(d)
 	assert_eq(c.compacted, 2, "the last exchange always stays whole")
 	assert_true(c.history()[0].text.begins_with(TutorPrompts.summary_block("s")))
+
+
+
+# --- Correzioni dalla revisione ---
+
+
+func test_without_vision_the_history_carries_notes_instead_of_images() -> void:
+	var c := TutorChat.create(T0)
+	c.add_exchange("Cosa vedi?", [_shot()], _answer(), T0)
+	var h := c.history(0, false)
+	assert_eq(h[0].images, [])
+	assert_string_contains(h[0].text, "[allegati non più disponibili: 1 screenshot dell'editor]")
+	assert_eq(c.history()[0].images.size(), 1, "kept in memory: a model with vision gets them again")
+
+
+func test_turns_that_can_never_be_sent_again_free_their_images_not_their_thumbnails() -> void:
+	var c := TutorChat.create(T0)
+	c.add_exchange("uno", [_video(8)], _answer(), T0)
+	c.add_exchange("due", [_video(8)], _answer(), T0 + 1)
+	assert_eq(c.messages[0]._images.size(), 8, "still fits")
+	c.add_exchange("tre", [_video(8)], _answer(), T0 + 2)
+	assert_false(c.messages[0].has("_images"), "8 + 8 newer images leave no room for it, ever")
+	assert_eq(c.messages[0]._thumbs.size(), 1)
+	assert_eq(c.messages[2]._images.size(), 8)
+
+
+func test_an_odd_compacted_index_is_realigned_and_no_summary_means_none() -> void:
+	var d := _chat(4).to_dict()
+	d.compacted = 3
+	d.summary = "s"
+	assert_eq(TutorChat.from_dict(d).compacted, 2)
+	d.compacted = 4
+	d.summary = ""
+	assert_eq(TutorChat.from_dict(d).compacted, 0)
+
+
+func test_the_new_message_alone_never_passes_twenty_images() -> void:
+	var five: Array = []
+	for i in 5:
+		five.append(_video(10))
+	var fitted := TutorAttachments.fit(five, TutorChat.MAX_IMAGES)
+	assert_eq(TutorAttachments.images(fitted).size(), 20)
+	for a in fitted:
+		assert_eq(a.frames.size(), 4)
+		assert_eq(a.of, 10)
+	# Fotogrammi distribuiti su tutto il video: il primo e l'ultimo ci sono.
+	assert_eq(fitted[0].frames[0], five[0].frames[0])
+	assert_eq(fitted[0].frames[1], five[0].frames[3], "evenly spread: 0, 3, 6, 9")
+	assert_eq(fitted[0].frames[-1], five[0].frames[-1])
+	var note := TutorAttachments.describe(fitted)
+	assert_string_contains(note, "4 fotogrammi")
+	assert_string_contains(note, "dei 10 registrati")
+	assert_false(note.contains("0,5 s"), "no longer half a second apart")
+	var shots := [_shot(), _video(10), _video(10)]
+	var mixed := TutorAttachments.fit(shots, TutorChat.MAX_IMAGES)
+	assert_eq(TutorAttachments.images(mixed).size(), 20)
+	assert_eq(mixed[0], shots[0], "screenshots stay as they are")
+	var small := [_video(10)]
+	assert_eq(TutorAttachments.fit(small, 20)[0], small[0], "within the cap: untouched")
+	assert_false(TutorAttachments.describe(small).contains("registrati"))
+
+
+func test_a_save_interrupted_before_the_rename_is_recovered() -> void:
+	var c := _chat(1)
+	ChatStore.save(c, dir)
+	var path := ChatStore.path_of(c.id, dir)
+	DirAccess.rename_absolute(path, path + ".tmp")
+	var back := ChatStore.load_chat(c.id, dir)
+	assert_not_null(back)
+	assert_true(FileAccess.file_exists(path), "the temp becomes the file again")
+	assert_false(FileAccess.file_exists(path + ".tmp"))
+	DirAccess.rename_absolute(path, path + ".tmp")
+	assert_eq(ChatStore.list(dir).size(), 1, "listed too")
+
+
+func test_saving_below_the_limit_reads_no_other_chat() -> void:
+	ChatStore.save(_chat(1), dir)
+	var f := FileAccess.open(dir.path_join("rotta.json"), FileAccess.WRITE)
+	f.store_string("{non json")
+	f.close()
+	var before := ChatStore.reads
+	ChatStore.save(_chat(1), dir)
+	assert_eq(ChatStore.reads, before, "no chat parsed just to save one")

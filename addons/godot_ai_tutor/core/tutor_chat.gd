@@ -15,7 +15,9 @@ extends RefCounted
 ## nota testuale, e così ogni turno che sfora il tetto di MAX_IMAGES.
 
 const VERSION := 1
-## Al massimo tante immagini per richiesta (messaggio nuovo compreso): le più vecchie lasciano il posto.
+## Al massimo tante immagini per richiesta, messaggio nuovo compreso: le più vecchie della
+## cronologia lasciano il posto; se il messaggio nuovo da solo ne ha di più, i suoi video
+## tengono fotogrammi distribuiti nel tempo (TutorAttachments.fit).
 const MAX_IMAGES := 20
 ## Compattazione automatica quando la cronologia da mandare supera tanti caratteri (stima prudente:
 ## circa 6-8 mila token, a cui si aggiungono le regole e la fotografia del messaggio nuovo).
@@ -72,6 +74,7 @@ func add_exchange(question: String, attachments: Array, answer: Dictionary, now:
 	if title == "":
 		title = title_of(answer)
 	updated = now
+	_release_unsendable()
 
 
 ## Il titolo di una risposta in testo semplice (marcatori e `**` ridotti al testo visibile).
@@ -82,20 +85,10 @@ static func title_of(answer: Dictionary) -> String:
 
 ## La cronologia da mandare prima del messaggio nuovo, che porta `current_images` immagini:
 ## [{"role", "text", "images"}], alternata, dalla prima domanda non compattata.
-func history(current_images := 0) -> Array:
+## `vision` false (il modello attivo non legge immagini): nessuna immagine, solo le note.
+func history(current_images := 0, vision := true) -> Array:
 	var kept := messages.slice(compacted)
-	var budget := maxi(0, MAX_IMAGES - current_images)
-	var with_images := {}
-	var open := true
-	for i in range(kept.size() - 1, -1, -1):
-		var imgs: Array = kept[i].get("_images", [])
-		if kept[i].get("role") != "user" or imgs.is_empty():
-			continue
-		if open and imgs.size() <= budget:
-			with_images[i] = true
-			budget -= imgs.size()
-		else:
-			open = false
+	var with_images := _sendable(kept, maxi(0, MAX_IMAGES - current_images)) if vision else {}
 	var out: Array = []
 	for i in kept.size():
 		var m: Dictionary = kept[i]
@@ -109,6 +102,31 @@ func history(current_images := 0) -> Array:
 		else:
 			out.append({"role": "assistant", "text": JSON.stringify(m.get("data", {})), "images": []})
 	return out
+
+
+## Gli indici dei turni di `kept` le cui immagini stanno in `budget`, dai più recenti: il primo
+## che non ci sta le perde, e con lui tutti i più vecchi.
+static func _sendable(kept: Array, budget: int) -> Dictionary:
+	var out := {}
+	for i in range(kept.size() - 1, -1, -1):
+		var imgs: Array = kept[i].get("_images", [])
+		if kept[i].get("role") != "user" or imgs.is_empty():
+			continue
+		if imgs.size() > budget:
+			break
+		out[i] = true
+		budget -= imgs.size()
+	return out
+
+
+## Le immagini che non potranno più partire (nemmeno con un messaggio nuovo senza immagini: i
+## turni più recenti occupano già il posto) lasciano la memoria; le miniature restano a schermo.
+func _release_unsendable() -> void:
+	var kept := messages.slice(compacted)
+	var ok := _sendable(kept, MAX_IMAGES)
+	for i in kept.size():
+		if not ok.has(i) and kept[i].has("_images"):
+			kept[i].erase("_images")
 
 
 ## Stima di quanto pesa la cronologia: i caratteri dei testi che `history()` manda.
@@ -138,11 +156,12 @@ func to_compact(until := -1) -> Array:
 	return messages.slice(compacted, compactable_until() if until < 0 else until)
 
 
-## Il riepilogo nuovo copre i messaggi fino a `until` (escluso): le loro immagini si lasciano andare.
+## Il riepilogo nuovo copre i messaggi fino a `until` (escluso): le loro immagini si lasciano
+## andare, le miniature restano a schermo per questa sessione.
 func apply_summary(text: String, until: int) -> void:
 	until = clampi(until, compacted, compactable_until(KEEP_MANUAL))
 	for i in until:
-		for k in ["_images", "_note", "_thumbs"]:
+		for k in ["_images", "_note"]:
 			messages[i].erase(k)
 	summary = text.strip_edges()
 	compacted = until
@@ -193,6 +212,9 @@ static func from_dict(d: Variant) -> TutorChat:
 	c.summary = str(d.get("summary", "")) if d.get("summary") is String else ""
 	var n: Variant = d.get("compacted", 0)
 	c.compacted = clampi(int(n), 0, c.compactable_until(KEEP_MANUAL)) if n is float or n is int else 0
+	c.compacted -= c.compacted % 2  # Un riepilogo copre scambi interi.
+	if c.summary.strip_edges() == "":
+		c.compacted = 0
 	if c.compacted == 0:
 		c.summary = ""
 	return c

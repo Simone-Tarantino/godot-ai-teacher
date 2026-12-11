@@ -246,7 +246,10 @@ la tua chiave. Cosa contengono dipende dall'azione (e non dal fornitore):
   (al massimo 20 immagini per richiesta, le più vecchie lasciano il posto) finché
   il loro turno non è compattato o la chat non viene riaperta da disco; da lì
   in poi al loro posto va una nota come «[allegati non più disponibili: 1
-  screenshot dell'editor]».
+  screenshot dell'editor]». La stessa nota va al posto di tutte le immagini
+  vecchie se nel frattempo hai scelto un modello che non legge immagini. Se
+  una domanda da sola supera 20 immagini (più video), ogni video tiene
+  fotogrammi distribuiti su tutta la sua durata, e il testo lo dice al modello.
 - **Esclusi.** Le cartelle `addons` (quindi anche GUT e il plugin stesso),
   `.godot`, `.godot_ai_tutor` e `.git` non sono né elencate né lette. I file
   generati da Godot `.import` e `.uid` (e i `.tmp`) non compaiono nemmeno
@@ -425,9 +428,13 @@ progetto o su quello che vedi; il pannello resta tutto per il tutorial. È
 sempre disponibile, con o senza un tutorial in corso, anche mentre il tutor
 prepara un passo. È una **chat**: puoi rispondere alla risposta e fare altre
 domande, e il tutor tiene conto di quanto vi siete detti. Scrivi in basso e
-premi *Chiedi* o `Invio` (`Maiusc+Invio` va a capo). I messaggi compaiono in
-ordine, i più recenti in basso, e la vista scorre in fondo quando ne arriva
-uno: la tua domanda (con le miniature degli allegati) e la risposta in una
+premi *Chiedi* o `Invio` (`Maiusc+Invio` va a capo). La domanda entra subito
+nella conversazione (con le miniature degli allegati) e sotto compare «Il tutor
+sta pensando…», mentre il campo torna libero; se il turno non va, la domanda
+torna nel campo con i suoi allegati (in coda a quello che avevi scritto nel
+frattempo) e l'errore si vede sotto. I messaggi compaiono in ordine, i più
+recenti in basso; la vista scorre in fondo quando ne arriva uno, ma se stai
+rileggendo una risposta vecchia resta dov'è. La risposta compare in una
 scheda con la stessa grafica della scheda del passo (didascalia «RISPOSTA DEL
 TUTOR», titolo, una frase, alcuni punti e «Prova:» in un riquadro unico con il
 bordo d'accento). Non cambia il tutorial e non fa il lavoro al posto tuo: se
