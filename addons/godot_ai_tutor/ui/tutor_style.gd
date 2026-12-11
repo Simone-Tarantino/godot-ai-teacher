@@ -160,6 +160,16 @@ static func icon_button(b: Button, names: Array, tooltip := "") -> void:
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 
+## Riga «campo + pulsanti» delle sezioni del pannello («Chiedi al tutor», «Crea un tutorial»).
+static func field_row(field: Control, buttons: Array) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(field)
+	for b in buttons:
+		row.add_child(b)
+	return row
+
+
 ## Un'icona davanti al testo, che resta (azione principale, *Crea tutorial*, *Rigenera*).
 static func icon_with_text(b: Button, names: Array) -> void:
 	b.icon = editor_icon(names)

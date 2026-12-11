@@ -71,12 +71,9 @@ var _vision_model := ""
 func _init(p := {}) -> void:
 	heading.text = HEADING
 	add_child(heading)
-	var row := HBoxContainer.new()
 	field.placeholder_text = PLACEHOLDER
 	field.max_length = TutorPrompts.QUESTION_MAX
-	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	field.text_submitted.connect(func(_t: String) -> void: _on_send())
-	row.add_child(field)
 	attach_button.text = ATTACH_LABEL
 	attach_button.flat = false
 	var popup := attach_button.get_popup()
@@ -84,11 +81,9 @@ func _init(p := {}) -> void:
 		popup.add_item(MENU[i][1], i)
 		popup.set_item_metadata(i, MENU[i][0])
 	popup.id_pressed.connect(_on_menu)
-	row.add_child(attach_button)
 	send_button.text = SEND
 	send_button.pressed.connect(_on_send)
-	row.add_child(send_button)
-	add_child(row)
+	add_child(TutorStyle.field_row(field, [attach_button, send_button]))
 	var strip := HBoxContainer.new()
 	thumbs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	strip.add_child(thumbs)

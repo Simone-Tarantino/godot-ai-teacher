@@ -16,7 +16,7 @@ const KIND_BUTTONS := {
 ## Pulsanti solo icona (testo come tooltip) quando l'icona c'è. *L'ho fatto
 ## diversamente*, *Suggerimento* e *Mostra soluzione* restano testo: nessuna
 ## icona dell'editor li dice senza ambiguità.
-const ICONS := {"skip": ["NextFrame"], "show_highlight": ["GuiVisibilityVisible"], "detail_retry": ["Reload"]}
+const ICONS := {"skip": ["NextFrame"], "detail_retry": ["Reload"]}
 ## Ruolo di ogni pulsante: primary (azione principale, d'accento), secondary, least (piatto).
 const ROLES := {"verify": "primary", "observed": "primary", "different": "secondary", "hint": "secondary",
 	"solution": "secondary", "skip": "least"}
@@ -53,7 +53,7 @@ var feedback_label := RichTextLabel.new()
 var hint_box := PanelContainer.new()
 var hint_label := RichTextLabel.new()
 var solution_view := RichTextLabel.new()
-## Pulsanti per id: verify, observed, different, hint, solution, skip, show_highlight, detail_retry,
+## Pulsanti per id: verify, observed, different, hint, solution, skip, detail_retry,
 ## reword (l'icona accanto a «Perché»), reword_send (*Rigenera*).
 var buttons := {}
 
@@ -89,9 +89,6 @@ func _init(p := {}) -> void:
 		col.add_child(w)
 	for w in [where_heading, where_reason, where_list]:
 		where_box.add_child(w)
-	var show := _make("show_highlight", "Mostra evidenziazione")
-	show.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	where_box.add_child(show)
 	col.add_child(where_box)
 	var retry := _make("detail_retry", "Riprova")
 	retry.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -148,7 +145,6 @@ func apply_style(p: Dictionary) -> void:
 	TutorStyle.primary_button(buttons.verify, p)
 	TutorStyle.primary_button(buttons.observed, p)
 	TutorStyle.label(buttons.skip, p, "dim")
-	TutorStyle.label(buttons.show_highlight, p, "small")
 	TutorStyle.regen_button(buttons.reword)
 	for id in ICONS:
 		TutorStyle.icon_button(buttons[id], ICONS[id])
@@ -250,20 +246,18 @@ func _show_wording(detail: Dictionary) -> void:
 
 
 ## «Dove guardare»: il motivo in piccolo, poi i testi delle evidenziazioni come elenco.
-func show_where(reason: String, texts: Array, can_show: bool) -> void:
+func show_where(reason: String, texts: Array) -> void:
 	where_reason.text = reason
 	var bullets: Array = []
 	for t in texts:
 		bullets.append("• " + str(t))
 	_fill(where_list, bullets)
 	where_list.visible = not bullets.is_empty()
-	buttons.show_highlight.visible = can_show
 	where_box.visible = true
 
 
 func hide_where() -> void:
 	where_box.visible = false
-	buttons.show_highlight.visible = false
 
 
 func show_feedback(text: String, passed: bool) -> void:

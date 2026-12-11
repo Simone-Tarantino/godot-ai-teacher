@@ -378,9 +378,7 @@ func test_where_section_lists_highlight_texts_as_bullets() -> void:
 	assert_eq(item.get_theme_color("font_color"), dock.palette.text, "normal text colour")
 	assert_ne(dock.card.where_reason.get_theme_color("font_color"), dock.palette.warning, "not a yellow line")
 	assert_ne(dock.card.where_reason.get_theme_color("font_color"), dock.palette.text, "small dimmed reason")
-	var button := dock.get_button("show_highlight")
-	assert_true(dock.card.where_box.is_ancestor_of(button), "inside Dove guardare")
-	assert_ne(button.size_flags_horizontal & Control.SIZE_EXPAND, Control.SIZE_EXPAND, "not a full-width bar")
+	assert_false(dock.card.buttons.has("show_highlight"), "no show button inside the step")
 
 
 # --- Different ---
@@ -526,9 +524,7 @@ func test_finished_hides_step_and_says_so() -> void:
 
 func test_toolbar_intents() -> void:
 	_press("settings")
-	_press("hide_highlight")
 	assert_signal_emitted(dock, "settings_requested")
-	assert_signal_emitted(dock, "hide_highlight_requested")
 	assert_eq(dock.explore_switch.text, "Cos'è questo?")
 	dock.explore_switch.button_pressed = true
 	assert_signal_emitted_with_parameters(dock, "explore_toggled", [true])
@@ -708,24 +704,60 @@ func test_hidden_highlight_line_and_show_again() -> void:
 	assert_true(dock.card.where_box.is_visible_in_tree())
 	assert_eq(dock.card.where_reason.text, HIDDEN)
 	assert_eq(_where_items(), ["• Clicca +"])
-	assert_true(dock.get_button("show_highlight").is_visible_in_tree())
-	_press("show_highlight")
+	assert_false(dock.highlight_switch.button_pressed)
+	dock.highlight_switch.button_pressed = true
 	assert_signal_emitted(dock, "show_highlight_requested")
-	assert_false(dock.get_button("show_highlight").is_visible_in_tree())
 	assert_false(dock.card.where_box.is_visible_in_tree())
 
 
-func test_hidden_highlight_without_highlights_offers_no_show_button() -> void:
+func test_highlight_switch_starts_on_and_turns_off_with_signal() -> void:
+	assert_true(dock.highlight_switch.toggle_mode)
+	assert_true(dock.highlight_switch.disabled, "nothing to highlight yet")
+	dock.show_step(_step("action"))
+	assert_false(dock.highlight_switch.disabled)
+	assert_true(dock.highlight_switch.button_pressed, "a new step starts highlighted")
+	assert_eq(dock.highlight_switch.tooltip_text, "Nascondi evidenziazione")
+	dock.highlight_switch.button_pressed = false
+	assert_signal_emitted(dock, "hide_highlight_requested")
+	assert_signal_not_emitted(dock, "show_highlight_requested")
+	assert_eq(dock.highlight_switch.tooltip_text, "Mostra evidenziazione")
+
+
+func test_highlight_switch_follows_reality_without_emitting() -> void:
+	dock.show_step(_step("action"))
+	dock.show_highlight_hidden("Clicca +")
+	assert_false(dock.highlight_switch.button_pressed, "Esc turns it off")
+	assert_false(dock.highlight_switch.disabled)
+	assert_eq(dock.highlight_switch.tooltip_text, "Mostra evidenziazione")
+	assert_signal_not_emitted(dock, "hide_highlight_requested")
+	assert_signal_not_emitted(dock, "show_highlight_requested")
+	dock.show_step(_step("action"))
+	assert_true(dock.highlight_switch.button_pressed, "new step: on again")
+	assert_signal_not_emitted(dock, "show_highlight_requested")
+
+
+func test_highlight_switch_disabled_without_highlights_or_when_finished() -> void:
 	dock.show_step(_step("action", []))
+	assert_true(dock.highlight_switch.disabled)
+	assert_false(dock.highlight_switch.button_pressed)
 	dock.show_highlight_hidden()
-	assert_false(dock.get_button("show_highlight").is_visible_in_tree())
+	assert_true(dock.highlight_switch.disabled)
+	dock.show_step(_step("action"))
+	assert_false(dock.highlight_switch.disabled)
+	dock.show_finished()
+	assert_true(dock.highlight_switch.disabled)
+	assert_false(dock.highlight_switch.button_pressed)
 
 
-func test_new_step_hides_show_highlight_button() -> void:
-	dock.show_step(_step("action"))
-	dock.show_highlight_hidden()
-	dock.show_step(_step("action"))
-	assert_false(dock.get_button("show_highlight").is_visible_in_tree())
+func test_create_section_is_formatted_like_ask_box() -> void:
+	var create_row: Node = dock.request_field.get_parent()
+	var ask_row: Node = dock.ask_box.field.get_parent()
+	assert_eq(create_row.get_class(), ask_row.get_class())
+	assert_true(create_row.is_ancestor_of(dock.get_button("create")))
+	assert_ne(dock.request_field.size_flags_horizontal & Control.SIZE_EXPAND, 0)
+	assert_eq(dock.create_heading.get_theme_font_size("font_size"), dock.ask_box.heading.get_theme_font_size("font_size"))
+	assert_eq(dock.create_heading.get_theme_color("font_color"), dock.ask_box.heading.get_theme_color("font_color"))
+	assert_eq(dock.create_heading.get_parent().get_child(0), dock.create_heading)
 
 
 func test_hidden_by_escape_keeps_the_highlight_text_and_offers_show_again() -> void:
@@ -733,7 +765,7 @@ func test_hidden_by_escape_keeps_the_highlight_text_and_offers_show_again() -> v
 	dock.show_highlight_hidden("Clicca +")
 	assert_eq(dock.card.where_reason.text, HIDDEN, "not 'non disponibile'")
 	assert_eq(_where_items(), ["• Clicca +"], "the text is not listed twice")
-	assert_true(dock.get_button("show_highlight").is_visible_in_tree())
+	assert_false(dock.highlight_switch.button_pressed)
 
 
 # --- I1: il pannello non impone la sua altezza all'editor ---
@@ -923,7 +955,7 @@ func test_reworded_step_updates_only_the_wording() -> void:
 	assert_string_contains(dock.card.feedback_label.text, "manca il movimento")
 	assert_eq(dock.hint_label.get_parsed_text(), "Suggerimento 2 di 3: struttura")
 	assert_eq(dock.card.where_reason.text, HIDDEN)
-	assert_true(dock.get_button("show_highlight").is_visible_in_tree())
+	assert_false(dock.highlight_switch.button_pressed)
 	assert_true(dock.card.code_info.is_visible_in_tree())
 	assert_eq(_visible_step_buttons(), ["verify", "different", "skip", "hint", "solution"])
 	assert_false(dock.card.reword_field.is_visible_in_tree(), "done: the field closes")

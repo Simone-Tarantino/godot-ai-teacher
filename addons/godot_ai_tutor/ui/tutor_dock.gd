@@ -39,10 +39,16 @@ const REQUEST_PLACEHOLDER := "Cosa vuoi imparare a fare? Es.: un personaggio 2D 
 const KIND_BUTTONS := TutorStepCard.KIND_BUTTONS
 const FILE_ACTIONS := {"create": "da creare", "modify": "da modificare"}
 ## Pulsanti della barra solo icona (con il testo come tooltip) quando l'icona c'è.
-const TOOLBAR_ICONS := {"hide_highlight": ["GuiVisibilityHidden"], "settings": ["Tools"], "retry": ["Reload"]}
+const TOOLBAR_ICONS := {"settings": ["Tools"], "retry": ["Reload"]}
+## Interruttore dell'evidenziazione: acceso = visibile (occhio aperto), spento = nascosta.
+const HIGHLIGHT_ON := ["GuiVisibilityVisible"]
+const HIGHLIGHT_OFF := ["GuiVisibilityHidden"]
+const HIGHLIGHT_ON_TIP := "Nascondi evidenziazione"
+const HIGHLIGHT_OFF_TIP := "Mostra evidenziazione"
+const CREATE_HEADING := "Crea un tutorial"
 const EXPLORE_TOOLTIP := "Cos'è questo? Clicca un controllo dell'editor per sapere cos'è."
 ## Pulsanti che restano attivi anche durante l'attesa.
-const ALWAYS_ENABLED := ["settings", "hide_highlight", "show_highlight", "outline_toggle"]
+const ALWAYS_ENABLED := ["settings", "highlight_toggle", "outline_toggle"]
 
 var version_warning := Label.new()
 var language_warning := Label.new()
@@ -69,6 +75,9 @@ var error_label := Label.new()
 var busy_label := Label.new()
 ## "Cos'è questo?": un pulsante a interruttore (icona del punto di domanda, premuto quando è attivo).
 var explore_switch := Button.new()
+## Interruttore dell'evidenziazione del passo (barra in alto); disattivato se non c'è nulla da evidenziare.
+var highlight_switch := Button.new()
+var create_heading := Label.new()
 var replace_dialog := ConfirmationDialog.new()
 var solution_dialog := ConfirmationDialog.new()
 var different_dialog := ConfirmationDialog.new()
@@ -100,7 +109,11 @@ func _init() -> void:
 	explore_switch.toggle_mode = true
 	explore_switch.toggled.connect(func(on: bool) -> void: explore_toggled.emit(on))
 	toolbar.add_child(explore_switch)
-	toolbar.add_child(_button("hide_highlight", "Nascondi evidenziazione", hide_highlight_requested.emit))
+	highlight_switch.text = HIGHLIGHT_ON_TIP
+	highlight_switch.toggle_mode = true
+	highlight_switch.toggled.connect(_on_highlight_toggled)
+	_buttons["highlight_toggle"] = highlight_switch
+	toolbar.add_child(highlight_switch)
 	toolbar.add_child(_button("settings", "Impostazioni", settings_requested.emit))
 	add_child(_pad(toolbar))
 	# Tutto il resto scorre: il pannello non impone la sua altezza all'editor.
@@ -117,10 +130,14 @@ func _init() -> void:
 	version_warning.text = VERSION_WARNING
 	language_warning.text = LANGUAGE_WARNING
 
+	# Come «Chiedi al tutor»: titolo di sezione, poi campo e pulsante sulla stessa riga.
+	create_heading.text = CREATE_HEADING
+	var create_box := VBoxContainer.new()
+	create_box.add_child(create_heading)
 	request_field.placeholder_text = REQUEST_PLACEHOLDER
 	request_field.text_submitted.connect(func(_t: String) -> void: _on_create_pressed())
-	_content.add_child(request_field)
-	_content.add_child(_button("create", "Crea tutorial", _on_create_pressed))
+	create_box.add_child(TutorStyle.field_row(request_field, [_button("create", "Crea tutorial", _on_create_pressed)]))
+	_content.add_child(create_box)
 	_content.add_child(HSeparator.new())
 	ask_box = TutorAskBox.new(palette)
 	_content.add_child(ask_box)
@@ -155,7 +172,7 @@ func _build_card() -> void:
 	solution_view = card.solution_view
 	var handlers := {"verify": verify_requested.emit, "observed": observed_requested.emit,
 		"different": _on_different_pressed, "hint": hint_requested.emit, "solution": _on_solution_pressed,
-		"skip": skip_requested.emit, "show_highlight": _on_show_highlight_pressed,
+		"skip": skip_requested.emit,
 		"detail_retry": retry_requested.emit, "reword": card.toggle_reword, "reword_send": _on_reword_send}
 	for id in handlers:
 		var b: Button = card.buttons[id]
@@ -174,6 +191,9 @@ func _apply_style() -> void:
 		TutorStyle.icon_button(_buttons[id], TOOLBAR_ICONS[id])
 	TutorStyle.icon_button(explore_switch, ["Help"], EXPLORE_TOOLTIP)
 	TutorStyle.icon_with_text(_buttons.create, ["Add"])
+	TutorStyle.label(create_heading, palette, "section")
+	TutorStyle.primary_button(_buttons.create, palette)
+	_refresh_highlight_switch()
 	outline_box.apply_style(palette)
 	card.apply_style(palette)
 	ask_box.apply_style(palette)
@@ -227,8 +247,8 @@ func _wrap(label: Label) -> void:
 	label.custom_minimum_size.x = 1
 
 
-## Pulsanti per id: create, settings, hide_highlight, retry, detail_retry,
-## verify, observed, different, hint, solution, skip, show_highlight, outline_toggle,
+## Pulsanti per id: create, settings, highlight_toggle, retry, detail_retry,
+## verify, observed, different, hint, solution, skip, outline_toggle,
 ## reword, reword_send.
 func get_button(id: String) -> Button:
 	return _buttons[id]
@@ -286,6 +306,7 @@ func show_step(step: Dictionary) -> void:
 	_has_highlights = highlights is Array and not highlights.is_empty()
 	if not _has_highlights:
 		show_text_only()
+	_set_highlight_state(_has_highlights, _has_highlights)
 	_apply_busy()
 
 
@@ -350,13 +371,14 @@ func show_solution(data: Dictionary) -> void:
 ## L'evidenziazione non si può mostrare; `text` è il testo dell'evidenziazione.
 ## La sezione «Dove guardare» elenca a parole le evidenziazioni del passo.
 func show_text_only(text := "") -> void:
-	_show_where(TEXT_ONLY, text, _buttons.show_highlight.visible)
+	_show_where(TEXT_ONLY, text)
 
 
-## La persona ha nascosto l'evidenziazione (pulsante o Esc): lo si dice e si
-## offre di rimostrarla; `text` è il testo dell'evidenziazione tolta, se c'è.
+## L'evidenziazione è stata tolta (pulsante o Esc): lo si dice e l'interruttore
+## si spegne (senza emettere segnali); `text` è il testo di quella tolta, se c'è.
 func show_highlight_hidden(text := "") -> void:
-	_show_where(HIGHLIGHT_HIDDEN, text, _has_highlights)
+	_set_highlight_state(false, _has_highlights)
+	_show_where(HIGHLIGHT_HIDDEN, text)
 
 
 func show_finished() -> void:
@@ -402,16 +424,33 @@ func _on_solution_pressed() -> void:
 	solution_dialog.popup_centered()
 
 
-func _on_show_highlight_pressed() -> void:
-	card.hide_where()
-	show_highlight_requested.emit()
+func _on_highlight_toggled(on: bool) -> void:
+	_refresh_highlight_switch()
+	if on:
+		card.hide_where()
+		show_highlight_requested.emit()
+	else:
+		hide_highlight_requested.emit()
 
 
-func _show_where(reason: String, text: String, can_show: bool) -> void:
+## Allinea l'interruttore alla realtà senza rilanciare l'azione.
+func _set_highlight_state(on: bool, available: bool) -> void:
+	highlight_switch.set_pressed_no_signal(on and available)
+	highlight_switch.disabled = not available
+	_refresh_highlight_switch()
+
+
+func _refresh_highlight_switch() -> void:
+	var on := highlight_switch.button_pressed
+	TutorStyle.icon_button(highlight_switch, HIGHLIGHT_ON if on else HIGHLIGHT_OFF,
+		HIGHLIGHT_ON_TIP if on else HIGHLIGHT_OFF_TIP)
+
+
+func _show_where(reason: String, text: String) -> void:
 	var texts := _highlight_texts.duplicate()
 	if text.strip_edges() != "" and not texts.has(text.strip_edges()):
 		texts.append(text.strip_edges())
-	card.show_where(reason, texts, can_show)
+	card.show_where(reason, texts)
 
 
 func _index_of(step: Dictionary) -> int:
@@ -467,6 +506,7 @@ func _clear_step() -> void:
 	_keep_feedback = false
 	_has_highlights = false
 	_highlight_texts = []
+	_set_highlight_state(false, false)
 	for d in [different_dialog, solution_dialog]:
 		d.hide()
 	card.clear()

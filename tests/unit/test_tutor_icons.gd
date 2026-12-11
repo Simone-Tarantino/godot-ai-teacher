@@ -111,7 +111,7 @@ func test_which_buttons_become_icons_and_which_keep_text() -> void:
 	var parts := _build()
 	var dock: TutorDock = parts[0]
 	var bubble: ExploreBubble = parts[1]
-	for id in ["settings", "hide_highlight", "skip", "show_highlight", "detail_retry", "retry", "reword"]:
+	for id in ["settings", "highlight_toggle", "skip", "detail_retry", "retry", "reword"]:
 		var b := dock.get_button(id)
 		assert_eq(b.text, "", id)
 		assert_not_null(b.icon, id)
@@ -152,7 +152,7 @@ func test_no_two_actions_share_an_icon_in_the_same_row() -> void:
 	var dock: TutorDock = parts[0]
 	var bubble: ExploreBubble = parts[1]
 	var rows := [
-		[dock.explore_switch, dock.get_button("hide_highlight"), dock.get_button("settings")],
+		[dock.explore_switch, dock.get_button("highlight_toggle"), dock.get_button("settings")],
 		["verify", "observed", "different", "hint", "solution", "skip"].map(func(id: String) -> Button: return dock.get_button(id)),
 		[bubble.deep_button, bubble.regen_button, bubble.close_button],
 	]
