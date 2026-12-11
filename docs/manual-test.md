@@ -1,8 +1,30 @@
 # Verifiche manuali
 
+> **Stato: nessuna casella di questo file è stata verificata a schermo**, né su
+> macOS né su Windows, e nessuna con l'API vera di Anthropic. Le caselle sono
+> tutte da spuntare. I test automatici (`tests/unit`) girano senza interfaccia
+> grafica e senza rete: coprono solo la logica (validazione, motore, flusso,
+> maschera e pannello con input simulato), non quello che si vede sullo schermo.
+
 Verifiche che richiedono l'editor con interfaccia grafica e una persona
-davanti allo schermo. I test automatici (`tests/unit`) coprono solo la logica
-che non ha bisogno dello schermo.
+davanti allo schermo.
+
+## Primo avvio (dieci minuti)
+
+Da fare per primo; il resto del file dopo.
+
+- [ ] Aprire questo repository con Godot 4.5 (comando qui sotto). Atteso: il
+  pannello *Tutor* compare nella colonna di destra, nessun errore nell'Output.
+- [ ] *Project → Tools → Tutor: doctor*. Atteso: una riga `[doctor] <id>:
+  found|missing` per id nell'Output (vedi «Catalogo dei bersagli»).
+- [ ] *Project → Tools → Tutor: prova maschera*. Atteso: il "+" del pannello
+  Scene evidenziato; click sul "+" apre *Create New Node* (vedi «Maschera»).
+- [ ] *Impostazioni* nel pannello: incollare la API key, lasciare la spunta
+  del consenso come si preferisce, *Salva*.
+- [ ] In un progetto di prova (vedi «Percorso di riferimento») chiedere
+  `un personaggio 2D che muovo con le frecce` e fare i primi tre passi.
+  Atteso: ogni click sul controllo evidenziato funziona al primo colpo e porta
+  all'evidenziazione successiva; ogni passo si chiude da solo dopo l'azione.
 
 Preparazione, da terminale nella cartella del progetto:
 
@@ -226,10 +248,9 @@ Editor in inglese. Tenere aperto il pannello Output.
   anche `menu.scene` e `menu.project` possono essere `missing`.
 - [ ] Ripetere il doctor con l'editor in un'altra lingua (per esempio
   italiano): stesso risultato.
-- [ ] Con *Create New Node* aperta, `create_dialog.search` e
-  `create_dialog.create_button` si risolvono (chiamata di prova da uno script
-  dell'editor) e l'evidenziazione cade sul campo di ricerca e sul pulsante
-  *Create*.
+- [ ] Con *Create New Node* aperta (con *Tutor: prova maschera* o durante il
+  Percorso di riferimento), l'evidenziazione cade sul campo di ricerca e sul
+  pulsante *Create*.
 - [ ] Con *Attach Node Script* aperta, `attach_script_dialog.create_button`
   si risolve e l'evidenziazione cade sul pulsante *Create*.
 - [ ] Con *Project Settings → Input Map* aperta,
@@ -294,7 +315,8 @@ Windows.
   Atteso: al primo uso compare la finestra del consenso con il testo «Per
   generare i tutorial, il contenuto di questo progetto (scene, script,
   impostazioni) viene inviato ad Anthropic tramite la tua API key. Vuoi
-  continuare?»; con *Continua* compare l'indicatore di attesa, i pulsanti sono
+  continuare?» seguito da «La scelta vale per tutti i progetti aperti con
+  questo editor; puoi revocarla in Impostazioni.»; con *Continua* compare l'indicatore di attesa, i pulsanti sono
   disattivati, poi la scaletta con il titolo e i passi (il primo segnato •) e
   il primo passo con spiegazione ed evidenziazione.
 - [ ] **Passi `action` che si chiudono da soli.** Seguire ogni passo `action`
@@ -307,11 +329,33 @@ Windows.
   Map*). Se un bersaglio non si trova, il passo mostra la riga «Evidenziazione
   non disponibile per questo passo: segui il testo.» e mai un ritaglio sul
   controllo sbagliato.
+- [ ] **Il click sul controllo evidenziato arriva al controllo.** Nei passi
+  con più evidenziazioni di fila (per esempio nodo nell'albero della scena →
+  pulsante per allegare lo script; nodo → proprietà nell'Inspector; campo
+  *Add New Action* → pulsante *Add* nella Input Map) un solo click sul
+  controllo evidenziato lo usa davvero (il nodo risulta selezionato, il campo
+  riceve il cursore e si può scrivere) e la maschera passa al controllo
+  successivo. Mai un click «a vuoto» che sposta solo la maschera.
+- [ ] **Evidenziazione saltata in avanti.** Su macOS con la barra dei menu di
+  sistema (o su un nodo in un ramo chiuso dell'albero): la riga «Evidenziazione
+  non disponibile…» con il testo dell'evidenziazione mancante; aprendo a mano
+  la finestra indicata (per esempio *Project Settings*) compare
+  l'evidenziazione successiva (per esempio la scheda *Input Map*). Su macOS le
+  spiegazioni descrivono a parole il menu in cima allo schermo.
+- [ ] **Pannello che scorre.** Con una scaletta lunga, un passo di codice, un
+  suggerimento e la soluzione aperti, il pannello *Tutor* scorre in verticale;
+  l'Inspector e la finestra dell'editor non vengono schiacciati o allargati.
+- [ ] **Gioco già avviato.** In un passo «avvia il gioco», se il gioco era
+  rimasto aperto da un passo precedente il passo non si chiude da solo:
+  serve fermarlo e avviarlo di nuovo.
 - [ ] **Pannello usabile sotto la maschera.** Con un'evidenziazione attiva i
   pulsanti del pannello *Tutor* rispondono ai click. *Nascondi
   evidenziazione* toglie la maschera e il pannello mostra «Hai nascosto
   l'evidenziazione: segui il testo.» con il pulsante *Mostra
-  evidenziazione*, che rimette l'evidenziazione del passo corrente.
+  evidenziazione*, che rimette l'evidenziazione del passo corrente. Con `Esc`
+  sulla maschera: stessa riga «Hai nascosto l'evidenziazione…» seguita dal
+  testo dell'evidenziazione tolta, e lo stesso *Mostra evidenziazione* (mai
+  «Evidenziazione non disponibile»).
 - [ ] **Finestre del plugin sopra la maschera (finestre separate).** Con
   un'evidenziazione attiva aprire una alla volta: *Impostazioni*, la finestra
   del consenso (prima volta, o dopo aver tolto `godot_ai_tutor/consent` da
@@ -394,9 +438,25 @@ controllare che nell'Output non compaiano errori di script.
 - [ ] **Dettaglio del passo non arrivato.** Staccare la rete subito prima che
   un passo si chiuda (o mentre il passo successivo viene preparato). Atteso:
   errore in rosso con *Riprova* e, nel passo, «Questo passo non è ancora
-  pronto.» con un altro *Riprova* al posto dei pulsanti del passo (durante
-  l'attesa, invece, il passo dice «Preparo il passo…» senza *Riprova*). Con la rete
-  di nuovo attiva, *Riprova* prepara il passo.
+  pronto.» con un altro *Riprova* e *Salta passo* al posto degli altri
+  pulsanti del passo (durante l'attesa, invece, il passo dice «Preparo il
+  passo…» senza *Riprova* né *Salta passo*). Con la rete di nuovo attiva,
+  *Riprova* prepara il passo; *Salta passo* lo segna ↷ e passa al successivo.
+- [ ] ***Crea tutorial* fallito sopra un tutorial in corso.** Con un tutorial
+  in corso e un'evidenziazione attiva, staccare la rete e premere *Crea
+  tutorial* con una nuova richiesta, confermando la sostituzione. Atteso:
+  errore in rosso; il tutorial di prima resta e la sua evidenziazione
+  ricompare.
+- [ ] **Revoca del consenso.** In *Impostazioni* togliere la spunta «Consento
+  l'invio del progetto ad Anthropic» e salvare. Atteso: alla richiesta
+  successiva ricompare la finestra del consenso e, con *No, non inviare*, non
+  parte nulla. Riaprendo *Impostazioni* la spunta riflette la scelta. La scelta
+  vale anche aprendo un altro progetto con lo stesso editor.
+- [ ] **Salvataggio dei progressi impossibile.** Rendere la cartella
+  `.godot_ai_tutor/` del progetto di prova di sola lettura durante un
+  tutorial. Atteso: una sola volta il pannello dice «Non riesco a salvare i
+  progressi: …»; il tutorial continua. (Su Windows provare anche con
+  `progress.json` aperto in un altro programma.)
 - [ ] **Consenso negato.** Su un'installazione nuova (o dopo aver tolto
   l'impostazione `godot_ai_tutor/consent` da *Editor Settings*), premere *Crea
   tutorial* e nella finestra del consenso scegliere *No, non inviare* (o
@@ -432,10 +492,9 @@ controllare che nell'Output non compaiano errori di script.
 
 ## Windows
 
-Da fare su Windows con Godot 4.5.x, da una persona davanti allo schermo. Finora
-tutte le verifiche di questo file sono state fatte (o previste) solo su macOS:
-nulla di questa sezione risulta già verificato. Segnare ogni punto solo dopo
-averlo visto.
+Da fare su Windows con Godot 4.5.x, da una persona davanti allo schermo.
+Nessuna verifica di questo file è stata ancora fatta a schermo, né su macOS né
+su Windows. Segnare ogni punto solo dopo averlo visto.
 
 Preparazione: Godot 4.5.x per Windows, il progetto scaricato (per esempio con
 `git clone`), un terminale PowerShell nella cartella del progetto. In tutti i

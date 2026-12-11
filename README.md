@@ -7,6 +7,24 @@ le frecce». Il plugin chiede a Claude (di Anthropic) un tutorial passo passo.
 Per ogni passo ti spiega cosa fare, evidenzia il controllo dell'editor su cui
 agire e controlla sul tuo progetto che il passo sia stato fatto davvero.
 
+## Da dove cominciare
+
+1. **Installa** il plugin e abilitalo: [Installazione](#installazione).
+2. **Metti la API key** in *Impostazioni* nel pannello *Tutor*:
+   [Dove mettere la API key](#dove-mettere-la-api-key). Leggi prima
+   [Cosa viene inviato ad Anthropic](#cosa-viene-inviato-ad-anthropic).
+3. **Primo tutorial**: scrivi `un personaggio 2D che muovo con le frecce` e
+   premi *Crea tutorial*: [Come funziona un tutorial](#come-funziona-un-tutorial).
+4. **Se qualcosa sembra sbagliato**: un'evidenziazione che manca o è fuori
+   posto si toglie con `Esc` o *Nascondi evidenziazione* e si segue il testo;
+   un passo che non si chiude si supera con *L'ho fatto diversamente* o *Salta
+   passo*; un errore in rosso ha *Riprova*. Annota cosa è successo (e le righe
+   dell'Output) e confrontalo con [Limiti noti](#limiti-noti).
+5. **Verifiche a mano**: la lista completa è in
+   [`docs/manual-test.md`](docs/manual-test.md); comincia dalla sezione
+   «Primo avvio (dieci minuti)». Nessuna casella è stata ancora verificata a
+   schermo.
+
 ## Cosa non fa
 
 Il lavoro lo fai sempre tu. Il plugin:
@@ -51,9 +69,13 @@ Nel pannello *Tutor* premi *Impostazioni*. Nella finestra:
   `claude-haiku-5-5`;
 - *Livello*: *Parto da zero* (predefinito) oppure *So già programmare*. Serve a
   calibrare le spiegazioni.
+- *Consento l'invio del progetto ad Anthropic*: mostra se hai dato il consenso
+  (vedi sotto) e permette di revocarlo togliendo la spunta.
 
 La chiave è salvata nelle impostazioni dell'editor, sul tuo computer
-(chiave `godot_ai_tutor/api_key`). Non viene mai scritta nei file del progetto,
+(chiave `godot_ai_tutor/api_key`). Chiave e consenso valgono per
+l'installazione dell'editor, non per il singolo progetto: valgono in ogni
+progetto in cui abiliti il plugin con lo stesso editor. Non viene mai scritta nei file del progetto,
 quindi non finisce nel tuo repository. Non scrivere la chiave in script o in
 file del progetto.
 
@@ -104,7 +126,12 @@ tua chiave. Cosa contengono dipende dall'azione:
 impostazioni) viene inviato ad Anthropic tramite la tua API key. Vuoi
 continuare?» Con *No, non inviare* (o chiudendo la finestra) non parte nulla.
 Con *Continua* la scelta è ricordata nelle impostazioni dell'editor
-(`godot_ai_tutor/consent`); la voce sta nel file delle impostazioni dell'editor, non nel progetto.
+(`godot_ai_tutor/consent`); la voce sta nel file delle impostazioni dell'editor, non nel progetto,
+quindi vale per tutti i progetti aperti con questo editor (la finestra lo dice).
+
+Per **vedere o revocare il consenso**: *Impostazioni* nel pannello *Tutor*,
+spunta *Consento l'invio del progetto ad Anthropic*. Senza spunta il tutor non
+invia nulla; alla richiesta successiva ripropone la finestra del consenso.
 
 Il plugin non stampa mai la chiave, gli header o il corpo delle richieste.
 Cosa Anthropic fa dei dati inviati è regolato dai suoi termini: leggili prima
@@ -147,15 +174,21 @@ di usare un progetto con contenuti riservati.
      Claude giudica. Se l'obiettivo è raggiunto, il passo è segnato ≠ e la
      scaletta può cambiare per seguire la tua strada. Se no, ti dice cosa manca
      e il passo resta aperto.
-   - *Salta passo*: sempre disponibile; il passo è segnato ↷. La scaletta può
+   - *Salta passo*: sempre disponibile, anche quando il passo non è stato
+     preparato (accanto a *Riprova*); il passo è segnato ↷. La scaletta può
      essere rivista se il passo saltato serviva ai successivi.
 5. *Nascondi evidenziazione* (nella barra in alto del pannello) toglie la
    maschera; il passo resta con il solo testo. Anche il tasto `Esc` la toglie
    (solo quella: l'`Esc` non fa altro nell'editor e non chiude le finestre di
-   dialogo).
+   dialogo). In entrambi i casi il pannello dice «Hai nascosto
+   l'evidenziazione: segui il testo.» e offre *Mostra evidenziazione*, che la
+   rimette ripartendo dalla prima evidenziazione del passo. Anche spegnere
+   *Cos'è questo?* rimette le evidenziazioni che la modalità aveva fermato.
 6. Se un controllo non si trova, il passo mostra «Evidenziazione non
-   disponibile per questo passo: segui il testo.» e basta: niente evidenziazione
-   piuttosto di una sbagliata.
+   disponibile per questo passo: segui il testo.» con il testo di
+   quell'evidenziazione: niente evidenziazione piuttosto di una sbagliata. Le
+   evidenziazioni successive non si fermano: appena il loro controllo si trova
+   (per esempio dopo che hai aperto a mano la finestra indicata) compaiono.
 7. Se chiudi Godot a metà, alla riapertura il pannello mostra la stessa
    scaletta e riprende dal passo corrente.
 8. Alla fine: «Tutorial completato! Puoi scrivere una nuova richiesta.» Se
@@ -163,7 +196,10 @@ di usare un progetto con contenuti riservati.
    sostituirlo.
 
 Se una richiesta fallisce (rete, chiave non valida, credito esaurito...) il
-pannello mostra l'errore in rosso con *Riprova*.
+pannello mostra l'errore in rosso con *Riprova*. Se il plugin non riesce a
+salvare l'avanzamento (cartella di sola lettura, file bloccato) lo dice una
+volta, «Non riesco a salvare i progressi: …», e il tutorial continua; in quel
+caso chiudendo Godot si perde l'avanzamento recente.
 
 ## Limiti noti
 
@@ -176,8 +212,13 @@ pannello mostra l'errore in rosso con *Riprova*.
   Tools*) non vengono evidenziate: il tutorial le descrive a parole. Solo i
   titoli dei menu *Scene* e *Project* hanno un'evidenziazione.
 - **macOS con la barra dei menu di sistema.** Se Godot usa il menu globale in
-  cima allo schermo, i titoli dei menu non sono dentro la finestra e le
-  evidenziazioni `menu.scene` e `menu.project` ripiegano sul solo testo.
+  cima allo schermo, i titoli dei menu non sono dentro la finestra: il plugin
+  lo rileva e non propone a Claude le evidenziazioni `menu.scene` e
+  `menu.project`, quindi le spiegazioni descrivono il menu a parole e le
+  evidenziazioni ripartono dentro la finestra che si apre.
+- **Gioco avviato.** Un passo «avvia il gioco» si chiude solo se il gioco
+  viene avviato dopo che il passo è comparso: se era rimasto aperto da prima,
+  va fermato e avviato di nuovo.
 - **Bersagli fuori vista.** Un nodo o un file in un ramo chiuso dell'albero, o
   una riga fuori dall'area visibile, non si può evidenziare: il passo mostra
   solo il testo.
