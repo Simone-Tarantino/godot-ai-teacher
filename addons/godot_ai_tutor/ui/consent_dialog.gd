@@ -6,7 +6,7 @@ extends ConfirmationDialog
 
 signal answered(accepted: bool)
 
-const TEXT := "Per generare i tutorial, il contenuto di questo progetto (scene, script, impostazioni) viene inviato ad Anthropic tramite la tua API key. Vuoi continuare?"
+const TEXT := "Per generare i tutorial, il contenuto di questo progetto (scene, script, impostazioni) viene inviato ad Anthropic tramite la tua API key. Vuoi continuare?\n\nLa scelta vale per tutti i progetti aperti con questo editor; puoi revocarla in Impostazioni."
 
 
 func _init() -> void:

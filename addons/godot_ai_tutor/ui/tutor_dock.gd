@@ -62,6 +62,8 @@ var different_dialog := ConfirmationDialog.new()
 var different_field := TextEdit.new()
 
 var _buttons := {}
+var _scroll := ScrollContainer.new()
+var _content := VBoxContainer.new()
 var _step_box := VBoxContainer.new()
 var _step_buttons := HFlowContainer.new()
 var _has_tutorial := false
@@ -83,31 +85,37 @@ func _init() -> void:
 	toolbar.add_child(_button("hide_highlight", "Nascondi evidenziazione", hide_highlight_requested.emit))
 	toolbar.add_child(_button("settings", "Impostazioni", settings_requested.emit))
 	add_child(toolbar)
+	# Tutto il resto scorre: il pannello non impone la sua altezza all'editor.
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(_content)
+	add_child(_scroll)
 	for w in [version_warning, language_warning]:
 		_wrap(w)
 		w.add_theme_color_override("font_color", WARNING_COLOR)
 		w.visible = false
-		add_child(w)
+		_content.add_child(w)
 	version_warning.text = VERSION_WARNING
 	language_warning.text = LANGUAGE_WARNING
 
 	request_field.placeholder_text = REQUEST_PLACEHOLDER
 	request_field.text_submitted.connect(func(_t: String) -> void: _on_create_pressed())
-	add_child(request_field)
-	add_child(_button("create", "Crea tutorial", _on_create_pressed))
-	add_child(HSeparator.new())
+	_content.add_child(request_field)
+	_content.add_child(_button("create", "Crea tutorial", _on_create_pressed))
+	_content.add_child(HSeparator.new())
 
 	_wrap(outline_label)
-	add_child(outline_label)
+	_content.add_child(outline_label)
 	_build_step_box()
-	add_child(_step_box)
+	_content.add_child(_step_box)
 
 	for w in [message_label, error_label, busy_label]:
 		_wrap(w)
-		add_child(w)
+		_content.add_child(w)
 	error_label.add_theme_color_override("font_color", ERROR_COLOR)
 	busy_label.text = BUSY
-	add_child(_button("retry", "Riprova", retry_requested.emit))
+	_content.add_child(_button("retry", "Riprova", retry_requested.emit))
 	_build_dialogs()
 	_reset_view()
 
@@ -220,8 +228,7 @@ func show_outline(state) -> void:
 	outline_label.visible = true
 	if _has_tutorial:
 		var current: Dictionary = state.current_step()
-		var detail: Variant = current.get("detail", {})
-		if not (detail is Dictionary and not detail.is_empty()):
+		if not has_detail(current):
 			show_step(current)
 
 
@@ -231,7 +238,7 @@ func show_step(step: Dictionary) -> void:
 	_step_box.visible = true
 	step_title.text = str(step.get("title", ""))
 	var detail: Variant = step.get("detail", {})
-	if not detail is Dictionary or detail.is_empty():
+	if not has_detail(step):
 		_undetailed = true
 		_refresh_undetailed()
 		_apply_busy()
@@ -354,12 +361,20 @@ func _on_show_highlight_pressed() -> void:
 
 
 ## Passo senza dettaglio: durante l'attesa lo si sta preparando, altrimenti
-## il dettaglio non è arrivato e si offre *Riprova*.
+## il dettaglio non è arrivato e si offrono *Riprova* e *Salta passo* (per non
+## restare bloccati se Claude continua a produrre un passo non valido).
 func _refresh_undetailed() -> void:
 	if not _undetailed:
 		return
 	explanation.text = PREPARING if _busy else NOT_DETAILED
 	_buttons.detail_retry.visible = not _busy
+	_buttons.skip.visible = not _busy
+
+
+## Stessa nozione del motore: un passo è dettagliato quando il dettaglio ha un `kind`.
+static func has_detail(step: Dictionary) -> bool:
+	var detail: Variant = step.get("detail", {})
+	return detail is Dictionary and str(detail.get("kind", "")) != ""
 
 
 func _set_message(label: Label, text: String) -> void:

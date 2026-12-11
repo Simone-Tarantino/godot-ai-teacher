@@ -100,6 +100,7 @@ func _build_tutor() -> void:
 	_dock.visibility_changed.connect(func() -> void: _set_explore(_explore_on() and _dock.is_visible_in_tree()))
 	_explore.deactivated.connect(_dock.set_explore.bind(false))
 	_flow.starting.connect(_runner.stop)
+	_flow.start_failed.connect(_on_start_failed)
 	_settings_dialog.saved.connect(_on_settings_saved)
 	_settings_dialog.canceled.connect(_flow.settings_canceled)
 	_consent_dialog.answered.connect(_flow.consent_answered)
@@ -150,6 +151,8 @@ func _ensure_tutor_overlay() -> void:
 	_tutor_overlay.tree_exited.connect(_ensure_tutor_overlay, CONNECT_DEFERRED)
 	var keep: Array[Control] = [_dock]
 	_runner.setup(_catalog, _tutor_overlay, keep)
+	if is_instance_valid(_explore):
+		_explore.set_overlay(_tutor_overlay)
 
 
 static func _version_ok() -> bool:
@@ -157,10 +160,9 @@ static func _version_ok() -> bool:
 	return "%d.%d" % [v.major, v.minor] == SUPPORTED_VERSION
 
 
-## Sola lettura: le impostazioni dell'editor non vengono mai modificate.
+## La lingua in cui l'editor gira davvero (la stessa che stampa il doctor).
 static func _language_ok() -> bool:
-	var lang := str(EditorInterface.get_editor_settings().get_setting("interface/editor/editor_language"))
-	return lang.begins_with("en")
+	return TranslationServer.get_tool_locale().begins_with("en")
 
 
 static func _read_settings() -> Dictionary:
@@ -173,13 +175,14 @@ static func _load_saved() -> TutorialState:
 
 func _open_settings() -> void:
 	_settings_dialog.open_with({"api_key": TutorSettings.api_key(), "model": TutorSettings.model(),
-		"level": TutorSettings.level()})
+		"level": TutorSettings.level(), "consent": TutorSettings.consent()})
 
 
 func _on_settings_saved(values: Dictionary) -> void:
 	TutorSettings.set_api_key(values.api_key)
 	TutorSettings.set_model(values.model)
 	TutorSettings.set_level(values.level)
+	TutorSettings.set_consent(values.consent)
 	_flow.settings_saved()
 
 
@@ -222,6 +225,13 @@ func _pause_highlights() -> void:
 func _resume_highlights() -> void:
 	if _paused:
 		_paused = false
+		_on_show_highlight()
+
+
+## *Crea tutorial* è fallito prima della scaletta: il tutorial di prima resta,
+## e con lui le sue evidenziazioni, fermate quando la richiesta è partita.
+func _on_start_failed() -> void:
+	if not _highlights.is_empty() and not _runner.is_polling():
 		_on_show_highlight()
 
 

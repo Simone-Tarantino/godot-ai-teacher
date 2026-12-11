@@ -62,6 +62,12 @@ func setup(catalog, ai, overlay, keep_clickable: Array[Control], gate := Callabl
 	_resume = resume
 
 
+## La maschera del tutorial è stata ricreata (la finestra che la ospitava è
+## stata distrutta): si usa quella nuova.
+func set_overlay(overlay) -> void:
+	_overlay = overlay
+
+
 func set_active(on: bool) -> void:
 	if on == active:
 		return

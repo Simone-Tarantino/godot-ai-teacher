@@ -447,3 +447,15 @@ func test_real_click_does_not_press_button_while_on_and_does_after() -> void:
 	_real_click(at)
 	await _frames(1)
 	assert_eq(presses[0], 1, "with the mode off the click presses the button")
+
+
+func test_set_overlay_replaces_the_tutorial_overlay() -> void:
+	var em := ExploreMode.new()
+	add_child_autofree(em)
+	var first := TutorOverlay.new()
+	var second := TutorOverlay.new()
+	em.setup(null, null, first, [])
+	em.set_overlay(second)
+	assert_eq(em._overlay, second)
+	first.free()
+	second.free()

@@ -112,11 +112,20 @@ func test_saving_a_key_runs_the_pending_intent() -> void:
 	assert_eq(engine.calls, ["start:personaggio"])
 
 
-func test_saving_without_key_keeps_nothing_sent() -> void:
+func test_saving_without_key_keeps_nothing_sent_and_says_so() -> void:
 	settings.api_key = ""
 	flow.create("personaggio")
 	flow.settings_saved()
 	assert_eq(engine.calls, [])
+	assert_eq(dock.notices[-1], MSG_KEY_CANCELED, "the held intent is dropped with a notice")
+
+
+func test_ask_saved_without_key_reports_refusal() -> void:
+	settings.api_key = ""
+	var ran: Array = []
+	flow.ask(func() -> void: ran.append("x"), func(m: String) -> void: ran.append(m))
+	flow.settings_saved()
+	assert_eq(ran, [MSG_KEY_CANCELED])
 
 
 func test_canceling_settings_sends_nothing_and_says_so() -> void:
@@ -372,3 +381,38 @@ func test_ask_does_not_become_retry_intent() -> void:
 	engine.calls.clear()
 	flow.retry()
 	assert_eq(engine.calls, ["verify"])
+
+
+
+# --- Final review: busy notice, failed start, same notion of "detailed" ---
+
+const MSG_BUSY := "Attendi: il tutor sta ancora rispondendo alla richiesta precedente."
+
+
+func test_intent_dropped_while_busy_shows_a_notice() -> void:
+	engine.state = _state(true)
+	engine.busy = true
+	flow.request(engine.skip)
+	flow.create("nuovo")
+	flow.retry()
+	assert_eq(engine.calls, [])
+	assert_eq(dock.notices, [MSG_BUSY, MSG_BUSY, MSG_BUSY])
+
+
+func test_failed_start_over_a_tutorial_is_reported() -> void:
+	var failed: Array = []
+	flow.start_failed.connect(func() -> void: failed.append(true))
+	engine.state = _state(true)
+	await flow.create("nuovo")
+	assert_eq(failed, [true], "outline did not arrive: old tutorial still there")
+	engine.next_state = _state(false)
+	await flow.create("altro")
+	assert_eq(failed, [true], "a new outline arrived: not a failure")
+
+
+func test_detail_without_kind_counts_as_undetailed_like_the_engine() -> void:
+	engine.state = _state(true)
+	engine.state.steps[0]["detail"] = {"explanation": "rovinato"}
+	flow.request(engine.hint)
+	flow.retry()
+	assert_eq(engine.calls, ["hint", "verify"], "retry asks the detail again")

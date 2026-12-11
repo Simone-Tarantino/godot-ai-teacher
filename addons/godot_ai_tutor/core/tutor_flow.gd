@@ -10,11 +10,15 @@ extends RefCounted
 
 ## Sta per partire un nuovo tutorial (il plugin toglie le evidenziazioni).
 signal starting()
+## La richiesta di un nuovo tutorial non ha prodotto la scaletta: il tutorial
+## di prima (se c'era) è rimasto (il plugin ne rimostra le evidenziazioni).
+signal start_failed()
 
 const MSG_NO_KEY := "Inserisci la tua API key in Impostazioni: l'azione riparte appena la salvi."
 const MSG_KEY_CANCELED := "Non è stato inviato nulla: senza API key il tutor non può chiamare Claude."
 const MSG_NO_CONSENT := "Non è stato inviato nulla: senza il tuo consenso il tutor non può chiamare Claude."
 const MSG_RESUME_WAITING := "Tutorial ripreso. Per preparare il passo serve Claude: premi Riprova."
+const MSG_BUSY := "Attendi: il tutor sta ancora rispondendo alla richiesta precedente."
 
 var _engine
 var _dock
@@ -50,7 +54,7 @@ func setup(engine, dock, read_settings: Callable, write_consent: Callable, open_
 
 
 func create(text: String) -> void:
-	_gate(_engine.start.bind(text), true)
+	await _gate(_engine.start.bind(text), true)
 
 
 func request(intent: Callable) -> void:
@@ -76,6 +80,7 @@ func ask(intent: Callable, on_refused: Callable) -> void:
 
 func retry() -> void:
 	if _engine.busy:
+		_dock.show_notice(MSG_BUSY)
 		return
 	var state = _engine.state
 	var start_failed: bool = _last_was_start and state == _state_before_start
@@ -125,6 +130,11 @@ func settings_saved() -> void:
 	_hold(Callable(), false, Callable())
 	if _missing() != "key":
 		_resume_pending(intent, is_start, refused)
+	elif intent.is_valid():
+		# Salvato con la chiave vuota: l'intenzione in attesa cade, e lo si dice.
+		_dock.show_notice(MSG_KEY_CANCELED)
+		if refused.is_valid():
+			refused.call(MSG_KEY_CANCELED)
 
 
 func settings_canceled() -> void:
@@ -139,8 +149,11 @@ func settings_canceled() -> void:
 # --- Internals ---
 
 
+## Coroutine solo per i nuovi tutorial (aspetta la scaletta per `start_failed`);
+## chi chiama non ha bisogno di aspettarla.
 func _gate(intent: Callable, is_start: bool) -> void:
 	if _engine.busy:
+		_dock.show_notice(MSG_BUSY)
 		return
 	match _missing():
 		"key":
@@ -153,10 +166,14 @@ func _gate(intent: Callable, is_start: bool) -> void:
 		_:
 			_last_intent = intent
 			_last_was_start = is_start
-			if is_start:
-				_state_before_start = _engine.state
-				starting.emit()
-			intent.call()
+			if not is_start:
+				intent.call()
+				return
+			_state_before_start = _engine.state
+			starting.emit()
+			await intent.call()
+			if _engine.state == _state_before_start:
+				start_failed.emit()
 
 
 func _hold(intent: Callable, is_start: bool, refused := Callable()) -> void:
@@ -184,6 +201,7 @@ func _missing() -> String:
 	return ""
 
 
+## Stessa nozione del motore (`_kind() != ""`): dettagliato quando il dettaglio ha un `kind`.
 static func _has_detail(step: Dictionary) -> bool:
 	var detail: Variant = step.get("detail", {})
-	return detail is Dictionary and not detail.is_empty()
+	return detail is Dictionary and str(detail.get("kind", "")) != ""

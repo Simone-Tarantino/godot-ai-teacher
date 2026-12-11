@@ -3,7 +3,7 @@ extends GutTest
 const TEXT_ONLY := "Evidenziazione non disponibile per questo passo: segui il testo."
 const VERSION_WARNING := "Plugin provato con Godot 4.5: alcune evidenziazioni potrebbero mancare."
 const SOLUTION_CONFIRM := "Vuoi davvero vedere la soluzione? Provare ancora o chiedere un suggerimento ti insegna di più."
-const CONSENT := "Per generare i tutorial, il contenuto di questo progetto (scene, script, impostazioni) viene inviato ad Anthropic tramite la tua API key. Vuoi continuare?"
+const CONSENT := "Per generare i tutorial, il contenuto di questo progetto (scene, script, impostazioni) viene inviato ad Anthropic tramite la tua API key. Vuoi continuare?\n\nLa scelta vale per tutti i progetti aperti con questo editor; puoi revocarla in Impostazioni."
 const STEP_BUTTONS := ["verify", "different", "skip", "hint", "solution", "observed"]
 const HL := [{"target": "scene_dock.add_node_button", "arg": "", "text": "Clicca +"}]
 
@@ -193,7 +193,7 @@ func test_step_without_detail_shows_retry_not_buttons() -> void:
 	var step := _step("action")
 	step["detail"] = {}
 	dock.show_step(step)
-	assert_eq(_visible_step_buttons(), [])
+	assert_eq(_visible_step_buttons(), ["skip"], "only Salta passo, so nobody stays stuck")
 	assert_true(dock.get_button("detail_retry").is_visible_in_tree())
 	_press("detail_retry")
 	assert_signal_emitted(dock, "retry_requested")
@@ -202,7 +202,7 @@ func test_step_without_detail_shows_retry_not_buttons() -> void:
 func test_outline_with_undetailed_current_step_shows_retry() -> void:
 	dock.show_step(_step("action"))
 	dock.show_outline(_state(["done", "pending"], 1))
-	assert_eq(_visible_step_buttons(), [])
+	assert_eq(_visible_step_buttons(), ["skip"])
 	assert_true(dock.get_button("detail_retry").is_visible_in_tree())
 	assert_string_contains(dock.step_title.text, "Passo 1")
 
@@ -383,7 +383,7 @@ func test_settings_dialog_masks_key_and_saves_values() -> void:
 	var d := TutorSettingsDialog.new()
 	add_child_autofree(d)
 	watch_signals(d)
-	d.open_with({"api_key": "sk-test", "model": TutorSettings.MODELS[1], "level": "programmer"})
+	d.open_with({"api_key": "sk-test", "model": TutorSettings.MODELS[1], "level": "programmer", "consent": true})
 	assert_true(d.key_field.secret)
 	assert_eq(d.key_field.text, "sk-test")
 	assert_eq(d.model_option.get_item_text(d.model_option.selected), TutorSettings.MODELS[1])
@@ -392,7 +392,7 @@ func test_settings_dialog_masks_key_and_saves_values() -> void:
 	d.level_option.select(0)
 	d.confirmed.emit()
 	assert_signal_emitted_with_parameters(d, "saved",
-		[{"api_key": "sk-new", "model": TutorSettings.MODELS[1], "level": "beginner"}])
+		[{"api_key": "sk-new", "model": TutorSettings.MODELS[1], "level": "beginner", "consent": true}])
 
 
 func test_settings_dialog_level_labels() -> void:
@@ -491,3 +491,83 @@ func test_hidden_by_escape_keeps_the_highlight_text_and_offers_show_again() -> v
 	assert_string_contains(dock.text_only_label.text, "Clicca +")
 	assert_false(dock.text_only_label.text.contains(TEXT_ONLY), "not 'non disponibile'")
 	assert_true(dock.get_button("show_highlight").is_visible_in_tree())
+
+
+# --- I1: il pannello non impone la sua altezza all'editor ---
+
+func _holder_dock() -> TutorDock:
+	var holder := PanelContainer.new()
+	holder.size = Vector2(300, 400)
+	add_child_autofree(holder)
+	var d := TutorDock.new()
+	holder.add_child(d)
+	return d
+
+
+func _long_state(n: int) -> TutorialState:
+	var steps := []
+	for i in n:
+		steps.append({"id": "s%d" % i, "title": "Aggiungi un nodo CharacterBody2D come radice della scena del giocatore", "learn": "x"})
+	return TutorialState.from_outline("req", {"title": "Un personaggio 2D che si muove con le frecce", "steps": steps})
+
+
+func test_minimum_height_stays_small_with_a_long_outline() -> void:
+	var d := _holder_dock()
+	d.show_outline(_long_state(10))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_lt(d.get_combined_minimum_size().y, 250.0)
+
+
+func test_minimum_height_stays_small_with_code_step_hint_and_solution() -> void:
+	var d := _holder_dock()
+	var st := _long_state(10)
+	d.show_outline(st)
+	var step := _step("code")
+	step.detail.explanation = "In questo passo scrivi il codice che muove il personaggio. ".repeat(8)
+	d.show_step(step)
+	d.show_hint(2, "Pensa a tre momenti diversi. ".repeat(6))
+	d.show_solution({"files": [{"path": "res://player.gd", "action": "modify", "content": "extends CharacterBody2D\n", "why": "w"}], "notes": "n"})
+	d.show_error("Non riesco a contattare Claude. Controlla la connessione e riprova.")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_lt(d.get_combined_minimum_size().y, 250.0)
+	assert_true(d.solution_view.is_visible_in_tree())
+	assert_true(d.get_button("verify").is_visible_in_tree())
+
+
+# --- I7: Salta passo anche quando il dettaglio non è arrivato ---
+
+func test_undetailed_step_offers_skip_when_idle() -> void:
+	var step := _step("action")
+	step["detail"] = {}
+	dock.show_step(step)
+	assert_true(dock.get_button("skip").is_visible_in_tree())
+	_press("skip")
+	assert_signal_emitted(dock, "skip_requested")
+	dock.set_busy(true)
+	assert_false(dock.get_button("skip").is_visible_in_tree(), "not while the detail is being prepared")
+	dock.set_busy(false)
+	assert_true(dock.get_button("skip").is_visible_in_tree())
+
+
+func test_detail_without_kind_counts_as_undetailed() -> void:
+	var step := _step("action")
+	step["detail"] = {"explanation": "rovinato"}
+	dock.show_step(step)
+	assert_true(dock.get_button("detail_retry").is_visible_in_tree())
+
+
+# --- I8: il consenso si vede e si revoca dalle Impostazioni ---
+
+func test_settings_dialog_shows_and_revokes_consent() -> void:
+	var d := TutorSettingsDialog.new()
+	add_child_autofree(d)
+	watch_signals(d)
+	d.open_with({"api_key": "k", "model": TutorSettings.MODELS[0], "level": "beginner", "consent": true})
+	assert_true(d.consent_check.button_pressed)
+	d.consent_check.button_pressed = false
+	d.confirmed.emit()
+	assert_eq(get_signal_parameters(d, "saved")[0].consent, false)
+	d.open_with({"api_key": "k", "model": TutorSettings.MODELS[0], "level": "beginner", "consent": false})
+	assert_false(d.consent_check.button_pressed)
