@@ -64,3 +64,26 @@ func test_property_equals_unparsable_value_fails():
 	var r := TutorChecks.run(_chk("property_equals", {"node_name": "Player", "property": "x", "value": "Vector2(("}), _snap(_tree()), rp)
 	assert_false(r.passed)
 	assert_ne(r.message, "")
+
+func _prop(value: String, actual) -> bool:
+	return _run(_chk("property_equals", {"node_name": "Player", "property": "p", "value": value}), _snap(_tree()), func(_n, _p): return actual)
+func test_property_equals_int_float_tolerant():
+	assert_true(_prop("100", 100.0))
+	assert_true(_prop("1.0", 1))
+	assert_true(_prop("0.1", float(0.1)))
+	assert_true(_prop("0.1", 0.10000000149))
+	assert_false(_prop("0.2", 0.1))
+func test_property_equals_vector_and_string_tolerant():
+	assert_true(_prop("Vector2(10, 20)", Vector2i(10, 20)))
+	assert_true(_prop("Vector2i(10, 20)", Vector2(10, 20)))
+	assert_false(_prop("Vector2(10, 21)", Vector2(10, 20)))
+	assert_true(_prop('"Hi"', &"Hi"))
+	assert_false(_prop('"Hi"', "Ho"))
+func test_property_equals_reader_returns_null_with_open_scene():
+	var r := TutorChecks.run(_chk("property_equals", {"node_name": "Gone", "property": "position", "value": "Vector2(1, 1)"}), _snap(_tree()), func(_n, _p): return null)
+	assert_false(r.passed)
+	assert_ne(r.message, "")
+func test_script_attached_without_scene():
+	var r := TutorChecks.run(_chk("script_attached", {"node_name": "Player"}), _snap(), Callable())
+	assert_false(r.passed)
+	assert_ne(r.message, "")

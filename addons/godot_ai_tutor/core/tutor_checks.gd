@@ -124,9 +124,33 @@ static func _property_equals(check: Dictionary, snap: Dictionary, read_property:
 	var actual: Variant = read_property.call(node_name, property)
 	if actual == null:
 		return _fail("Non trovo la proprietà «%s» sul nodo «%s»." % [property, node_name])
-	if typeof(actual) != typeof(expected) or actual != expected:
+	if not _values_match(actual, expected):
 		return _fail("La proprietà «%s» di «%s» non ha ancora il valore richiesto." % [property, node_name])
 	return _ok("La proprietà ha il valore giusto.")
+
+
+## Tolerant comparison: int/float interchangeable, approx for floats and vectors, String ~ StringName.
+static func _values_match(a: Variant, b: Variant) -> bool:
+	var num := [TYPE_INT, TYPE_FLOAT]
+	var txt := [TYPE_STRING, TYPE_STRING_NAME]
+	var ta := typeof(a)
+	var tb := typeof(b)
+	if ta in num and tb in num:
+		return is_equal_approx(float(a), float(b))
+	if ta in txt and tb in txt:
+		return str(a) == str(b)
+	if ta == tb:
+		if ta in [TYPE_VECTOR2, TYPE_VECTOR3, TYPE_VECTOR4, TYPE_COLOR, TYPE_RECT2, TYPE_QUATERNION, TYPE_PLANE]:
+			return a.is_equal_approx(b)
+		return a == b
+	# Vector2 vs Vector2i, Vector3 vs Vector3i, Vector4 vs Vector4i
+	var pairs := {TYPE_VECTOR2: TYPE_VECTOR2I, TYPE_VECTOR3: TYPE_VECTOR3I, TYPE_VECTOR4: TYPE_VECTOR4I}
+	for f in pairs:
+		if (ta == f and tb == pairs[f]) or (tb == f and ta == pairs[f]):
+			var fa: Variant = a if ta == f else b
+			var ia: Variant = b if ta == f else a
+			return fa.is_equal_approx(type_convert(ia, f))
+	return false
 
 
 static func _file_exists(check: Dictionary, snap: Dictionary) -> Dictionary:
