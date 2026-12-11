@@ -15,7 +15,6 @@ signal target_lost()
 ## La persona ha premuto Esc: l'evidenziazione va tolta, non rimostrata.
 signal dismissed()
 
-const ESC_HINT := "Premi Esc per togliere l'evidenziazione."
 const PADDING := 4.0
 const GAP := 8.0
 const BUBBLE_MAX_WIDTH := 320.0
@@ -86,7 +85,8 @@ func show_target(control, local_rect: Rect2, text: String, keep_clickable: Array
 	var win := (control as Control).get_window()
 	_local_rect = local_rect
 	_keep = keep_clickable.duplicate()
-	_label.text = ESC_HINT if text.is_empty() else text + "\n" + ESC_HINT
+	_label.text = text
+	_bubble.visible = not text.is_empty()
 	_blocking = block_clicks_in_dialogs or win == win.get_tree().root
 	win.add_child(self, false, Node.INTERNAL_MODE_BACK)
 	if win is AcceptDialog:

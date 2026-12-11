@@ -431,14 +431,13 @@ func test_geometry_follows_target_every_frame():
 	assert_true(_ov._has_point(Vector2(110, 110)), "old place is blocked now")
 	assert_false(_ov._has_point(Vector2(410, 310)), "new place lets clicks through")
 
-func test_bubble_does_not_block_and_shows_text_with_escape_hint():
+func test_bubble_does_not_block_and_shows_only_the_text():
 	var t := _target(Rect2(100, 100, 40, 30))
 	_ov.show_target(t, Rect2(), "Clicca il pulsante", [])
 	await wait_process_frames(2)
 	var bubble := _ov.get_bubble()
 	assert_eq(bubble.mouse_filter, Control.MOUSE_FILTER_IGNORE)
-	assert_string_contains(_ov.get_bubble_text(), "Clicca il pulsante")
-	assert_string_contains(_ov.get_bubble_text(), TutorOverlay.ESC_HINT)
+	assert_eq(_ov.get_bubble_text(), "Clicca il pulsante")
 	assert_false(bubble.get_rect().intersects(Rect2(96, 96, 48, 38)), "bubble beside the cutout")
 
 func test_dialog_fallback_switch_disables_blocking_only_in_dialogs():
