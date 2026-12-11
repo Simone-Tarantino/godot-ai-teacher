@@ -181,7 +181,7 @@ func recall(ckey: String) -> Variant:
 
 func _send(req: Dictionary) -> Array:
 	var http := HTTPRequest.new()
-	http.timeout = 180
+	http.timeout = 300
 	add_child(http)
 	var err := http.request(req["url"], req["headers"], HTTPClient.METHOD_POST, req["body"])
 	if err != OK:

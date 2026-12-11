@@ -75,7 +75,9 @@ static func parse_response(http_code: int, body_text: String) -> Dictionary:
 		if parsed is Dictionary and parsed.get("error") is Dictionary:
 			var m: Variant = parsed["error"].get("message", "")
 			msg = m if m is String else ""
-		return _fail("Richiesta rifiutata: " + msg)
+		if msg.to_lower().contains("api key"):
+			return _fail(ClaudeClient.ERR_AUTH)  # Gemini answers 400, not 401, to a bad key.
+		return _fail("Richiesta rifiutata: " + msg.left(200))
 	if not (parsed is Dictionary and parsed.get("choices") is Array and not parsed.choices.is_empty() \
 			and parsed.choices[0] is Dictionary):
 		return _fail(ClaudeClient.ERR_UNREADABLE)
@@ -97,6 +99,12 @@ static func parse_response(http_code: int, body_text: String) -> Dictionary:
 	if not content is String:
 		return _fail(ClaudeClient.ERR_UNREADABLE)
 	var data: Variant = _json(strip_fence(content))
+	if not data is Dictionary:
+		# Prose around the JSON ("Ecco: {...}"): keep what lies between the outer braces.
+		var a: int = content.find("{")
+		var b: int = content.rfind("}")
+		if a >= 0 and b > a:
+			data = _json(content.substr(a, b - a + 1))
 	if data is Dictionary:
 		return {"ok": true, "data": data, "error": ""}
 	return _fail(ClaudeClient.ERR_UNREADABLE)

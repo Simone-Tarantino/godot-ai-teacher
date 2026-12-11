@@ -77,3 +77,21 @@ func test_parse_unreadable_shapes():
 		var r := OpenAICompat.parse_response(200, body)
 		assert_false(r.ok, body)
 		assert_eq(r.error, ClaudeClient.ERR_UNREADABLE, body)
+
+
+func test_bad_key_answered_with_400_is_an_auth_error() -> void:
+	var r := OpenAICompat.parse_response(400, '[{"error":{"message":"API key not valid. Please pass a valid API key."}}]')
+	assert_eq(r.error, ClaudeClient.ERR_AUTH)
+
+
+func test_long_provider_error_is_cut() -> void:
+	var r := OpenAICompat.parse_response(400, JSON.stringify({"error": {"message": "x".repeat(900)}}))
+	assert_eq(r.error.length(), "Richiesta rifiutata: ".length() + 200)
+
+
+func test_json_with_prose_around_it_is_read() -> void:
+	var body := JSON.stringify({"choices": [{"finish_reason": "stop",
+		"message": {"content": "Ecco:\n```json\n{\"a\": 1}\n```\nFatto."}}]})
+	var r := OpenAICompat.parse_response(200, body)
+	assert_true(r.ok)
+	assert_eq(int(r.data.a), 1)
