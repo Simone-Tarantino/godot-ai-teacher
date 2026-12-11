@@ -271,3 +271,128 @@ Editor in inglese. Tenere aperto il pannello Output.
 - [ ] **Editor non in inglese.** Gli id che si affidano a nomi interni dei
   nodi, `main_screen.2d`, `main_screen.3d`, `main_screen.script`,
   `menu.scene` e `menu.project`, risultano `found` come in inglese.
+
+## Percorso di riferimento
+
+Verifica completa del tutor con una API key Anthropic vera. Serve un
+**progetto di prova separato** (vuoto, sotto git) in cui copiare
+`addons/godot_ai_tutor/` e abilitare il plugin in *Project → Project Settings
+→ Plugins*. Prima di cominciare, nel progetto di prova: `git init`, `git add
+-A`, `git commit -m base`, così alla fine `git status` mostra solo ciò che è
+cambiato.
+
+La API key si inserisce **solo** dal pannello: pulsante *Impostazioni* del
+pannello *Tutor* → campo *API key Anthropic* → *Salva*. Non va mai scritta in
+file del progetto, in script, nel terminale o in chat. Nella stessa finestra
+scegliere il modello e il livello (*Parto da zero* per questa prova).
+
+Editor in inglese, pannello Output aperto. Tutta la sezione va ripetuta su
+Windows.
+
+- [ ] **Avvio e consenso.** Nel campo del pannello *Tutor* scrivere
+  `un personaggio 2D che muovo con le frecce` e premere *Crea tutorial*.
+  Atteso: al primo uso compare la finestra del consenso con il testo «Per
+  generare i tutorial, il contenuto di questo progetto (scene, script,
+  impostazioni) viene inviato ad Anthropic tramite la tua API key. Vuoi
+  continuare?»; con *Continua* compare l'indicatore di attesa, i pulsanti sono
+  disattivati, poi la scaletta con il titolo e i passi (il primo segnato •) e
+  il primo passo con spiegazione ed evidenziazione.
+- [ ] **Passi `action` che si chiudono da soli.** Seguire ogni passo `action`
+  facendo l'azione evidenziata. Atteso: entro circa 1 secondo dall'azione il
+  passo si chiude da solo (segnato ✓ nella scaletta) senza premere *Verifica*,
+  e arriva il passo successivo.
+- [ ] **Evidenziazioni sul controllo giusto.** A ogni evidenziazione il
+  ritaglio cade sul controllo indicato dal testo, anche nelle finestre di
+  dialogo (*Create New Node*, *Attach Node Script*, *Project Settings → Input
+  Map*). Se un bersaglio non si trova, il passo mostra la riga «Evidenziazione
+  non disponibile per questo passo: segui il testo.» e mai un ritaglio sul
+  controllo sbagliato.
+- [ ] **Pannello usabile sotto la maschera.** Con un'evidenziazione attiva i
+  pulsanti del pannello *Tutor* rispondono ai click. *Nascondi
+  evidenziazione* toglie la maschera e il pannello mostra la riga
+  dell'evidenziazione non disponibile.
+- [ ] **Passo di codice senza soluzione.** Arrivati al passo dello script
+  (pulsanti *Verifica*, *L'ho fatto diversamente*, *Salta passo*,
+  *Suggerimento*, *Mostra soluzione*; righe Script, Scopo, Concetti). Atteso:
+  la spiegazione dice cosa deve fare il codice e quali funzioni servono, ma
+  non contiene il codice risolutivo.
+- [ ] ***Verifica* con codice sbagliato.** Scrivere uno script che non muove
+  il personaggio, salvarlo, premere *Verifica*. Atteso: il pannello spiega
+  cosa non va, senza dare la soluzione; il passo resta aperto.
+- [ ] **Tre suggerimenti progressivi.** Premere *Suggerimento* tre volte.
+  Atteso: «Suggerimento 1 di 3» (indizio concettuale), «2 di 3» (struttura a
+  parole), «3 di 3» (frammento parziale, mai completo); un quarto click ripete
+  il livello 3.
+- [ ] **Soluzione su richiesta, non copiabile.** Premere *Mostra soluzione*.
+  Atteso: prima la conferma «Vuoi davvero vedere la soluzione? Provare ancora
+  o chiedere un suggerimento ti insegna di più.»; con *Annulla* non succede
+  nulla; con *OK* compare la soluzione con l'elenco dei file da toccare, per
+  ciascuno cosa metterci e perché. Il testo non si può selezionare, il clic
+  destro non apre menu, `Cmd+C` / `Ctrl+C` non copia nulla e non c'è alcun
+  pulsante che inserisca il codice. Ricopiato a mano lo script, *Verifica*
+  chiude il passo.
+- [ ] ***L'ho fatto diversamente*.** In un passo che chiede un
+  `CharacterBody2D`, aggiungere invece un `Area2D`, premere *L'ho fatto
+  diversamente* e descrivere cosa si è fatto e perché. Atteso: l'AI giudica;
+  se accetta, il passo è segnato ≠ e la scaletta cambia per seguire la strada
+  scelta (le modifiche si vedono nel pannello); se non accetta, il pannello
+  spiega cosa manca e il passo resta aperto.
+- [ ] ***Salta passo*.** Premere *Salta passo* su un passo. Atteso: il passo
+  è segnato ↷, si passa al successivo (la scaletta può essere rivista).
+- [ ] **Passo di sola osservazione.** Se il tutorial ha un passo `observe`,
+  ha solo *Ho visto* e *Salta passo*; *Ho visto* lo segna 👁.
+- [ ] **Ripresa dopo la chiusura di Godot.** A metà tutorial chiudere Godot e
+  riaprire il progetto. Atteso: il pannello mostra la stessa scaletta con gli
+  stessi segni e riprende dal passo corrente.
+- [ ] **Fine.** Completato l'ultimo passo il pannello dice «Tutorial
+  completato! Puoi scrivere una nuova richiesta.»; una nuova richiesta parte
+  senza chiedere conferma. Con un tutorial in corso, invece, *Crea tutorial*
+  chiede prima se sostituirlo.
+- [ ] **Nessun file toccato dal plugin.** Nel progetto di prova eseguire
+  `git status` (e `git status --ignored`). Atteso: oltre ai file creati a mano
+  seguendo il tutorial (scene, script, `project.godot` per l'Input Map
+  modificata dalla persona), l'unico file scritto dal plugin è
+  `.godot_ai_tutor/progress.json` (presente durante il tutorial, cancellato a
+  tutorial finito). Nessuna scena, script o impostazione del progetto è stata
+  creata o cambiata da un pulsante del tutor.
+
+## Errori e consenso
+
+Stesso progetto di prova, pannello Output aperto. Dopo ogni prova
+controllare che nell'Output non compaiano errori di script.
+
+- [ ] **Chiave vuota.** In *Impostazioni* svuotare il campo della API key e
+  salvare; premere *Crea tutorial*. Atteso: il pannello chiede di inserire la
+  API key e si apre *Impostazioni*; nessuna richiesta parte.
+- [ ] **Chiave sbagliata.** Inserire una chiave inventata, premere *Crea
+  tutorial*. Atteso: in rosso «La API key non è valida o non ha i permessi.» e
+  il pulsante *Riprova*. Inserire la chiave giusta in *Impostazioni*, premere
+  *Riprova*: la richiesta riparte e arriva la scaletta.
+- [ ] **Rete staccata.** Staccare la rete (Wi‑Fi spento o cavo scollegato) e
+  premere *Verifica* su un passo di codice, oppure creare un tutorial.
+  Atteso: in rosso «Non riesco a contattare Claude. Controlla la connessione e
+  riprova.» con *Riprova*. Riattaccare la rete e premere *Riprova*: la stessa
+  azione riparte e va a buon fine.
+- [ ] **Dettaglio del passo non arrivato.** Staccare la rete subito prima che
+  un passo si chiuda (o mentre il passo successivo viene preparato). Atteso:
+  errore in rosso con *Riprova* e, nel passo, «Questo passo non è ancora
+  pronto.» con un altro *Riprova* al posto dei pulsanti del passo. Con la rete
+  di nuovo attiva, *Riprova* prepara il passo.
+- [ ] **Consenso negato.** Su un'installazione nuova (o dopo aver tolto
+  l'impostazione `godot_ai_tutor/consent` da *Editor Settings*), premere *Crea
+  tutorial* e nella finestra del consenso scegliere *No, non inviare* (o
+  chiuderla). Atteso: il pannello dice «Non è stato inviato nulla: senza il tuo
+  consenso il tutor non può generare tutorial.» e non parte nessuna richiesta
+  (nessun indicatore di attesa).
+- [ ] **Scena chiusa a metà passo.** Durante un passo `action` chiudere la
+  scena aperta. Atteso: nessun errore nell'Output; premendo *Verifica* il
+  pannello dice che manca una scena aperta; la maschera, se il bersaglio
+  sparisce, torna al solo testo.
+- [ ] **Lingua e versione.** Con l'editor in un'altra lingua il pannello
+  mostra l'avviso sulla lingua; con una versione di Godot diversa dalla 4.5
+  mostra «Plugin provato con Godot 4.5: alcune evidenziazioni potrebbero
+  mancare.» e il plugin funziona comunque.
+- [ ] **Disattivare e riattivare il plugin.** In *Project Settings →
+  Plugins* disattivare e riattivare il plugin più volte. Atteso: un solo
+  pannello *Tutor*, una sola coppia di voci *Tutor: …* nel menu *Project →
+  Tools*, nessuna maschera rimasta sull'editor, nessun errore nell'Output.
