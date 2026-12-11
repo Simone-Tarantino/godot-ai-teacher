@@ -7,15 +7,23 @@ extends RefCounted
 ## riprende se stavano girando (non se la persona le aveva nascoste).
 ##
 ## Un riferimento cliccato in una risposta di «Chiedi al tutor» (`show_link`)
-## sostituisce per un momento quella del passo, con la stessa resa: cliccato
-## l'elemento, quella del passo riparte se stava girando. L'interruttore o `Esc`
-## tolgono il riferimento come tolgono quella del passo (tutto nascosto);
-## riaccendere l'interruttore rimette quella del passo. Un passo nuovo, o nessun
-## passo, dimentica il riferimento.
+## sostituisce per un momento quella del passo, con la stessa resa. Finisce
+## quando la persona clicca l'elemento, quando l'elemento sparisce (lo dice
+## `link_note`) o quando la risposta si chiude o cambia (`cancel_link`): quella
+## del passo, se stava girando, riparte da dove era (dalla successiva se
+## l'elemento cliccato era proprio quello del passo). L'interruttore o `Esc`:
+## se il passo aveva un'evidenziazione in corso nascondono anche quella
+## (riaccendere l'interruttore la rimette); altrimenti il pannello torna com'era
+## prima del riferimento. Un passo nuovo, nessun passo o un tutorial che parte
+## dimenticano il riferimento.
+
+## Una riga per la scheda della risposta (il riferimento è finito da solo).
+signal link_note(text: String)
 
 const LINK_UNKNOWN := "Questo elemento non si può evidenziare: cercalo a parole nella risposta."
 const LINK_SYSTEM_MENU := "Questo menu è nella barra dei menu di sistema, in cima allo schermo: il tutor non può evidenziarlo."
 const LINK_NOT_VISIBLE := "Adesso questo elemento non si vede: apri il pannello o la finestra che lo contiene e riprova."
+const LINK_LOST := "L'elemento evidenziato non si vede più (pannello o finestra chiusi): l'evidenziazione è stata tolta."
 
 ## Con `resolve(id, arg) -> Dictionary` ({} se il controllo non c'è): TargetCatalog.
 var catalog = null
@@ -29,9 +37,11 @@ var _before_show := Callable()
 var _highlights: Array = []
 # Fermate da "Cos'è questo?": si riprendono quando si spegne.
 var _paused := false
-# Il riferimento mostrato al posto del passo ([] se nessuno) e se, finito, quella del passo riparte.
+# Il riferimento mostrato al posto del passo ([] se nessuno); se, finito, quella del
+# passo riparte e da quale posizione.
 var _link: Array = []
 var _restore := false
+var _resume_at := 0
 
 
 ## `runner`: HighlightRunner o simile (run, stop, is_polling); `dock`: con
@@ -68,25 +78,51 @@ func show() -> void:
 ## *Nascondi evidenziazione*: resta nascosta anche dopo "Cos'è questo?".
 func hide() -> void:
 	_paused = false
-	_link = []
 	_runner.stop()
-	_dock.show_highlight_hidden()
+	if _link.is_empty() or _restore:
+		_link = []
+		_dock.show_highlight_hidden()
+	else:
+		_link = []
+		_dock.end_link_highlight(false)
 
 
 ## `Esc` sulla maschera: come *Nascondi evidenziazione*, con il testo di quella
 ## tolta (non quello di un riferimento: non è del passo).
 func dismissed(text: String) -> void:
 	_paused = false
-	var was_link := not _link.is_empty()
-	_link = []
-	_dock.show_highlight_hidden("" if was_link else text)
+	if _link.is_empty() or _restore:
+		var was_link := not _link.is_empty()
+		_link = []
+		_dock.show_highlight_hidden("" if was_link else text)
+	else:
+		_link = []
+		_dock.end_link_highlight(false)
 
 
-## L'evidenziazione corrente non si può mostrare: lo dice la scheda del passo,
-## ma solo se è quella del passo.
+## L'evidenziazione corrente non si può mostrare: lo dice la scheda del passo se
+## è quella del passo; un riferimento il cui elemento è sparito finisce, e lo dice.
 func text_only(text: String) -> void:
 	if _link.is_empty():
 		_dock.show_text_only(text)
+		return
+	_end_link(false)
+	link_note.emit(LINK_LOST)
+
+
+## La risposta con il riferimento si è chiusa o è cambiata: il riferimento finisce.
+func cancel_link() -> void:
+	if not _link.is_empty():
+		_end_link(false)
+
+
+## Parte un tutorial nuovo: tutto si ferma e il riferimento si dimentica.
+func stop() -> void:
+	var had_link := not _link.is_empty()
+	_link = []
+	_runner.stop()
+	if had_link:
+		_dock.end_link_highlight(false)
 
 
 func pause() -> void:
@@ -119,7 +155,8 @@ func show_link(id: String) -> String:
 		if not hit is Dictionary or hit.is_empty():
 			return LINK_NOT_VISIBLE
 	if _link.is_empty():
-		_restore = _runner.is_polling() or _paused
+		_restore = (_runner.is_polling() or _paused) and not _highlights.is_empty()
+		_resume_at = _runner.position() if _runner.is_polling() else 0
 	_link = [{"target": id, "arg": "", "text": TutorIds.TARGETS[id]["desc"]}]
 	_dock.show_link_highlight()
 	_run()
@@ -130,23 +167,34 @@ func link_active() -> bool:
 	return not _link.is_empty()
 
 
-## Il runner ha finito la sequenza: dopo un riferimento riparte quella del passo,
-## se stava girando quando la persona l'ha cliccato.
+## Il runner ha finito la sequenza: la persona ha cliccato l'elemento del riferimento.
 func finished() -> void:
-	if _link.is_empty():
-		return
+	if not _link.is_empty():
+		_end_link(true)
+
+
+## Fine del riferimento: quella del passo riparte da dove era, se stava girando;
+## `clicked` e lo stesso elemento della corrente del passo: dalla successiva.
+func _end_link(clicked: bool) -> void:
+	var target := str(_link[0].get("target", ""))
 	_link = []
-	var back := _restore and not _highlights.is_empty()
+	var start := _resume_at
+	if clicked and start < _highlights.size() and _highlights[start] is Dictionary \
+			and str(_highlights[start].get("target", "")) == target and str(_highlights[start].get("arg", "")) == "":
+		start += 1
+	var back := _restore and start < _highlights.size()
 	_dock.end_link_highlight(back)
 	if back:
-		_run()
+		_run(start)
+	else:
+		_runner.stop()
 
 
-func _run() -> void:
+func _run(start := 0) -> void:
 	if _before_show.is_valid():
 		_before_show.call()
 	var list := _link if not _link.is_empty() else _highlights
 	if _explore_on.is_valid() and _explore_on.call():
 		_paused = not list.is_empty()
 		return
-	_runner.run(list)
+	_runner.run(list, start)

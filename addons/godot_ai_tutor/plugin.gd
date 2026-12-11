@@ -122,7 +122,7 @@ func _build_tutor() -> void:
 	_dock.explore_toggled.connect(_set_explore)
 	_dock.visibility_changed.connect(func() -> void: _set_explore(_explore_on() and _dock.is_visible_in_tree()))
 	_explore.deactivated.connect(_dock.set_explore.bind(false))
-	_flow.starting.connect(_runner.stop)
+	_flow.starting.connect(_highlights.stop)
 	_flow.start_failed.connect(_highlights.start_failed)
 	_settings_dialog.saved.connect(_on_settings_saved)
 	_settings_dialog.canceled.connect(_flow.settings_canceled)
@@ -169,6 +169,8 @@ func _build_question() -> void:
 	_question.answered.connect(box.show_answer)
 	_question.failed.connect(box.show_error)
 	box.link_clicked.connect(_on_answer_link)
+	box.links_dropped.connect(_highlights.cancel_link)
+	_highlights.link_note.connect(box.show_link_note)
 	_refresh_vision()
 
 

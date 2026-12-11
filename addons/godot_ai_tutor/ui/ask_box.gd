@@ -16,6 +16,8 @@ extends VBoxContainer
 signal ask_requested(text: String, attachments: Array)
 ## Un riferimento della risposta cliccato: `id` è un id di TutorPrompts.link_targets.
 signal link_clicked(id: String)
+## La risposta mostrata si chiude o cambia: l'evidenziazione di un suo riferimento finisce.
+signal links_dropped()
 ## kind: editor_shot, editor_video, game_shot, game_video, file.
 signal attach_requested(kind: String)
 signal stop_requested()
@@ -229,6 +231,7 @@ func set_busy(busy: bool) -> void:
 ## La risposta (forma di StepSchema.question_schema): la domanda è conclusa,
 ## campo e allegati si svuotano.
 func show_answer(data: Dictionary) -> void:
+	links_dropped.emit()
 	_answer = data.duplicate(true)
 	_render_answer()
 	show_link_note("")
@@ -247,6 +250,7 @@ func show_error(message: String) -> void:
 
 
 func close_answer() -> void:
+	links_dropped.emit()
 	answer_card.visible = false
 	_answer = {}
 	answer_title.text = ""

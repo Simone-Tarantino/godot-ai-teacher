@@ -7,12 +7,19 @@ const HL := [{"target": "a", "arg": "", "text": "A"}]
 
 class FakeRunner:
 	var runs: Array = []
+	var starts: Array = []
 	var stops := 0
 	var polling := false
+	var at := 0
 
-	func run(h: Array) -> void:
+	func run(h: Array, start := 0) -> void:
 		runs.append(h)
+		starts.append(start)
+		at = start
 		polling = true
+
+	func position() -> int:
+		return at
 
 	func stop() -> void:
 		stops += 1
@@ -124,9 +131,14 @@ func test_clear_stops_and_forgets() -> void:
 
 
 # --- Riferimenti cliccabili di «Chiedi al tutor» ---
-# Regola: il link sostituisce per un momento l'evidenziazione del passo; cliccato
-# l'elemento, quella del passo riprende (se stava girando). L'interruttore o Esc lo
-# tolgono (e con lui quella del passo, che si riaccende con l'interruttore).
+# Regola: il link sostituisce per un momento l'evidenziazione del passo; finito
+# (elemento cliccato, sparito, risposta chiusa o nuova) quella del passo riprende
+# da dove era, se stava girando. L'interruttore o Esc lo tolgono: se il passo aveva
+# un'evidenziazione in corso, nascondono anche quella; altrimenti il pannello torna
+# com'era prima del link.
+
+const HL3 := [{"target": "scene_dock", "arg": "", "text": "A"}, {"target": "inspector", "arg": "", "text": "B"},
+	{"target": "bottom.output", "arg": "", "text": "C"}]
 
 
 class LinkDock:
@@ -155,6 +167,9 @@ class FakeCatalog:
 		return {"control": null} if found.has(id) else {}
 
 
+var notes: Array = []
+
+
 func _link_setup() -> Array:
 	var d := LinkDock.new()
 	var c := FakeCatalog.new()
@@ -162,11 +177,17 @@ func _link_setup() -> Array:
 	hl = TutorHighlights.new()
 	hl.setup(runner, d, func() -> bool: return explore, func() -> void: ensured += 1)
 	hl.catalog = c
+	notes = []
+	hl.link_note.connect(func(t: String) -> void: notes.append(t))
 	return [d, c]
 
 
 func _link_hl(id: String) -> Array:
 	return [{"target": id, "arg": "", "text": TutorIds.TARGETS[id].desc}]
+
+
+func _step3() -> Dictionary:
+	return {"id": "s0", "detail": {"kind": "action", "highlights": HL3.duplicate(true)}}
 
 
 func test_link_replaces_the_step_highlight_and_turns_the_switch_on() -> void:
@@ -178,16 +199,43 @@ func test_link_replaces_the_step_highlight_and_turns_the_switch_on() -> void:
 	assert_true(hl.link_active())
 
 
-func test_link_clicked_through_gives_the_step_highlight_back() -> void:
+func test_after_the_link_the_step_resumes_where_it_was() -> void:
 	var d: LinkDock = _link_setup()[0]
-	hl.set_step(_step())
+	hl.set_step(_step3())
+	runner.at = 1  # la persona era alla seconda evidenziazione
 	hl.show_link("scene_dock")
 	hl.finished()
 	assert_false(hl.link_active())
-	assert_eq(runner.runs[-1], HL, "the step's highlights start again")
+	assert_eq(runner.runs[-1], HL3)
+	assert_eq(runner.starts[-1], 1, "not from the first one")
 	assert_eq(d.link_off, [true])
 	hl.finished()
 	assert_eq(runner.runs.size(), 3, "the step's own end does nothing")
+
+
+func test_clicking_the_link_on_the_steps_current_target_counts_as_progress() -> void:
+	var d: LinkDock = _link_setup()[0]
+	hl.set_step(_step3())
+	runner.at = 1
+	hl.show_link("inspector")  # lo stesso controllo della seconda evidenziazione del passo
+	hl.finished()
+	assert_eq(runner.starts[-1], 2)
+	runner.at = 2
+	hl.set_step(_step3())
+	runner.at = 2
+	hl.show_link("scene_dock")
+	hl.finished()
+	assert_eq(runner.starts[-1], 2, "a different element is not progress")
+	d.link_off.clear()
+	var last := runner.runs.size()
+	runner.at = 2
+	var single := {"id": "s1", "detail": {"kind": "action", "highlights": [HL3[1]]}}
+	hl.set_step(single)
+	runner.at = 0
+	hl.show_link("inspector")
+	hl.finished()
+	assert_eq(runner.runs.size(), last + 2, "the step's last highlight was the link's: nothing left to run")
+	assert_eq(d.link_off, [false])
 
 
 func test_link_without_a_running_step_highlight_does_not_bring_it_back() -> void:
@@ -201,7 +249,7 @@ func test_link_without_a_running_step_highlight_does_not_bring_it_back() -> void
 	assert_eq(d.link_off, [false])
 
 
-func test_switch_off_removes_the_link_and_switch_on_shows_the_step() -> void:
+func test_switch_off_over_a_running_step_hides_both_and_switch_on_shows_the_step() -> void:
 	var d: LinkDock = _link_setup()[0]
 	hl.set_step(_step())
 	hl.show_link("inspector")
@@ -213,7 +261,22 @@ func test_switch_off_removes_the_link_and_switch_on_shows_the_step() -> void:
 	assert_eq(runner.runs[-1], HL)
 
 
-func test_escape_on_a_link_hides_without_the_link_text_in_the_step_card() -> void:
+func test_switch_off_or_escape_without_a_running_step_puts_the_panel_back() -> void:
+	var d: LinkDock = _link_setup()[0]
+	hl.set_step({"id": "s0", "detail": {"kind": "action"}})
+	hl.show_link("inspector")
+	hl.dismissed(TutorIds.TARGETS["inspector"].desc)
+	assert_false(hl.link_active())
+	assert_eq(d.hidden, [], "nothing of the step was hidden")
+	assert_eq(d.link_off, [false])
+	hl.show_link("inspector")
+	hl.hide()
+	assert_eq(d.hidden, [])
+	assert_eq(d.link_off, [false, false])
+	assert_false(runner.polling)
+
+
+func test_escape_on_a_link_over_a_running_step_hides_without_the_link_text() -> void:
 	var d: LinkDock = _link_setup()[0]
 	hl.set_step(_step())
 	hl.show_link("inspector")
@@ -224,14 +287,54 @@ func test_escape_on_a_link_hides_without_the_link_text_in_the_step_card() -> voi
 	assert_eq(d.link_off, [], "nothing to give back after Esc")
 
 
-func test_link_text_only_does_not_touch_the_step_card() -> void:
+func test_a_link_whose_element_disappears_ends_and_says_so() -> void:
 	var d: LinkDock = _link_setup()[0]
-	hl.set_step(_step())
-	hl.text_only("passo")
-	assert_eq(d.text_only, ["passo"])
+	hl.set_step(_step3())
+	runner.at = 2
+	hl.text_only("C")
+	assert_eq(d.text_only, ["C"], "the step's own text only goes to the step card")
 	hl.show_link("scene_dock")
 	hl.text_only(TutorIds.TARGETS["scene_dock"].desc)
-	assert_eq(d.text_only, ["passo"])
+	assert_false(hl.link_active())
+	assert_eq(d.text_only, ["C"])
+	assert_eq(notes, [TutorHighlights.LINK_LOST])
+	assert_eq(runner.runs[-1], HL3, "back to the step")
+	assert_eq(runner.starts[-1], 2)
+	assert_eq(d.link_off, [true])
+
+
+func test_cancel_link_gives_the_step_back_and_does_nothing_without_a_link() -> void:
+	var d: LinkDock = _link_setup()[0]
+	hl.set_step(_step())
+	hl.cancel_link()
+	assert_eq(runner.runs.size(), 1)
+	assert_eq(d.link_off, [])
+	hl.show_link("scene_dock")
+	hl.cancel_link()
+	assert_false(hl.link_active())
+	assert_eq(runner.runs[-1], HL)
+	assert_eq(d.link_off, [true])
+	assert_eq(notes, [])
+
+
+func test_cancel_link_without_a_tutorial_stops_the_runner() -> void:
+	var d: LinkDock = _link_setup()[0]
+	hl.show_link("scene_dock")
+	hl.cancel_link()
+	assert_false(runner.polling)
+	assert_eq(d.link_off, [false])
+
+
+func test_a_new_tutorial_starting_drops_the_link() -> void:
+	var d: LinkDock = _link_setup()[0]
+	hl.set_step(_step())
+	hl.show_link("scene_dock")
+	hl.stop()
+	assert_false(hl.link_active())
+	assert_false(runner.polling)
+	assert_eq(d.link_off, [false])
+	hl.start_failed()
+	assert_eq(runner.runs[-1], HL, "a failed start shows the step again")
 
 
 func test_link_without_a_tutorial() -> void:
@@ -264,7 +367,8 @@ func test_link_that_cannot_be_shown_says_why_and_changes_nothing() -> void:
 	assert_eq(hl.show_link("menu.project"), TutorHighlights.LINK_SYSTEM_MENU)
 	assert_eq(runner.runs.size(), 1)
 	assert_eq(d.link_on, 0)
-	for m in [TutorHighlights.LINK_NOT_VISIBLE, TutorHighlights.LINK_UNKNOWN, TutorHighlights.LINK_SYSTEM_MENU]:
+	for m in [TutorHighlights.LINK_NOT_VISIBLE, TutorHighlights.LINK_UNKNOWN, TutorHighlights.LINK_SYSTEM_MENU,
+			TutorHighlights.LINK_LOST]:
 		assert_ne(m, "")
 
 

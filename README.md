@@ -411,12 +411,17 @@ sull'editor come nei passi, e `Esc` toglie l'evidenziazione. Il modello riceve
 l'elenco degli elementi (id e descrizione) e li segna come `[[id|testo
 visibile]]`; il plugin li trasforma in link dopo aver reso innocuo il testo, e
 un id che non è nel catalogo resta testo normale. Con un tutorial in corso il
-riferimento prende per un momento il posto dell'evidenziazione del passo:
-cliccato l'elemento, quella del passo riparte. L'interruttore
+riferimento prende per un momento il posto dell'evidenziazione del passo.
+Il riferimento finisce quando clicchi l'elemento, quando l'elemento sparisce
+(finestra chiusa: la scheda lo dice in una riga) o quando chiudi la risposta o
+ne arriva un'altra; allora quella del passo riparte da dove era (dalla
+successiva, se l'elemento cliccato era proprio quello del passo). L'interruttore
 dell'evidenziazione nella barra si accende mentre il riferimento è mostrato:
 spegnerlo (o `Esc`) toglie tutto, riaccenderlo rimette l'evidenziazione del
-passo. Se l'elemento adesso non si vede (pannello chiuso, finestra non aperta)
-o è un menu della barra di sistema di macOS, la scheda lo dice in una riga. Le
+passo; se il passo non aveva un'evidenziazione in corso, il pannello torna
+com'era prima del riferimento. Se l'elemento adesso non si vede (pannello
+chiuso, finestra non aperta) o è un menu della barra di sistema di macOS, la
+scheda lo dice in una riga. Le
 risposte già in cache funzionano allo stesso modo; *Cos'è questo?* si spegne
 quando clicchi un riferimento. Gli elementi che richiedono un argomento (un
 nodo, una proprietà, un file) restano solo testo.

@@ -861,6 +861,24 @@ cartella della cache nessun file nuovo con le immagini.
   riferimento, poi l'interruttore spento → niente evidenziato, la scheda del
   passo dice «Hai nascosto l'evidenziazione.»; interruttore acceso → torna
   quella del passo (non il riferimento).
+- [ ] **Riferimento a metà del passo.** Passo con più evidenziazioni: clic
+  sulla prima, poi su un riferimento a un altro elemento, poi sull'elemento:
+  torna la seconda del passo, non la prima. Riferimento allo stesso elemento
+  della corrente del passo, cliccato (anche con doppio clic): il passo va
+  avanti di una sola evidenziazione.
+- [ ] **Riferimento che sparisce.** Riferimento alla scheda «Input Map» con
+  *Project Settings* aperto, poi chiudere la finestra con la X: la maschera
+  sparisce, la scheda della risposta dice «L'elemento evidenziato non si vede
+  più…», torna l'evidenziazione del passo; riaprendo la finestra la maschera
+  del riferimento non ricompare.
+- [ ] **Risposta chiusa o nuova.** Con un riferimento evidenziato, chiudere la
+  scheda della risposta (o fare un'altra domanda): l'evidenziazione del
+  riferimento sparisce e torna quella del passo.
+- [ ] **Passo senza evidenziazioni.** Riferimento, poi `Esc`: la scheda del
+  passo mostra di nuovo «Evidenziazione non disponibile per questo passo.»,
+  non «Hai nascosto l'evidenziazione.».
+- [ ] **Nuovo tutorial.** Con un riferimento evidenziato, *Crea tutorial*:
+  la maschera sparisce e l'interruttore torna com'era prima del riferimento.
 - [ ] **Riferimento senza tutorial.** Senza tutorial, clic su un riferimento:
   l'interruttore si accende; spento, torna grigio.
 - [ ] **Riferimento non visibile.** Riferimento alla scheda «Input Map» con

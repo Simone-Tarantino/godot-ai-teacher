@@ -169,3 +169,14 @@ func test_strip_links_keeps_only_the_visible_text() -> void:
 func test_old_answers_without_markers_render_as_before() -> void:
 	var data := {"title": "Il nodo", "summary": "Mostra **un'immagine**.", "points": ["Uno.", "Due."], "try_it": "Prova."}
 	assert_eq(TutorText.explain(data, _links()), TutorText.explain(data))
+
+
+func test_a_bracket_inside_the_visible_text_leaves_the_marker_literal() -> void:
+	for raw in ["Vedi [[scene_dock|x[y]] ora.", "Vedi [[scene_dock|[Scene]] ora.", "Vedi [[scene_dock|a [b] c]] ora."]:
+		var out := TutorText.to_bbcode(raw, _links())
+		assert_false(out.contains("[url"), raw + " -> " + out)
+		assert_eq(_parsed(out), raw, "shown literally: " + raw)
+	assert_eq(TutorText.strip_links("Vedi [[scene_dock|x[y]] ora."), "Vedi [[scene_dock|x[y]] ora.")
+	var ok := TutorText.to_bbcode("[[scene_dock|Scene]] e [[inspector|x[y]]", {"ids": ["scene_dock", "inspector"], "color": ACCENT})
+	assert_eq(ok.count("[url="), 1)
+	assert_eq(_parsed(ok), "Scene e [[inspector|x[y]]")

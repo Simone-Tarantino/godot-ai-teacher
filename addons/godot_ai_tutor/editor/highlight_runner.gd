@@ -72,15 +72,20 @@ func setup(catalog, overlay, keep_clickable: Array[Control]) -> void:
 		_overlay.connect("dismissed", _on_dismissed)
 
 
-## Riparte da capo con `highlights` (ognuno `{"target", "arg", "text"}`).
-func run(highlights: Array) -> void:
+## Riparte con `highlights` (ognuno `{"target", "arg", "text"}`), dalla
+## posizione `start` (0 = dalla prima). La protezione dal doppio click resta:
+## un click subito dopo l'ultimo avanzamento, anche della sequenza di prima, non conta.
+func run(highlights: Array, start := 0) -> void:
+	var last_advance := _last_advance_msec
 	_reset()
+	_last_advance_msec = last_advance
 	if not _has_overlay():
 		return  # setup() non ancora chiamato o maschera liberata: niente da mostrare.
 	_list = highlights.duplicate()
 	if _list.is_empty():
 		_overlay.clear()
 		return
+	_index = clampi(start, 0, _list.size())
 	_running = true
 	_timer.start()
 	poll()
@@ -92,6 +97,11 @@ func stop() -> void:
 	_list = []
 	if was_running and _has_overlay():
 		_overlay.clear()
+
+
+## L'evidenziazione a cui è arrivata la sequenza (quante ne sono state cliccate).
+func position() -> int:
+	return _index
 
 
 ## Vero se il Timer interno è attivo (c'è qualcosa da evidenziare).

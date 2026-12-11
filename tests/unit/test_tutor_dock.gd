@@ -1067,27 +1067,51 @@ func test_link_highlight_turns_the_switch_on_even_without_a_tutorial() -> void:
 	assert_signal_not_emitted(dock, "show_highlight_requested")
 	dock.highlight_switch.button_pressed = false
 	assert_signal_emitted(dock, "hide_highlight_requested")
-	dock.show_highlight_hidden()
+	dock.end_link_highlight(false)
 	assert_true(dock.highlight_switch.disabled, "no step to highlight: off again")
+	assert_false(dock.highlight_switch.button_pressed)
 
 
-func test_link_highlight_over_a_step_and_back() -> void:
+func test_link_over_a_running_step_and_back() -> void:
+	dock.show_step(_step("action"))
+	dock.show_link_highlight()
+	assert_true(dock.highlight_switch.button_pressed)
+	dock.end_link_highlight(true)
+	assert_true(dock.highlight_switch.button_pressed)
+	assert_false(dock.card.where_box.visible)
+	assert_signal_not_emitted(dock, "show_highlight_requested")
+	assert_signal_not_emitted(dock, "hide_highlight_requested")
+
+
+func test_link_ending_puts_the_hidden_line_and_the_switch_back() -> void:
 	dock.show_step(_step("action"))
 	dock.show_highlight_hidden("Clicca +")
 	dock.show_link_highlight()
 	assert_true(dock.highlight_switch.button_pressed)
 	assert_false(dock.card.where_box.visible, "the hidden line no longer holds")
-	dock.end_link_highlight(true)
-	assert_true(dock.highlight_switch.button_pressed)
 	dock.end_link_highlight(false)
 	assert_false(dock.highlight_switch.button_pressed)
 	assert_false(dock.highlight_switch.disabled)
-	assert_signal_not_emitted(dock, "show_highlight_requested")
-	assert_signal_not_emitted(dock, "hide_highlight_requested")
+	assert_true(dock.card.where_box.visible)
+	assert_eq(dock.card.where_reason.text, HIDDEN)
 
 
-func test_link_end_without_a_tutorial_disables_the_switch() -> void:
+func test_link_ending_on_a_step_without_highlights_puts_the_text_only_line_back() -> void:
+	dock.show_step(_step("action", []))
+	var reason := dock.card.where_reason.text
+	dock.show_link_highlight()
 	dock.show_link_highlight()
 	dock.end_link_highlight(false)
+	assert_true(dock.card.where_box.visible)
+	assert_eq(dock.card.where_reason.text, reason)
+	assert_ne(reason, HIDDEN)
 	assert_false(dock.highlight_switch.button_pressed)
 	assert_true(dock.highlight_switch.disabled)
+
+
+func test_link_ending_after_the_step_highlights_were_all_clicked_keeps_the_switch_as_it_was() -> void:
+	dock.show_step(_step("action"))
+	dock.show_link_highlight()
+	dock.end_link_highlight(false)
+	assert_true(dock.highlight_switch.button_pressed, "as before the link")
+	assert_false(dock.card.where_box.visible)

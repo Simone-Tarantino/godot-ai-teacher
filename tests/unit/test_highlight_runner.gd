@@ -475,3 +475,28 @@ func test_stop_and_empty_list_are_not_finished() -> void:
 	runner.stop()
 	runner.run([])
 	assert_signal_not_emitted(runner, "finished")
+
+
+func test_run_from_a_given_position_and_report_it() -> void:
+	catalog.resolvable = {"a": true, "b": true, "c": true}
+	runner.run(_three(), 1)
+	assert_eq(overlay.last_text(), "B")
+	assert_eq(runner.position(), 1)
+	await _clicked(overlay)
+	assert_eq(runner.position(), 2)
+	assert_eq(overlay.last_text(), "C")
+	runner.run(_three(), 7)
+	assert_eq(runner.position(), 3, "clamped")
+
+
+func test_double_click_protection_survives_a_new_run() -> void:
+	# Doppio clic sul bersaglio di un riferimento: il primo lo chiude e fa ripartire
+	# il passo, il secondo non deve far avanzare il passo appena ripartito.
+	catalog.resolvable = {"a": true, "b": true, "c": true}
+	runner.click_debounce_msec = 10000
+	runner.run([_hl("a", "link")])
+	await _clicked(overlay)
+	runner.run(_three())
+	await _clicked(overlay)
+	assert_eq(overlay.last_text(), "A")
+	assert_eq(runner.position(), 0)

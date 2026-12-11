@@ -21,10 +21,11 @@ const LINK_HINT := "Mostra dov'è"
 ## Forma di un id del catalogo (TutorIds.TARGETS): parti minuscole separate da punti.
 const LINK_ID := "^[a-z0-9_]+(\\.[a-z0-9_]+)*$"
 const _BULLETS := ["- ", "• "]
-## Un marcatore dopo l'escape: `[lb][lb]id|testo]]` (id senza `|`, `[` o `]`).
-const _ESCAPED_MARKER := "\\[lb\\]\\[lb\\]([^|\\[\\]]*)\\|(.*?)\\]\\]"
-## Un marcatore nel testo grezzo del modello.
-const _RAW_MARKER := "\\[\\[([^|\\[\\]]*)\\|(.*?)\\]\\]"
+## Un marcatore dopo l'escape: `[lb][lb]id|testo]]` (id senza `|`, `[` o `]`; testo
+## senza `[`: un marcatore con `[` nel testo visibile resta scritto com'è).
+const _ESCAPED_MARKER := "\\[lb\\]\\[lb\\]([^|\\[\\]]*)\\|([^\\[]*?)\\]\\]"
+## Un marcatore nel testo grezzo del modello (stesse regole).
+const _RAW_MARKER := "\\[\\[([^|\\[\\]]*)\\|([^\\[]*?)\\]\\]"
 
 
 ## Un `[` letterale per RichTextLabel.

@@ -98,6 +98,9 @@ var _step_serial := 0
 var _dialog_serial := -1
 # La riformulazione appena chiesta non toglie il riscontro mostrato (le altre richieste sì).
 var _keep_feedback := false
+# Un riferimento di «Chiedi al tutor» è evidenziato; interruttore e riga di prima.
+var _link_shown := false
+var _before_link := {}
 
 
 func _init() -> void:
@@ -377,21 +380,34 @@ func show_text_only(text := "") -> void:
 ## L'evidenziazione è stata tolta (pulsante o Esc): lo si dice e l'interruttore
 ## si spegne (senza emettere segnali); `text` è il testo di quella tolta, se c'è.
 func show_highlight_hidden(text := "") -> void:
+	_link_shown = false
 	_set_highlight_state(false, _has_highlights)
 	_show_where(HIGHLIGHT_HIDDEN, text)
 
 
 ## Un riferimento di «Chiedi al tutor» è evidenziato (al posto di quella del
 ## passo): l'interruttore si accende e resta attivo, anche senza tutorial, così
-## lo si può togliere. Nessun segnale.
+## lo si può togliere; la riga «Dove guardare» si nasconde. Nessun segnale.
+## Interruttore e riga si ricordano com'erano, per rimetterli dopo.
 func show_link_highlight() -> void:
+	if not _link_shown:
+		_link_shown = true
+		_before_link = {"on": highlight_switch.button_pressed, "where": card.where_box.visible}
 	card.hide_where()
 	_set_highlight_state(true, true)
 
 
-## Il riferimento è finito (elemento cliccato): `on` se l'evidenziazione del passo riparte.
+## Il riferimento è finito. `on`: l'evidenziazione del passo riparte (interruttore
+## acceso, niente riga); altrimenti interruttore e riga tornano come prima del riferimento.
 func end_link_highlight(on: bool) -> void:
-	_set_highlight_state(on and _has_highlights, _has_highlights)
+	var before := _before_link if _link_shown else {"on": false, "where": false}
+	_link_shown = false
+	if on:
+		_set_highlight_state(_has_highlights, _has_highlights)
+		card.hide_where()
+		return
+	_set_highlight_state(bool(before.on) and _has_highlights, _has_highlights)
+	card.where_box.visible = bool(before.where)
 
 
 func show_finished() -> void:
@@ -515,6 +531,7 @@ func _apply_busy() -> void:
 
 func _clear_step() -> void:
 	_step_serial += 1
+	_link_shown = false
 	_undetailed = false
 	_keep_feedback = false
 	_has_highlights = false

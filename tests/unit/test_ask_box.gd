@@ -413,3 +413,13 @@ func test_answer_card_looks_like_the_step_card() -> void:
 	assert_eq(t.border_color, h.border_color)
 	assert_eq(t.get_content_margin(SIDE_LEFT), h.get_content_margin(SIDE_LEFT))
 	assert_eq(box.answer_caption.text, TutorAskBox.ANSWER_CAPTION)
+
+
+func test_closing_or_replacing_the_answer_drops_its_highlight() -> void:
+	box.show_answer(_linked())
+	assert_signal_emit_count(box, "links_dropped", 1, "a new answer replaces the old links")
+	box.close_button.pressed.emit()
+	assert_signal_emit_count(box, "links_dropped", 2)
+	box.field.text = "Altra domanda"
+	box.send_button.pressed.emit()
+	assert_signal_emit_count(box, "links_dropped", 3)
