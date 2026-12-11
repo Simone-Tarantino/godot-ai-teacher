@@ -25,6 +25,11 @@ const SMALL_SCALE := 0.85
 ## Quanto il testo attenuato si avvicina allo sfondo: abbastanza per distinguerlo,
 ## non tanto da perdere contrasto (circa 6:1 sul tema scuro predefinito).
 const DIM_MIX := 0.32
+const REGEN_TOOLTIP := "Rigenera con un commento"
+const REGEN_FALLBACK := "Rigenera"
+## Icone dell'editor per «Rigenera con un commento», in ordine di preferenza.
+const REGEN_ICONS := ["Reload", "Edit"]
+const COMMENT_PLACEHOLDER := "Cosa non ti è chiaro? (facoltativo)"
 
 
 ## Tavolozza: colori (accent, success, warning, error, text, base, card, dim, box,
@@ -101,6 +106,22 @@ static func box(p: Dictionary, bg: Color, border := Color(0, 0, 0, 0), margin :=
 		s.border_width_left = px(p, 4)
 		s.content_margin_left += s.border_width_left
 	return s
+
+
+## Piccolo pulsante «Rigenera con un commento»: un'icona del tema dell'editor
+## (la prima di REGEN_ICONS che c'è), altrimenti il testo REGEN_FALLBACK.
+static func regen_button(b: Button) -> void:
+	b.tooltip_text = REGEN_TOOLTIP
+	b.flat = true
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var theme: Theme = _editor_theme()
+	for icon_name in REGEN_ICONS:
+		if theme != null and theme.has_icon(icon_name, "EditorIcons"):
+			b.icon = theme.get_icon(icon_name, "EditorIcons")
+			b.text = ""
+			return
+	b.icon = null
+	b.text = REGEN_FALLBACK
 
 
 ## Azione principale: sfondo d'accento, testo in grassetto a contrasto.

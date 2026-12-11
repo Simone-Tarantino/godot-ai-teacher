@@ -56,6 +56,36 @@ func explain(info: Dictionary, deep: bool) -> Dictionary:
 	return await _typed(TutorPrompts.explain_user(info, deep), StepSchema.explain_schema(), _has_text)
 
 
+## A new explanation of the control `info` (what `explain` got; with "id" for a catalog control),
+## given the `previous` one and the learner's comment. Never served from the cache (it must be new);
+## once accepted it replaces the remembered one: the answer of the original request (`explain(info,
+## deep)`) or, for a catalog control's built-in description, its override (`explanation_override`).
+func regenerate_explanation(info: Dictionary, deep: bool, previous: String, comment: String) -> Dictionary:
+	var r := await _typed(TutorPrompts.regenerate_explain_user(info, deep, previous, comment),
+		StepSchema.explain_schema(), _has_text, false)
+	if r.ok and _client.has_method("remember"):
+		_client.remember(_remembered_key(info, deep), {"text": (r.data.text as String).strip_edges()})
+	return r
+
+
+## The regenerated description that replaces a catalog control's built-in one, or "".
+func explanation_override(id: String) -> String:
+	var d: Variant = _client.recall(explain_override_key(id, TutorSettings.level())) \
+		if _client.has_method("recall") else null
+	return str(d.get("text", "")).strip_edges() if d is Dictionary else ""
+
+
+static func explain_override_key(id: String, level: String) -> String:
+	return ("explain-override|%s|%s|%d" % [id, level, ClaudeClient.CACHE_VERSION]).sha256_text()
+
+
+## The step's explanation and instructions in clearer words; nothing else of the step is asked for.
+## Never read from nor written to the cache: it must be new, and the step lives in the progress file.
+func rephrase_step(tutorial_outline: Dictionary, step: Dictionary, comment: String, snap: Dictionary) -> Dictionary:
+	return await _validated(TutorPrompts.rephrase_step_user(tutorial_outline, step, comment, snap),
+		StepSchema.rephrase_schema(), _wording_errors, false, false)
+
+
 # --- Call plumbing ---
 
 
@@ -139,11 +169,22 @@ static func _outline_errors(d: Dictionary) -> Array[String]:
 
 static func _step_errors(d: Dictionary) -> Array[String]:
 	var errors := StepSchema.validate_step(d)
-	if not d.get("explanation") is String:
-		errors.append("explanation must be a string")
 	if not d.get("code") is Dictionary:
 		errors.append("code must be an object")
 	return errors
+
+
+static func _wording_errors(d: Dictionary) -> Array[String]:
+	return StepSchema.validate_wording(d)
+
+
+func _remembered_key(info: Dictionary, deep: bool) -> String:
+	if not deep and TutorIds.TARGETS.has(str(info.get("id", ""))):
+		return explain_override_key(str(info.id), TutorSettings.level())
+	if not _client.has_method("key_for"):
+		return ""
+	return _client.key_for(TutorPrompts.system_prompt(TutorSettings.level()), TutorPrompts.explain_user(info, deep),
+		StepSchema.explain_schema())
 
 
 ## An empty hint or explanation says nothing: it is an unreadable answer, not one to keep.

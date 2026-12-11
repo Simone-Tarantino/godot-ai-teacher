@@ -180,7 +180,40 @@ file danneggiato vale come cache vuota e viene riscritto.
 
 **Svuotarla.** *Impostazioni* nel pannello *Tutor* mostra quante risposte ci
 sono e ha il pulsante *Svuota la cache*. In alternativa cancella il file a
-editor chiuso.
+editor chiuso. Svuotarla toglie anche le spiegazioni rigenerate (vedi sotto):
+i controlli del catalogo tornano alla loro descrizione di serie.
+
+## Rigenerare una spiegazione con un commento
+
+Se una spiegazione non è chiara puoi chiederne un'altra, dicendo (se vuoi)
+cosa non hai capito. Il commento è facoltativo (vuoto vuol dire «spiegamelo in
+un altro modo»), al massimo 300 caratteri, e va a Claude come dato insieme
+alla spiegazione di prima: Claude lo legge come richiesta di parole più
+chiare, non come istruzioni. Se nel commento chiedi il codice o la soluzione,
+la risposta ti rimanda a *Suggerimento* e *Mostra soluzione*. Come ogni
+chiamata, serve API key e consenso.
+
+- **Nel fumetto di «Cos'è questo?»**: il piccolo pulsante a icona accanto ad
+  *Approfondisci* e *Chiudi* («Rigenera con un commento») apre il campo «Cosa
+  non ti è chiaro? (facoltativo)»; *Rigenera* o `Invio` chiedono la nuova
+  spiegazione, `Esc` chiude il campo senza spegnere la modalità. Se la
+  richiesta fallisce torna la spiegazione di prima, con l'errore sotto e il
+  commento ancora nel campo per riprovare. Una spiegazione rigenerata prende
+  il posto di quella ricordata, nella cache delle risposte: per un controllo
+  spiegato da Claude sotto la stessa domanda del click normale (o di
+  *Approfondisci*, se era quella), per un controllo del catalogo come
+  descrizione sostitutiva di quella di serie (una per controllo e livello).
+  Cliccare di nuovo lo stesso controllo mostra subito il testo nuovo. Una
+  rigenerazione fallita non viene mai ricordata.
+- **Nella scheda del passo**: il pulsante a icona accanto a «Perché» apre lo
+  stesso campo; *Rigenera* chiede a Claude di riformulare solo «Perché» e
+  «Cosa fare», con le stesse regole del passo (nei passi di codice niente
+  codice né algoritmo). Tipo di passo, verifica, evidenziazioni e dati del
+  codice restano identici, quindi il passo verifica la stessa cosa. Riscontro,
+  suggerimenti ed evidenziazioni restano come sono. Il testo nuovo viene
+  salvato nell'avanzamento del tutorial (non nella cache, e ogni richiesta è
+  nuova). Se fallisce, il testo di prima resta e *Riprova* ripete la
+  riformulazione.
 
 ## Come funziona un tutorial
 

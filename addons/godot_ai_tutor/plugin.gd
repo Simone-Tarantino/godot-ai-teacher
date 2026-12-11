@@ -22,10 +22,8 @@ var _dock: TutorDock
 var _settings_dialog: TutorSettingsDialog
 var _consent_dialog: TutorConsentDialog
 var _timer: Timer
-var _highlights: Array = []
+var _highlights: TutorHighlights
 var _explore: ExploreMode
-# Evidenziazioni fermate da "Cos'è questo?": si riprendono quando si spegne.
-var _paused := false
 
 
 func _enter_tree() -> void:
@@ -59,6 +57,8 @@ func _build_tutor() -> void:
 	_dock = TutorDock.new()
 	_runner = HighlightRunner.new()
 	add_child(_runner)
+	_highlights = TutorHighlights.new()
+	_highlights.setup(_runner, _dock, _explore_on, _ensure_tutor_overlay)
 	_ensure_tutor_overlay()
 	_settings_dialog = TutorSettingsDialog.new()
 	_consent_dialog = TutorConsentDialog.new()
@@ -73,13 +73,14 @@ func _build_tutor() -> void:
 	_explore = ExploreMode.new()
 	add_child(_explore)
 	var keep: Array[Control] = [_dock]
-	_explore.setup(_catalog, TutorAI.new(_client), _tutor_overlay, keep, _flow.ask, _pause_highlights,
-		_resume_highlights)
+	_explore.setup(_catalog, TutorAI.new(_client), _tutor_overlay, keep, _flow.ask, _highlights.pause,
+		_highlights.resume)
 
 	_engine.busy_changed.connect(_dock.set_busy)
 	_engine.outline_changed.connect(_on_outline_changed)
 	_engine.step_ready.connect(_on_step_ready)
 	_engine.step_closed.connect(_on_step_closed)
+	_engine.step_reworded.connect(_dock.show_wording)
 	_engine.finished.connect(_on_finished)
 	_engine.feedback.connect(_dock.show_feedback)
 	_engine.notice.connect(_dock.show_notice)
@@ -87,7 +88,7 @@ func _build_tutor() -> void:
 	_engine.hint_ready.connect(_dock.show_hint)
 	_engine.solution_ready.connect(_dock.show_solution)
 	_runner.text_only.connect(_dock.show_text_only)
-	_runner.dismissed.connect(_on_highlight_dismissed)
+	_runner.dismissed.connect(_highlights.dismissed)
 
 	_dock.create_requested.connect(_flow.create)
 	_dock.verify_requested.connect(_flow.request.bind(_engine.verify))
@@ -96,15 +97,16 @@ func _build_tutor() -> void:
 	_dock.hint_requested.connect(_flow.request.bind(_engine.hint))
 	_dock.solution_requested.connect(_flow.request.bind(_engine.solution))
 	_dock.different_requested.connect(func(d: String) -> void: _flow.request(_engine.did_differently.bind(d)))
+	_dock.rephrase_requested.connect(func(c: String) -> void: _flow.request(_engine.rephrase.bind(c)))
 	_dock.retry_requested.connect(_flow.retry)
 	_dock.settings_requested.connect(_open_settings)
-	_dock.hide_highlight_requested.connect(_on_hide_highlight)
-	_dock.show_highlight_requested.connect(_on_show_highlight)
+	_dock.hide_highlight_requested.connect(_highlights.hide)
+	_dock.show_highlight_requested.connect(_highlights.show)
 	_dock.explore_toggled.connect(_set_explore)
 	_dock.visibility_changed.connect(func() -> void: _set_explore(_explore_on() and _dock.is_visible_in_tree()))
 	_explore.deactivated.connect(_dock.set_explore.bind(false))
 	_flow.starting.connect(_runner.stop)
-	_flow.start_failed.connect(_on_start_failed)
+	_flow.start_failed.connect(_highlights.start_failed)
 	_settings_dialog.saved.connect(_on_settings_saved)
 	_settings_dialog.canceled.connect(_flow.settings_canceled)
 	_settings_dialog.clear_cache_requested.connect(func() -> void: _cache.clear(); _settings_dialog.set_cache_count(0))
@@ -138,6 +140,7 @@ func _free_tutor() -> void:
 			n.free()
 	_timer = null
 	_runner = null
+	_highlights = null
 	_engine = null
 	_client = null
 	_settings_dialog = null
@@ -194,26 +197,6 @@ func _on_settings_saved(values: Dictionary) -> void:
 	_flow.settings_saved()
 
 
-func _on_hide_highlight() -> void:
-	_paused = false  # Nascosta dalla persona: resta nascosta anche dopo "Cos'è questo?".
-	_runner.stop()
-	_dock.show_highlight_hidden()
-
-
-## Esc sulla maschera: come "Nascondi evidenziazione", con il testo di quella tolta.
-func _on_highlight_dismissed(text: String) -> void:
-	_paused = false
-	_dock.show_highlight_hidden(text)
-
-
-func _on_show_highlight() -> void:
-	_ensure_tutor_overlay()
-	if _explore_on():
-		_paused = not _highlights.is_empty()
-		return
-	_runner.run(_highlights)
-
-
 ## Il pannello nascosto (altra scheda, chiuso) spegne "Cos'è questo?": il suo
 ## interruttore non sarebbe più raggiungibile.
 func _set_explore(on: bool) -> void:
@@ -225,49 +208,26 @@ func _explore_on() -> bool:
 	return is_instance_valid(_explore) and _explore.active
 
 
-func _pause_highlights() -> void:
-	_paused = _runner.is_polling()
-	_runner.stop()
-
-
-func _resume_highlights() -> void:
-	if _paused:
-		_paused = false
-		_on_show_highlight()
-
-
-## *Crea tutorial* è fallito prima della scaletta: il tutorial di prima resta,
-## e con lui le sue evidenziazioni, fermate quando la richiesta è partita.
-func _on_start_failed() -> void:
-	if not _highlights.is_empty() and not _runner.is_polling():
-		_on_show_highlight()
-
-
 func _on_outline_changed(state: TutorialState) -> void:
 	if state == null:
-		_highlights = []
-		_runner.stop()
+		_highlights.clear()
 	_dock.show_outline(state)
 
 
 func _on_step_ready(step: Dictionary) -> void:
 	_dock.show_step(step)
-	var highlights: Variant = step.get("detail", {}).get("highlights", [])
-	_highlights = (highlights as Array).duplicate(true) if highlights is Array else []
-	_on_show_highlight()
+	_highlights.set_step(step)
 
 
 ## Il passo chiuso non deve restare con i suoi pulsanti: la scaletta si
 ## aggiorna e, finché il passo nuovo non arriva, il pannello lo dice.
 func _on_step_closed(_status: String) -> void:
-	_highlights = []
-	_runner.stop()
+	_highlights.clear()
 	_dock.show_outline(_engine.state)
 
 
 func _on_finished() -> void:
-	_highlights = []
-	_runner.stop()
+	_highlights.clear()
 	_dock.show_finished()
 
 

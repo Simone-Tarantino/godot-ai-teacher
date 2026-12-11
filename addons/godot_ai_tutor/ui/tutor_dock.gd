@@ -11,6 +11,8 @@ signal create_requested(text: String)
 signal verify_requested()
 signal observed_requested()
 signal different_requested(description: String)
+## Riformulare il passo corrente; `comment` è già ripulito (vedi TutorPrompts.clean_comment).
+signal rephrase_requested(comment: String)
 signal skip_requested()
 signal hint_requested()
 signal solution_requested()
@@ -78,6 +80,8 @@ var _state = null
 # Cresce a ogni cambio di passo: una conferma aperta su un passo vecchio si ignora.
 var _step_serial := 0
 var _dialog_serial := -1
+# La riformulazione appena chiesta non toglie il riscontro mostrato (le altre richieste sì).
+var _keep_feedback := false
 
 
 func _init() -> void:
@@ -141,11 +145,12 @@ func _build_card() -> void:
 	var handlers := {"verify": verify_requested.emit, "observed": observed_requested.emit,
 		"different": _on_different_pressed, "hint": hint_requested.emit, "solution": _on_solution_pressed,
 		"skip": skip_requested.emit, "show_highlight": _on_show_highlight_pressed,
-		"detail_retry": retry_requested.emit}
+		"detail_retry": retry_requested.emit, "reword": card.toggle_reword, "reword_send": _on_reword_send}
 	for id in handlers:
 		var b: Button = card.buttons[id]
 		b.pressed.connect(handlers[id])
 		_buttons[id] = b
+	card.reword_field.text_submitted.connect(func(_t: String) -> void: _on_reword_send())
 
 
 ## Colori e font dal tema dell'editor (o di ripiego): vedi TutorStyle.
@@ -207,7 +212,8 @@ func _wrap(label: Label) -> void:
 
 
 ## Pulsanti per id: create, settings, hide_highlight, retry, detail_retry,
-## verify, observed, different, hint, solution, skip, show_highlight, outline_toggle.
+## verify, observed, different, hint, solution, skip, show_highlight, outline_toggle,
+## reword, reword_send.
 func get_button(id: String) -> Button:
 	return _buttons[id]
 
@@ -272,11 +278,21 @@ func set_busy(busy: bool) -> void:
 	if busy:
 		_set_message(error_label, "")
 		_set_message(message_label, "")
-		card.clear_feedback()
+		if not _keep_feedback:
+			card.clear_feedback()
 		_buttons.retry.visible = false
+	else:
+		_keep_feedback = false
 	busy_label.visible = busy
 	_refresh_undetailed()
 	_apply_busy()
+
+
+## Il passo corrente riformulato (`step` del motore, solo letto): cambiano solo
+## «Perché» e «Cosa fare», il resto della scheda resta com'è.
+func show_wording(step: Dictionary) -> void:
+	var detail: Variant = step.get("detail", {})
+	card.show_wording(detail if detail is Dictionary else {})
 
 
 ## Esito di *Verifica*, della revisione del codice o del giudizio: `passed` dice
@@ -356,6 +372,13 @@ func _on_different_pressed() -> void:
 	different_dialog.popup_centered()
 
 
+func _on_reword_send() -> void:
+	if _busy:
+		return
+	_keep_feedback = true
+	rephrase_requested.emit(TutorPrompts.clean_comment(card.reword_field.text))
+
+
 func _on_solution_pressed() -> void:
 	_dialog_serial = _step_serial
 	solution_dialog.popup_centered()
@@ -423,6 +446,7 @@ func _apply_busy() -> void:
 func _clear_step() -> void:
 	_step_serial += 1
 	_undetailed = false
+	_keep_feedback = false
 	_has_highlights = false
 	_highlight_texts = []
 	for d in [different_dialog, solution_dialog]:

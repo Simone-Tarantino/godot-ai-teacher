@@ -760,3 +760,125 @@ func test_settings_dialog_shows_cache_count_and_asks_to_clear_it() -> void:
 	assert_true(d.clear_cache_button.disabled)
 	d.open_with({"api_key": "k"})
 	assert_eq(d.cache_label.text, "Risposte di Claude salvate in cache: 0")
+
+
+# --- Rigenera con un commento (scheda del passo) ---
+
+
+func _lines() -> Array:
+	return dock.card.instructions.get_children().map(func(l: Label) -> String: return l.text)
+
+
+func test_regenerate_icon_sits_beside_the_why_heading() -> void:
+	dock.show_step(_step("action"))
+	var icon := dock.get_button("reword")
+	assert_true(icon.is_visible_in_tree())
+	assert_eq(icon.get_parent(), dock.card.why_heading.get_parent(), "same row as Perché")
+	assert_eq(icon.tooltip_text, "Rigenera con un commento")
+	assert_true(icon.icon != null or icon.text == "Rigenera", "icon in the editor, short text outside")
+	assert_false(dock.card.reword_field.is_visible_in_tree(), "the field is hidden until asked")
+
+
+func test_no_regenerate_icon_without_a_detailed_step() -> void:
+	assert_false(dock.get_button("reword").is_visible_in_tree())
+	var step := _step("action")
+	step["detail"] = {}
+	dock.show_step(step)
+	assert_false(dock.get_button("reword").is_visible_in_tree())
+
+
+func test_icon_reveals_and_hides_the_comment_field() -> void:
+	dock.show_step(_step("action"))
+	_press("reword")
+	assert_true(dock.card.reword_field.is_visible_in_tree())
+	assert_eq(dock.card.reword_field.placeholder_text, "Cosa non ti è chiaro? (facoltativo)")
+	assert_eq(dock.card.reword_field.max_length, 300)
+	assert_true(dock.get_button("reword_send").is_visible_in_tree())
+	assert_eq(dock.get_button("reword_send").text, "Rigenera")
+	_press("reword")
+	assert_false(dock.card.reword_field.is_visible_in_tree())
+
+
+func test_regenerate_and_enter_emit_the_trimmed_comment() -> void:
+	dock.show_step(_step("code"))
+	_press("reword")
+	dock.card.reword_field.text = "  non capisco il Timer  "
+	_press("reword_send")
+	assert_signal_emitted_with_parameters(dock, "rephrase_requested", ["non capisco il Timer"])
+	dock.card.reword_field.text = ""
+	dock.card.reword_field.text_submitted.emit("")
+	assert_signal_emit_count(dock, "rephrase_requested", 2)
+	assert_eq(get_signal_parameters(dock, "rephrase_requested", 1), [""])
+
+
+func test_regenerate_buttons_disabled_while_busy_and_enter_ignored() -> void:
+	dock.show_step(_step("action"))
+	_press("reword")
+	dock.set_busy(true)
+	assert_true(dock.get_button("reword").disabled)
+	assert_true(dock.get_button("reword_send").disabled)
+	dock.card.reword_field.text_submitted.emit("x")
+	assert_signal_not_emitted(dock, "rephrase_requested")
+
+
+func test_reworded_step_updates_only_the_wording() -> void:
+	var step := _step("code")
+	dock.show_step(step)
+	dock.show_feedback("manca il movimento", false)
+	dock.show_hint(2, "struttura")
+	dock.show_highlight_hidden()
+	_press("reword")
+	dock.card.reword_field.text = "più semplice"
+	_press("reword_send")
+	dock.set_busy(true)
+	assert_true(dock.card.feedback_box.is_visible_in_tree(), "the feedback stays while rewording")
+	var reworded := step.duplicate(true)
+	reworded.detail.explanation = "Detto meglio."
+	reworded.detail.instructions = ["Una sola azione."]
+	dock.show_wording(reworded)
+	dock.set_busy(false)
+	assert_eq(dock.explanation.text, "Detto meglio.")
+	assert_eq(_lines(), ["1. Una sola azione."])
+	assert_true(dock.card.feedback_box.is_visible_in_tree())
+	assert_string_contains(dock.card.feedback_label.text, "manca il movimento")
+	assert_eq(dock.hint_label.text, "Suggerimento 2 di 3: struttura")
+	assert_eq(dock.card.where_reason.text, HIDDEN)
+	assert_true(dock.get_button("show_highlight").is_visible_in_tree())
+	assert_true(dock.card.code_info.is_visible_in_tree())
+	assert_eq(_visible_step_buttons(), ["verify", "different", "skip", "hint", "solution"])
+	assert_false(dock.card.reword_field.is_visible_in_tree(), "done: the field closes")
+	assert_eq(dock.card.reword_field.text, "")
+
+
+func test_failed_rewording_keeps_text_and_field_and_offers_retry() -> void:
+	dock.show_step(_step("action"))
+	_press("reword")
+	dock.card.reword_field.text = "più semplice"
+	_press("reword_send")
+	dock.set_busy(true)
+	dock.show_error("Claude è momentaneamente sovraccarico. Riprova tra poco.")
+	dock.set_busy(false)
+	assert_eq(dock.explanation.text, "Crea un nodo CharacterBody2D.")
+	assert_true(dock.card.reword_field.is_visible_in_tree())
+	assert_eq(dock.card.reword_field.text, "più semplice")
+	assert_true(dock.get_button("retry").is_visible_in_tree())
+
+
+func test_other_requests_still_clear_the_feedback_when_busy() -> void:
+	dock.show_step(_step("code"))
+	dock.show_feedback("manca X", false)
+	_press("reword")
+	_press("reword_send")
+	dock.set_busy(true)
+	dock.set_busy(false)
+	dock.set_busy(true)
+	assert_false(dock.card.feedback_box.is_visible_in_tree(), "only the rephrase keeps it")
+
+
+func test_new_step_closes_the_comment_field() -> void:
+	dock.show_step(_step("action"))
+	_press("reword")
+	dock.card.reword_field.text = "x"
+	dock.show_step(_step("observe"))
+	assert_false(dock.card.reword_field.is_visible_in_tree())
+	assert_eq(dock.card.reword_field.text, "")

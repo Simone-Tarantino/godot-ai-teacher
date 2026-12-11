@@ -398,3 +398,85 @@ func test_calls_ignored_while_busy():
 	await wait_until(func(): return not engine.busy, 2)
 	assert_eq(ai.calls.count("code_review"), 1)
 	assert_signal_emit_count(engine, "feedback", 1)
+
+
+# --- Riformulare il passo con un commento ---
+
+
+func _wording() -> Dictionary:
+	return {"explanation": "Detto meglio.", "instructions": ["Prima azione.", "Seconda azione."]}
+
+
+func _rich_code() -> Dictionary:
+	var d := _code()
+	d.highlights = [{"target": "scene_dock.add_node_button", "arg": "", "text": "Clicca +"}]
+	d.code = {"script_path": "res://player.gd", "goal": "muovere", "concepts": ["move_and_slide"]}
+	return d
+
+
+func test_rephrase_replaces_only_the_wording_and_saves():
+	await _start_with(_rich_code())
+	var before: Dictionary = engine.state.current_step().detail.duplicate(true)
+	_q("rephrase_step", _ok(_wording()))
+	await engine.rephrase("troppo tecnico")
+	var detail: Dictionary = engine.state.current_step().detail
+	assert_eq(detail.explanation, "Detto meglio.")
+	assert_eq(detail.instructions, ["Prima azione.", "Seconda azione."])
+	for key in ["kind", "check", "highlights", "code"]:
+		assert_eq(JSON.stringify(detail[key]), JSON.stringify(before[key]), key)
+	assert_signal_emitted(engine, "step_reworded")
+	assert_eq(get_signal_parameters(engine, "step_reworded")[0].detail.explanation, "Detto meglio.")
+	assert_signal_emit_count(engine, "step_ready", 1, "the card is not rebuilt as a new step")
+	assert_eq(ai.rephrase_args.comment, "troppo tecnico")
+	assert_eq(ai.rephrase_args.step.id, "a")
+	assert_eq(ai.rephrase_args.outline, engine.state.outline())
+	var saved: TutorialState = ProgressStore.load_state(P).state
+	assert_eq(saved.current_step().detail.explanation, "Detto meglio.")
+	assert_eq(JSON.stringify(saved.current_step().detail.check), JSON.stringify(before.check))
+	assert_false(engine.busy)
+
+
+func test_rephrase_keeps_the_hint_level():
+	await _start_with(_code())
+	_q("hint", _ok({"text": "indizio"}))
+	await engine.hint()
+	_q("rephrase_step", _ok(_wording()))
+	await engine.rephrase("")
+	assert_eq(engine.state.hint_level, 1)
+
+
+func test_rephrase_failure_keeps_the_old_text_and_reports():
+	await _start_with(_action())
+	_q("rephrase_step", {"ok": false, "data": {}, "error": "Claude è momentaneamente sovraccarico. Riprova tra poco."})
+	await engine.rephrase("x")
+	assert_eq(engine.state.current_step().detail.explanation, "spiegazione")
+	assert_signal_emitted_with_parameters(engine, "error", ["Claude è momentaneamente sovraccarico. Riprova tra poco."])
+	assert_signal_not_emitted(engine, "step_reworded")
+
+
+func test_malformed_rephrase_is_an_error_not_a_crash():
+	await _start_with(_action())
+	_q("rephrase_step", _ok({"explanation": 3}))
+	await engine.rephrase("x")
+	assert_eq(engine.state.current_step().detail.explanation, "spiegazione")
+	assert_signal_emitted(engine, "error")
+	assert_signal_not_emitted(engine, "step_reworded")
+
+
+func test_rephrase_ignored_while_busy_or_without_a_detailed_step():
+	await engine.rephrase("x")
+	assert_eq(ai.calls, [])
+	_q("outline", _ok(OUTLINE))
+	await engine.start("personaggio")  # dettaglio non arrivato
+	await engine.rephrase("x")
+	assert_false(ai.calls.has("rephrase_step"))
+	_q("step_detail", _ok(_code()))
+	await engine.verify()
+	_q("rephrase_step", _ok(_wording()))
+	_q("rephrase_step", _ok(_wording()))
+	engine.rephrase("uno")
+	assert_true(engine.busy)
+	await engine.rephrase("due")
+	await wait_until(func(): return not engine.busy, 2)
+	assert_eq(ai.calls.count("rephrase_step"), 1)
+	assert_eq(ai.rephrase_args.comment, "uno")

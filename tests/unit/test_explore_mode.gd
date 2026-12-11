@@ -15,10 +15,14 @@ class FakeCatalog:
 		return panels.get(c, "")
 
 
-## Come TutorAI.explain: risponde dopo un frame, come il client HTTP.
+## Come TutorAI.explain e regenerate_explanation: risponde dopo un frame, come
+## il client HTTP. `overrides` fa da descrizioni rigenerate del catalogo.
 class FakeExplainAI:
 	var calls: Array = []
 	var responses: Array = []
+	var regen_calls: Array = []
+	var regen_responses: Array = []
+	var overrides := {}
 
 	func explain(info: Dictionary, deep: bool):
 		calls.append({"info": info, "deep": deep})
@@ -26,6 +30,16 @@ class FakeExplainAI:
 		if responses.is_empty():
 			return {"ok": false, "data": {}, "error": "no response"}
 		return responses.pop_front()
+
+	func regenerate_explanation(info: Dictionary, deep: bool, previous: String, comment: String):
+		regen_calls.append({"info": info, "deep": deep, "previous": previous, "comment": comment})
+		await Engine.get_main_loop().process_frame
+		if regen_responses.is_empty():
+			return {"ok": false, "data": {}, "error": "no response"}
+		return regen_responses.pop_front()
+
+	func explanation_override(id: String) -> String:
+		return overrides.get(id, "")
 
 
 ## Come TutorFlow.ask: lascia passare o trattiene l'intenzione.
@@ -459,3 +473,248 @@ func test_set_overlay_replaces_the_tutorial_overlay() -> void:
 	assert_eq(em._overlay, second)
 	first.free()
 	second.free()
+
+
+# --- Rigenera con un commento (fumetto) ---
+
+const MSG_FAIL := "Claude è momentaneamente sovraccarico. Riprova tra poco."
+
+
+func _bubble() -> ExploreBubble:
+	return mode.get_bubble()
+
+
+func _ok_text(t: String) -> Dictionary:
+	return {"ok": true, "data": {"text": t}, "error": ""}
+
+
+func test_bubble_shows_the_regenerate_icon_button() -> void:
+	mode.active = true
+	_click(known)
+	var b := _bubble()
+	assert_true(b.regen_button.is_visible_in_tree())
+	assert_eq(b.regen_button.get_parent(), mode.get_deep_button().get_parent(), "in the button row")
+	assert_eq(b.regen_button.tooltip_text, "Rigenera con un commento")
+	assert_true(b.regen_button.icon != null or b.regen_button.text == "Rigenera")
+	assert_false(b.comment_field.is_visible_in_tree())
+
+
+func test_no_regenerate_icon_while_nothing_has_been_explained() -> void:
+	mode.active = true
+	_click(unknown)
+	assert_false(_bubble().regen_button.visible, "only the 'asking' line so far")
+	await _frames()
+	assert_false(_bubble().regen_button.visible, "the explanation failed: nothing to regenerate")
+
+
+func test_icon_reveals_the_field_and_toggles_it() -> void:
+	mode.active = true
+	_click(known)
+	var b := _bubble()
+	b.regen_button.pressed.emit()
+	assert_true(b.comment_field.is_visible_in_tree())
+	assert_true(b.send_button.is_visible_in_tree())
+	assert_eq(b.send_button.text, "Rigenera")
+	assert_eq(b.comment_field.placeholder_text, "Cosa non ti è chiaro? (facoltativo)")
+	assert_eq(b.comment_field.max_length, 300)
+	assert_true(b.comment_field.has_focus())
+	b.regen_button.pressed.emit()
+	assert_false(b.comment_field.is_visible_in_tree())
+
+
+func test_regenerate_catalog_control_sends_id_description_and_trimmed_comment() -> void:
+	ai.regen_responses = [_ok_text("Il + detto meglio.")]
+	mode.active = true
+	_click(known)
+	var b := _bubble()
+	b.regen_button.pressed.emit()
+	b.comment_field.text = "   cos'è un nodo?   "
+	b.send_button.pressed.emit()
+	assert_eq(ai.regen_calls.size(), 1)
+	var call: Dictionary = ai.regen_calls[0]
+	assert_eq(call.comment, "cos'è un nodo?")
+	assert_eq(call.previous, TutorIds.TARGETS[KNOWN_ID].desc)
+	assert_eq(call.info.get("id"), KNOWN_ID)
+	assert_eq(call.info["class"], "Button")
+	assert_false(call.deep)
+	assert_eq(mode.get_bubble_text(), MSG_ASKING)
+	await _frames()
+	assert_eq(mode.get_bubble_text(), "Il + detto meglio.")
+	assert_false(b.comment_row.visible, "done: the field closes")
+	assert_eq(ai.calls.size(), 0)
+
+
+func test_enter_in_the_field_regenerates_a_claude_explanation() -> void:
+	ai.responses = [_ok_text("Prima spiegazione.")]
+	ai.regen_responses = [_ok_text("Seconda spiegazione.")]
+	mode.active = true
+	_click(unknown)
+	await _frames()
+	var b := _bubble()
+	assert_true(b.regen_button.visible)
+	b.regen_button.pressed.emit()
+	b.comment_field.text = "x".repeat(400)
+	b.comment_field.text_submitted.emit(b.comment_field.text)
+	assert_eq(ai.regen_calls.size(), 1)
+	assert_eq(ai.regen_calls[0].previous, "Prima spiegazione.")
+	assert_eq(ai.regen_calls[0].comment.length(), 300)
+	assert_false(ai.regen_calls[0].info.has("id"))
+	assert_eq(ai.regen_calls[0].info, ExploreMode.describe_control(unknown))
+	await _frames()
+	assert_eq(mode.get_bubble_text(), "Seconda spiegazione.")
+
+
+func test_regenerating_a_deep_explanation_says_so() -> void:
+	ai.responses = [_ok_text("Ampia.")]
+	ai.regen_responses = [_ok_text("Ampia, meglio.")]
+	mode.active = true
+	_click(known)
+	mode.get_deep_button().pressed.emit()
+	await _frames()
+	_bubble().regen_button.pressed.emit()
+	_bubble().send_button.pressed.emit()
+	assert_true(ai.regen_calls[0].deep)
+	assert_eq(ai.regen_calls[0].previous, "Ampia.")
+	assert_eq(ai.regen_calls[0].info.get("id"), KNOWN_ID)
+	assert_eq(ai.regen_calls[0].comment, "")
+
+
+func test_failed_regeneration_keeps_the_previous_text_and_says_why() -> void:
+	ai.regen_responses = [{"ok": false, "data": {}, "error": MSG_FAIL}]
+	mode.active = true
+	_click(known)
+	var b := _bubble()
+	b.regen_button.pressed.emit()
+	b.comment_field.text = "più semplice"
+	b.send_button.pressed.emit()
+	await _frames()
+	assert_eq(mode.get_bubble_text(), TutorIds.TARGETS[KNOWN_ID].desc, "the old explanation is back")
+	assert_true(b.status.is_visible_in_tree())
+	assert_eq(b.status.text, MSG_FAIL)
+	assert_true(b.comment_row.visible, "the comment stays, to try again")
+	assert_eq(b.comment_field.text, "più semplice")
+	assert_false(b.send_button.disabled)
+
+
+func test_malformed_regeneration_is_a_readable_error() -> void:
+	ai.regen_responses = [_ok_text("   ")]
+	mode.active = true
+	_click(known)
+	_bubble().regen_button.pressed.emit()
+	_bubble().send_button.pressed.emit()
+	await _frames()
+	assert_eq(mode.get_bubble_text(), TutorIds.TARGETS[KNOWN_ID].desc)
+	assert_eq(_bubble().status.text, ClaudeClient.ERR_UNREADABLE)
+
+
+func test_stale_regeneration_is_ignored_after_a_new_click() -> void:
+	ai.regen_responses = [_ok_text("Vecchia rigenerazione.")]
+	mode.active = true
+	_click(known)
+	_bubble().regen_button.pressed.emit()
+	_bubble().send_button.pressed.emit()
+	_click(unknown)
+	await _frames()
+	assert_ne(mode.get_bubble_text(), "Vecchia rigenerazione.")
+	assert_false(_bubble().comment_row.visible, "a new control closes the field")
+	assert_false(_bubble().status.visible)
+
+
+func test_regeneration_refused_by_the_gate_keeps_the_text() -> void:
+	gate.allow = false
+	mode.active = true
+	_click(known)
+	_bubble().regen_button.pressed.emit()
+	_bubble().send_button.pressed.emit()
+	assert_eq(gate.held.size(), 1)
+	gate.held[0][1].call("Non è stato inviato nulla: senza il tuo consenso il tutor non può chiamare Claude.")
+	assert_eq(mode.get_bubble_text(), TutorIds.TARGETS[KNOWN_ID].desc)
+	assert_eq(_bubble().status.text, "Non è stato inviato nulla: senza il tuo consenso il tutor non può chiamare Claude.")
+	assert_eq(ai.regen_calls.size(), 0)
+
+
+func test_catalog_override_is_shown_instead_of_the_built_in_description() -> void:
+	ai.overrides[KNOWN_ID] = "Descrizione rigenerata."
+	mode.active = true
+	_click(known)
+	assert_eq(mode.get_bubble_text(), "Descrizione rigenerata.")
+	await _frames()
+	assert_eq(ai.calls.size(), 0)
+	ai.overrides.clear()
+	_click(known)
+	assert_eq(mode.get_bubble_text(), TutorIds.TARGETS[KNOWN_ID].desc)
+
+
+func test_escape_in_the_field_hides_it_and_keeps_the_mode_on() -> void:
+	mode.active = true
+	_click(known)
+	_bubble().regen_button.pressed.emit()
+	assert_true(_bubble().comment_field.has_focus())
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_ESCAPE
+	ev.pressed = true
+	mode.get_interceptor()._input(ev)
+	await _frames(1)
+	assert_true(mode.active)
+	assert_true(mode.is_bubble_visible())
+	assert_false(_bubble().comment_row.visible)
+	mode.get_interceptor()._input(ev)
+	await _frames(1)
+	assert_false(mode.active, "a second Esc switches the mode off")
+
+
+func _key(keycode: Key, unicode := 0) -> void:
+	var e := InputEventKey.new()
+	e.keycode = keycode
+	e.physical_keycode = keycode
+	e.unicode = unicode
+	e.pressed = true
+	_send(e)
+	var up: InputEventKey = e.duplicate()
+	up.pressed = false
+	_send(up)
+
+
+func test_real_input_field_in_the_bubble_can_be_clicked_and_typed_into() -> void:
+	ai.regen_responses = [_ok_text("Nuova.")]
+	var b := Button.new()
+	b.position = Vector2(500, 400)
+	b.size = Vector2(60, 30)
+	root.size = Vector2(800, 600)
+	root.add_child(b)
+	catalog.exact[b] = KNOWN_ID
+	var presses := [0]
+	b.pressed.connect(func() -> void: presses[0] += 1)
+	mode.active = true
+	await _frames(1)
+	_real_click(b.get_global_rect().get_center())
+	await _frames(2)
+	var bubble := _bubble()
+	assert_true(mode.is_bubble_visible())
+	_real_click(bubble.regen_button.get_global_rect().get_center())
+	await _frames(2)
+	assert_true(bubble.comment_field.is_visible_in_tree(), "the icon is clickable through the interceptor")
+	bubble.comment_field.release_focus()
+	_real_click(bubble.comment_field.get_global_rect().get_center())
+	await _frames(1)
+	assert_true(bubble.comment_field.has_focus(), "a click focuses the field")
+	_key(KEY_O, "o".unicode_at(0))
+	_key(KEY_K, "k".unicode_at(0))
+	await _frames(1)
+	assert_eq(bubble.comment_field.text, "ok")
+	_key(KEY_ESCAPE)
+	await _frames(1)
+	assert_true(mode.active, "Esc in the field does not switch the mode off")
+	assert_false(bubble.comment_row.visible)
+	_real_click(bubble.regen_button.get_global_rect().get_center())
+	await _frames(2)
+	_real_click(bubble.comment_field.get_global_rect().get_center())
+	_key(KEY_A, "a".unicode_at(0))
+	_key(KEY_ENTER)
+	await _frames(1)
+	assert_eq(ai.regen_calls.size(), 1)
+	assert_eq(ai.regen_calls[0].comment, "a")
+	await _frames(2)
+	assert_eq(mode.get_bubble_text(), "Nuova.")
+	assert_eq(presses[0], 0, "no click reached the editor control")
+	assert_true(mode.active)

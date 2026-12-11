@@ -1,0 +1,119 @@
+@tool
+class_name ExploreBubble
+extends PanelContainer
+## Il fumetto di "Cos'è questo?": la spiegazione, una riga per l'errore di una
+## rigenerazione (la spiegazione di prima resta sopra), i pulsanti
+## *Approfondisci*, «Rigenera con un commento» (a icona) e *Chiudi* e, aperto
+## dall'icona, il campo del commento con *Rigenera*. È solo una vista:
+## ExploreMode decide cosa mostrare e quando chiedere a Claude.
+
+signal deep_pressed()
+signal close_pressed()
+## `comment` è già ripulito (TutorPrompts.clean_comment), anche vuoto.
+signal regenerate_requested(comment: String)
+
+var label := Label.new()
+var status := Label.new()
+var deep_button := Button.new()
+var regen_button := Button.new()
+var close_button := Button.new()
+var comment_row := HBoxContainer.new()
+var comment_field := LineEdit.new()
+var send_button := Button.new()
+
+
+func _init() -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = TutorOverlay.BUBBLE_BG
+	style.border_color = TutorOverlay.BORDER_COLOR
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(6)
+	style.set_content_margin_all(10)
+	add_theme_stylebox_override("panel", style)
+	mouse_default_cursor_shape = Control.CURSOR_ARROW
+	visible = false
+	var box := VBoxContainer.new()
+	for l in [label, status]:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(l)
+	label.add_theme_color_override("font_color", TutorOverlay.BUBBLE_FG)
+	status.add_theme_color_override("font_color", TutorStyle.FALLBACK.warning)
+	var buttons := HBoxContainer.new()
+	deep_button.text = "Approfondisci"
+	deep_button.pressed.connect(deep_pressed.emit)
+	TutorStyle.regen_button(regen_button)
+	regen_button.pressed.connect(toggle_comment)
+	close_button.text = "Chiudi"
+	close_button.pressed.connect(close_pressed.emit)
+	for b in [deep_button, regen_button, close_button]:
+		buttons.add_child(b)
+	box.add_child(buttons)
+	comment_field.placeholder_text = TutorStyle.COMMENT_PLACEHOLDER
+	comment_field.max_length = TutorPrompts.COMMENT_MAX
+	comment_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	comment_field.text_submitted.connect(func(_t: String) -> void: _send())
+	send_button.text = "Rigenera"
+	send_button.pressed.connect(_send)
+	comment_row.add_child(comment_field)
+	comment_row.add_child(send_button)
+	box.add_child(comment_row)
+	add_child(box)
+	reset()
+
+
+## Un controllo nuovo: niente campo, niente errore, niente da rigenerare.
+func reset() -> void:
+	close_comment()
+	show_status("")
+	set_waiting(false)
+	regen_button.visible = false
+	deep_button.visible = true
+
+
+func show_status(text: String) -> void:
+	status.text = text
+	status.visible = text != ""
+
+
+func toggle_comment() -> void:
+	if comment_row.visible:
+		close_comment()
+		return
+	comment_row.visible = true
+	if comment_field.is_inside_tree():
+		comment_field.grab_focus()
+
+
+func close_comment() -> void:
+	if comment_field.has_focus():
+		comment_field.release_focus()
+	comment_row.visible = false
+	comment_field.text = ""
+
+
+## Il campo del commento ha il focus: `Esc` lo chiude invece di spegnere la modalità.
+func is_editing() -> bool:
+	return comment_row.visible and comment_field.has_focus()
+
+
+## Durante una richiesta a Claude i pulsanti che ne farebbero un'altra non rispondono.
+func set_waiting(on: bool) -> void:
+	for b in [deep_button, regen_button, send_button]:
+		b.disabled = on
+	comment_field.editable = not on
+
+
+## Larghezza massima, non fissa: un testo breve fa un fumetto stretto; con il
+## campo aperto il fumetto prende tutta la larghezza, per scriverci comodi.
+func fit(max_width: float) -> void:
+	var font := label.get_theme_font("font")
+	var natural := font.get_multiline_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
+		label.get_theme_font_size("font_size")).x if font != null else max_width
+	label.custom_minimum_size.x = max_width if comment_row.visible else minf(ceilf(natural) + 1.0, max_width)
+	reset_size()
+
+
+func _send() -> void:
+	if send_button.disabled or not comment_row.visible:
+		return
+	regenerate_requested.emit(TutorPrompts.clean_comment(comment_field.text))

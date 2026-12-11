@@ -18,6 +18,9 @@ signal outline_changed(state: TutorialState)
 ## `step` is the state's step Dictionary: {"id", "title", "learn", "status", "detail"}, where
 ## `detail` is the AI's detailed step {explanation, kind, highlights, check, code}.
 signal step_ready(step: Dictionary)
+## The current step's `explanation` and `instructions` were rewritten (rephrase); the rest of its
+## detail (kind, check, highlights, code) and the tutorial's state are unchanged.
+signal step_reworded(step: Dictionary)
 signal step_closed(status: String)
 signal feedback(text: String)
 signal hint_ready(level: int, text: String)
@@ -119,6 +122,13 @@ func solution() -> void:
 	await _run(_do_solution)
 
 
+## Asks for the current step in clearer words, with the learner's (optional) comment.
+func rephrase(comment: String) -> void:
+	if busy or not _active() or _kind() == "":
+		return
+	await _run(_do_rephrase.bind(comment))
+
+
 # --- Bodies run under busy ---
 
 
@@ -181,6 +191,21 @@ func _do_solution() -> void:
 	var data: Variant = _unwrap(await _ai.solution(state.current_step(), ext))
 	if data != null:
 		solution_ready.emit(data)
+
+
+## Only the wording changes: the step must keep verifying the same thing.
+func _do_rephrase(comment: String) -> void:
+	var step := state.current_step()
+	var data: Variant = _unwrap(await _ai.rephrase_step(state.outline(), step, comment, _snap.light()))
+	if data == null:
+		return
+	if not StepSchema.validate_wording(data).is_empty():
+		error.emit(TutorAI.ERR_INVALID)
+		return
+	step.detail["explanation"] = data.explanation
+	step.detail["instructions"] = (data.instructions as Array).duplicate()
+	_save()
+	step_reworded.emit(step)
 
 
 # --- Helpers ---

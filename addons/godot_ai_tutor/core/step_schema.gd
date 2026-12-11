@@ -46,6 +46,13 @@ static func step_schema() -> Dictionary:
 	})
 
 
+## Riformulazione di un passo: solo le parole (explanation e instructions), con gli stessi tipi
+## del passo; kind, highlights, check e code non si chiedono e non cambiano.
+static func rephrase_schema() -> Dictionary:
+	var props: Dictionary = step_schema().properties
+	return _obj({"explanation": props.explanation, "instructions": props.instructions})
+
+
 static func review_schema() -> Dictionary:
 	return _obj({"passed": {"type": "boolean"}, "feedback": _str()})
 
@@ -131,7 +138,7 @@ static func validate_step(d: Dictionary) -> Array[String]:
 		"observe":
 			if check_type != "manual_seen":
 				errors.append("observe steps need check.type 'manual_seen'")
-	errors.append_array(_instructions_errors(d.get("instructions")))
+	errors.append_array(validate_wording(d))
 	var highlights = d.get("highlights", [])
 	if highlights is Array:
 		for h in highlights:
@@ -140,6 +147,16 @@ static func validate_step(d: Dictionary) -> Array[String]:
 				errors.append(err)
 	else:
 		errors.append("highlights must be an array")
+	return errors
+
+
+## The wording of a step, checked the same way in a detailed step and in a rephrased one:
+## `explanation` a non-empty string, `instructions` 1 to 6 non-empty actions.
+static func validate_wording(d: Dictionary) -> Array[String]:
+	var errors: Array[String] = []
+	if not _is_filled(d.get("explanation")):
+		errors.append("explanation must be a non-empty string")
+	errors.append_array(_instructions_errors(d.get("instructions")))
 	return errors
 
 

@@ -29,6 +29,11 @@ var caption := Label.new()
 var title := Label.new()
 var learn := Label.new()
 var why_heading := Label.new()
+## La riga di «Perché», con il pulsante a icona «Rigenera con un commento».
+var why_row := HBoxContainer.new()
+## Il commento facoltativo per riformulare il passo, con *Rigenera*.
+var reword_box := HBoxContainer.new()
+var reword_field := LineEdit.new()
 var explanation := RichTextLabel.new()
 var todo_heading := Label.new()
 var instructions := VBoxContainer.new()
@@ -43,7 +48,8 @@ var feedback_label := Label.new()
 var hint_box := PanelContainer.new()
 var hint_label := Label.new()
 var solution_view := RichTextLabel.new()
-## Pulsanti per id: verify, observed, different, hint, solution, skip, show_highlight, detail_retry.
+## Pulsanti per id: verify, observed, different, hint, solution, skip, show_highlight, detail_retry,
+## reword (l'icona accanto a «Perché»), reword_send (*Rigenera*).
 var buttons := {}
 
 var _p: Dictionary
@@ -66,7 +72,16 @@ func _init(p := {}) -> void:
 	todo_heading.text = TODO
 	code_heading.text = CODE
 	where_heading.text = WHERE
-	for w in [caption, title, learn, why_heading, explanation, todo_heading, instructions, code_heading, code_info]:
+	why_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	why_row.add_child(why_heading)
+	why_row.add_child(_make("reword", ""))
+	reword_field.placeholder_text = TutorStyle.COMMENT_PLACEHOLDER
+	reword_field.max_length = TutorPrompts.COMMENT_MAX
+	reword_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reword_box.add_child(reword_field)
+	reword_box.add_child(_make("reword_send", "Rigenera"))
+	for w in [caption, title, learn, why_row, reword_box, explanation, todo_heading, instructions, code_heading,
+			code_info]:
 		col.add_child(w)
 	for w in [where_heading, where_reason, where_list]:
 		where_box.add_child(w)
@@ -127,15 +142,17 @@ func apply_style(p: Dictionary) -> void:
 	TutorStyle.primary_button(buttons.observed, p)
 	TutorStyle.label(buttons.skip, p, "dim")
 	TutorStyle.label(buttons.show_highlight, p, "small")
+	TutorStyle.regen_button(buttons.reword)
 
 
 ## Tutto nascosto e vuoto: la scheda torna pronta per un passo nuovo.
 func clear() -> void:
-	for w in [caption, learn, why_heading, explanation, todo_heading, instructions, code_heading, code_info,
+	for w in [caption, learn, why_row, why_heading, explanation, todo_heading, instructions, code_heading, code_info,
 			where_box, feedback_box, hint_box, solution_view]:
 		w.visible = false
 	for b in buttons.values():
 		b.visible = false
+	close_reword()
 	title.text = ""
 	explanation.text = ""
 	hint_label.text = ""
@@ -162,21 +179,9 @@ func show_pending(text: String) -> void:
 ## Il dettaglio del passo: sezioni e pulsanti del suo tipo. Un dettaglio salvato
 ## prima di `instructions` ha solo la spiegazione, in un'unica sezione.
 func show_detail(detail: Dictionary) -> void:
-	var steps: Variant = detail.get("instructions", [])
-	var actions: Array = []
-	for a in (steps if steps is Array else []):
-		if str(a).strip_edges() != "":
-			actions.append(str(a).strip_edges())
-	explanation.text = str(detail.get("explanation", ""))
-	explanation.visible = explanation.text != ""
-	why_heading.text = WHY if not actions.is_empty() else OLD_SECTION
-	why_heading.visible = explanation.visible
-	var lines: Array = []
-	for i in actions.size():
-		lines.append("%d. %s" % [i + 1, actions[i]])
-	_fill(instructions, lines)
-	todo_heading.visible = not lines.is_empty()
-	instructions.visible = todo_heading.visible
+	_show_wording(detail)
+	buttons.reword.visible = why_heading.visible
+	buttons.reword_send.visible = true
 	var kind := str(detail.get("kind", ""))
 	for id in KIND_BUTTONS.get(kind, ["skip"]):
 		buttons[id].visible = true
@@ -187,6 +192,45 @@ func show_detail(detail: Dictionary) -> void:
 			str(code.get("goal", "")), ", ".join(PackedStringArray(concepts)) if concepts is Array else ""]
 		code_info.visible = true
 		code_heading.visible = true
+
+
+## Il passo riformulato: cambiano solo «Perché» e «Cosa fare»; riscontro,
+## suggerimento, soluzione e «Dove guardare» restano come sono. Il campo si chiude.
+func show_wording(detail: Dictionary) -> void:
+	_show_wording(detail)
+	buttons.reword.visible = why_heading.visible
+	close_reword()
+
+
+## L'icona accanto a «Perché» apre o chiude il campo del commento.
+func toggle_reword() -> void:
+	reword_box.visible = not reword_box.visible
+	if reword_box.visible and reword_field.is_inside_tree():
+		reword_field.grab_focus()
+
+
+func close_reword() -> void:
+	reword_box.visible = false
+	reword_field.text = ""
+
+
+func _show_wording(detail: Dictionary) -> void:
+	var steps: Variant = detail.get("instructions", [])
+	var actions: Array = []
+	for a in (steps if steps is Array else []):
+		if str(a).strip_edges() != "":
+			actions.append(str(a).strip_edges())
+	explanation.text = str(detail.get("explanation", ""))
+	explanation.visible = explanation.text != ""
+	why_heading.text = WHY if not actions.is_empty() else OLD_SECTION
+	why_heading.visible = explanation.visible
+	why_row.visible = why_heading.visible
+	var lines: Array = []
+	for i in actions.size():
+		lines.append("%d. %s" % [i + 1, actions[i]])
+	_fill(instructions, lines)
+	todo_heading.visible = not lines.is_empty()
+	instructions.visible = todo_heading.visible
 
 
 ## «Dove guardare»: il motivo in piccolo, poi i testi delle evidenziazioni come elenco.

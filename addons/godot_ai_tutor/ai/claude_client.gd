@@ -117,7 +117,7 @@ func ask(system: String, user: String, schema: Dictionary, use_cache := true) ->
 	if not is_inside_tree():
 		return _fail(ERR_NETWORK)
 	var model := str(cfg.get("model", TutorSettings.model()))
-	var ckey := cache_key(model, system, user, schema)
+	var ckey := cache_key(model, system, user, schema)  # Same as key_for().
 	var hit: Variant = cache.get_entry(ckey) if use_cache and cache != null else null
 	if hit is Dictionary:
 		# Callers expect a call to take at least a frame (the UI may rebuild on the answer).
@@ -143,6 +143,24 @@ func ask(system: String, user: String, schema: Dictionary, use_cache := true) ->
 func forget(ckey: String) -> void:
 	if cache != null and ckey != "":
 		cache.erase(ckey)
+
+
+## The key `ask` would use for this request with the model now in the settings.
+func key_for(system: String, user: String, schema: Dictionary) -> String:
+	var cfg: Dictionary = settings_reader.call()
+	return cache_key(str(cfg.get("model", TutorSettings.model())), system, user, schema)
+
+
+## Stores `data` under `ckey`: a regenerated answer replaces the one served for the original
+## request (its `key_for`). Callers pass only answers they accepted.
+func remember(ckey: String, data: Dictionary) -> void:
+	if cache != null and ckey != "":
+		cache.put(ckey, data)
+
+
+## The data stored under `ckey` (a copy), or null. Local only: no key or consent needed.
+func recall(ckey: String) -> Variant:
+	return cache.get_entry(ckey) if cache != null and ckey != "" else null
 
 
 func _send(req: Dictionary) -> Array:

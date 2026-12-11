@@ -33,6 +33,9 @@ class FakeEngine:
 	func did_differently(description: String) -> void:
 		calls.append("different:" + description)
 
+	func rephrase(comment: String) -> void:
+		calls.append("rephrase:" + comment)
+
 	func tick() -> void:
 		calls.append("tick")
 
@@ -416,3 +419,28 @@ func test_detail_without_kind_counts_as_undetailed_like_the_engine() -> void:
 	flow.request(engine.hint)
 	flow.retry()
 	assert_eq(engine.calls, ["hint", "verify"], "retry asks the detail again")
+
+
+# --- Riformulare il passo: stesso cancello e stessa memoria di *Riprova* ---
+
+
+func test_rephrase_goes_through_the_gate_and_retry_repeats_it() -> void:
+	engine.state = _state(true)
+	flow.request(engine.rephrase.bind("più semplice"))
+	flow.retry()
+	assert_eq(engine.calls, ["rephrase:più semplice", "rephrase:più semplice"])
+
+
+func test_rephrase_without_consent_or_key_sends_nothing() -> void:
+	engine.state = _state(true)
+	settings.consent = false
+	flow.request(engine.rephrase.bind("x"))
+	assert_eq(consent_opened, 1)
+	flow.consent_answered(false)
+	settings.consent = true
+	settings.api_key = ""
+	flow.request(engine.rephrase.bind("y"))
+	assert_eq(settings_opened, 1)
+	flow.settings_canceled()
+	assert_eq(engine.calls, [])
+	assert_eq(dock.notices, [MSG_NO_CONSENT, MSG_NO_KEY, MSG_KEY_CANCELED])

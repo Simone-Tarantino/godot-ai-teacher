@@ -246,3 +246,36 @@ func test_cache_file_holds_no_request_text_nor_api_key():
 	assert_string_contains(text, "risposta")
 	for secret in ["sk-ant-SEGRETO", "SISTEMA-UNICO", "MESSAGGIO-UNICO", "SCHEMA-UNICO"]:
 		assert_false(text.contains(secret), secret)
+
+
+# --- Rigenerazioni: una risposta nuova ricordata sotto la chiave della domanda originale ---
+
+
+func test_key_for_is_the_key_ask_uses_with_the_current_model():
+	var c := _cached_client("claude-sonnet-5-5")
+	_replies = [_ok('{"text":"a"}')]
+	var r: Dictionary = await c.ask("s", "u", {"type": "object"})
+	assert_eq(c.key_for("s", "u", {"type": "object"}), r.key)
+	assert_eq(c.key_for("s", "u", {"type": "object"}), ClaudeClient.cache_key("claude-sonnet-5-5", "s", "u", {"type": "object"}))
+
+
+func test_remember_replaces_the_answer_served_to_the_original_request():
+	var c := _cached_client()
+	_replies = [_ok('{"text":"vecchia"}')]
+	await c.ask("s", "u", {})
+	c.remember(c.key_for("s", "u", {}), {"text": "nuova"})
+	var r: Dictionary = await c.ask("s", "u", {})
+	assert_true(r.cached); assert_eq(r.data, {"text": "nuova"}); assert_eq(_sent.size(), 1)
+
+
+func test_remember_and_recall_without_cache_or_key_do_nothing():
+	var c := _cached_client()
+	c.remember("", {"text": "x"})
+	assert_eq(c.cache.size(), 0)
+	assert_null(c.recall(""))
+	var k := "ab".repeat(32)
+	c.remember(k, {"text": "x"})
+	assert_eq(c.recall(k), {"text": "x"})
+	c.cache = null
+	c.remember(k, {"text": "y"})
+	assert_null(c.recall(k))

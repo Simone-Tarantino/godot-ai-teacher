@@ -5,6 +5,8 @@ extends RefCounted
 
 var responses: Dictionary = {}
 var calls: Array[String] = []
+## Arguments of the last rephrase_step call: {"outline", "step", "comment", "snap"}.
+var rephrase_args := {}
 
 
 func _next(method: String) -> Dictionary:
@@ -46,3 +48,8 @@ func revise_outline(_outline: Dictionary, _statuses: Dictionary, _snap: Dictiona
 
 func explain(_info: Dictionary, _deep: bool) -> Dictionary:
 	return await _next("explain")
+
+
+func rephrase_step(outline: Dictionary, step: Dictionary, comment: String, snap: Dictionary) -> Dictionary:
+	rephrase_args = {"outline": outline, "step": step.duplicate(true), "comment": comment, "snap": snap}
+	return await _next("rephrase_step")

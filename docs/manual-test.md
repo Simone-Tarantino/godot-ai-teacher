@@ -731,3 +731,38 @@ Pannello Output aperto: nessun errore di script dopo ogni prova.
   Windows nella cartella della cache dell'editor, vedi README) e nella
   cartella del progetto non c'è nessun file nuovo oltre a
   `.godot_ai_tutor/progress.json`.
+
+## Rigenerare con un commento
+
+Pannello Output aperto: nessun errore di script dopo ogni prova.
+
+- [ ] **Icona nel fumetto.** Con *Cos'è questo?* attivo cliccare il pulsante
+  *+* del pannello Scene. Atteso: accanto ad *Approfondisci* e *Chiudi* c'è
+  un piccolo pulsante a icona (freccia circolare), riconoscibile, con il
+  tooltip «Rigenera con un commento»; nessun quadratino o carattere mancante.
+- [ ] **Campo usabile nel fumetto.** Premere l'icona: compare il campo «Cosa
+  non ti è chiaro? (facoltativo)» con *Rigenera*. Cliccare nel campo e
+  scrivere (anche lettere come W, E, Q, che nell'editor sono scorciatoie):
+  il testo va nel campo e l'editor non reagisce. `Invio` chiede la nuova
+  spiegazione («Sto chiedendo a Claude…», poi il testo nuovo).
+- [ ] **Esc.** Con il campo aperto e il cursore dentro, `Esc` chiude solo il
+  campo: il fumetto resta e la modalità resta attiva. Un secondo `Esc` spegne
+  la modalità.
+- [ ] **Ricordata.** Dopo una rigenerazione, chiudere il fumetto e cliccare di
+  nuovo lo stesso controllo: compare subito il testo rigenerato. *Svuota la
+  cache* nelle *Impostazioni* e ricliccare il *+*: torna la descrizione di
+  serie.
+- [ ] **Fumetto vicino ai bordi e finestre di dialogo.** Rigenerare la
+  spiegazione di un controllo in basso a destra: il fumetto con il campo
+  aperto resta dentro la finestra. Con una finestra di dialogo aperta (per
+  esempio *Project Settings*) la modalità non la copre: annotare che il campo
+  del fumetto resta usabile nella finestra principale dopo averla chiusa.
+- [ ] **Icona nella scheda.** In un passo di codice: accanto a «Perché» c'è
+  la stessa icona. Aprire il campo, scrivere «dammi il codice» e premere
+  *Rigenera*. Atteso: cambiano solo «Perché» e «Cosa fare», nessun codice
+  compare, il testo rimanda a *Suggerimento* / *Mostra soluzione*;
+  riscontro, suggerimento ed evidenziazione restano.
+- [ ] **Verifica invariata.** In un passo `action` riformulato, fare l'azione
+  indicata: il passo si chiude come prima (stessa verifica). Chiudere e
+  riaprire Godot: il passo mostra il testo riformulato.
+

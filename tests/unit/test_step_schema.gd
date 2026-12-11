@@ -96,3 +96,30 @@ func test_instructions_items_must_be_non_empty_strings():
 		var errors := StepSchema.validate_step(s)
 		assert_ne(errors, [], str(bad))
 		assert_false(errors[0].begins_with("target:"), "the step is retried, not stripped")
+
+
+# --- Riformulazione: solo explanation e instructions, con le stesse regole del passo ---
+
+func test_rephrase_schema_has_only_the_wording():
+	var sc := StepSchema.rephrase_schema()
+	assert_eq(sc.properties.keys(), ["explanation", "instructions"])
+	assert_eq(sc.additionalProperties, false)
+	assert_eq(sc.required.size(), 2)
+	assert_eq(sc.properties.explanation, StepSchema.step_schema().properties.explanation)
+	assert_eq(sc.properties.instructions, StepSchema.step_schema().properties.instructions)
+
+
+func test_validate_wording_uses_the_step_rules():
+	assert_eq(StepSchema.validate_wording({"explanation": "Un nodo.", "instructions": ["Clicca +."]}), [])
+	for bad in [{}, {"explanation": "x"}, {"explanation": 3, "instructions": ["a"]},
+			{"explanation": "  ", "instructions": ["a"]}, {"explanation": "x", "instructions": []},
+			{"explanation": "x", "instructions": ["a", "b", "c", "d", "e", "f", "g"]},
+			{"explanation": "x", "instructions": ["a", " "]}]:
+		assert_ne(StepSchema.validate_wording(bad), [], str(bad))
+
+
+func test_validate_step_includes_the_wording_rules():
+	var s := _step(); s.explanation = ""
+	assert_ne(StepSchema.validate_step(s), [])
+	s = _step(); s.instructions = []
+	assert_ne(StepSchema.validate_step(s), [])
