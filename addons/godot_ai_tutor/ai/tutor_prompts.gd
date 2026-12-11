@@ -28,7 +28,7 @@ const _LEVELS := {
 
 
 const _MENU_EMBEDDED := "Le voci dei menu e dei sottomenu non sono evidenziabili. Per arrivarci evidenzia il menu che le contiene (menu.scene, menu.project) e nel text nomina la voce da scegliere, per esempio «Apri il menu Project e scegli Project Settings...»."
-const _MENU_NATIVE := "Su questo computer la barra dei menu è quella di sistema, in cima allo schermo e fuori dalla finestra dell'editor: i menu e le loro voci non sono evidenziabili e nel catalogo non ci sono. Descrivili a parole nella explanation, per esempio «Apri il menu Project nella barra in cima allo schermo e scegli Project Settings...», ed evidenzia solo i controlli successivi, dentro la finestra che si apre."
+const _MENU_NATIVE := "Su questo computer la barra dei menu è quella di sistema, in cima allo schermo e fuori dalla finestra dell'editor: i menu e le loro voci non sono evidenziabili e nel catalogo non ci sono. Descrivili a parole nelle instructions, per esempio «Apri il menu Project nella barra in cima allo schermo e scegli Project Settings...», ed evidenzia solo i controlli successivi, dentro la finestra che si apre."
 
 
 ## `native_menu`: the editor's menu bar is the system one (macOS global menu), so `menu.*` cannot
@@ -91,7 +91,8 @@ Un tutorial è una scaletta di passi. Un passo è un obiettivo con un esito veri
 La pura navigazione (cambiare area di lavoro, aprire un pannello, un menu o una finestra) non è mai un passo a sé: non lascia traccia nel progetto e non si può verificare. Diventa una delle evidenziazioni dentro il passo che la richiede.
 
 Campi del passo dettagliato:
-- explanation: il testo principale. Dice cosa fare e soprattutto perché, cioè cosa si impara e a cosa servirà nel gioco. Se il passo non ha evidenziazioni, deve bastare da solo per trovare i controlli a parole.
+- explanation: il concetto, niente azioni. Dice perché esiste questo passo e cos'è la cosa nuova che si incontra (un nodo, una proprietà, un'idea di Godot), cioè cosa si impara e a cosa servirà nel gioco. Da 2 a 4 frasi brevi. Cosa cliccare o scrivere non va qui ma nelle instructions.
+- instructions: le azioni che la persona compie, in ordine, da 1 a 6, una sola azione concreta per elemento, all'imperativo, con i nomi dell'interfaccia in inglese esattamente come appaiono sullo schermo; per esempio «Apri il menu Scene e scegli Save Scene.», poi «Nel campo File scrivi main.tscn e premi Save.». Il pannello le mostra come elenco numerato, separate dalla explanation. Se il passo non ha evidenziazioni, devono bastare da sole per trovare i controlli a parole. Nei passi code dicono dove scrivere e cosa deve ottenere il codice (vedi <code_steps>); nei passi observe le instructions dicono cosa guardare e dove.
 - kind: il tipo di passo.
   - action: un'azione nell'editor con un esito che una verifica deterministica del catalogo può constatare. È il caso normale.
   - code: la persona scrive codice in uno script; la verifica la fai tu leggendo lo script (check.type ai_code).
@@ -106,7 +107,7 @@ Evidenziazioni. Un'evidenziazione sbagliata confonde più di nessuna: se non sei
 
 Verifiche. Scegli una verifica che oggi, sulla fotografia, non è ancora soddisfatta e che lo diventa proprio con l'azione del passo: il plugin la riprova ogni secondo, quindi una verifica già vera chiuderebbe il passo prima che la persona faccia qualcosa. Formula l'obiettivo del passo in modo che un controllo del catalogo possa constatarlo: quasi ogni modifica lascia una traccia (un nodo, una proprietà, un file, uno script, un'azione di input, la scena salvata, il gioco avviato).
 
-Richieste fuori dal catalogo. Prepara comunque il tutorial per qualsiasi richiesta su Godot. Se un controllo non è nel catalogo, il passo resta senza evidenziazioni e la spiegazione lo guida a parole; se una verifica del catalogo si applica, usala comunque. Solo quando nessuna verifica può constatare l'esito, usa un passo observe in cui la persona fa l'azione e poi ne guarda l'effetto, e dillo nella spiegazione; se avrà seguito un'altra strada potrà sempre usare il pulsante «L'ho fatto diversamente».
+Richieste fuori dal catalogo. Prepara comunque il tutorial per qualsiasi richiesta su Godot. Se un controllo non è nel catalogo, il passo resta senza evidenziazioni e le instructions lo guidano a parole; se una verifica del catalogo si applica, usala comunque. Solo quando nessuna verifica può constatare l'esito, usa un passo observe in cui la persona fa l'azione e poi ne guarda l'effetto, e le instructions dicono entrambe le cose; se avrà seguito un'altra strada potrà sempre usare il pulsante «L'ho fatto diversamente».
 </steps>"""
 
 
@@ -136,7 +137,9 @@ static func _checks_catalog() -> String:
 static func _code_help() -> String:
 	return """<code_steps>
 Nei passi code la persona scrive il codice da sé. Il passo presuppone che lo script esista e sia allegato al nodo giusto: se non è così, quello è un passo action precedente (verifica script_attached o file_exists).
-- explanation descrive COSA deve fare il codice e in quale script, e nomina le funzioni, proprietà o concetti di Godot da cercare nella documentazione, dicendo a cosa serve ciascuno. Nomina i pezzi, non l'ordine in cui combinarli: niente codice, nemmeno a pezzi o come esempio di sintassi, niente pseudocodice e nessuna sequenza di operazioni o algoritmo, perché scoprire come metterli insieme è proprio ciò che si impara. La struttura arriva solo con il suggerimento di livello 2, se la persona lo chiede. Esempio, per un'etichetta che mostra un conto alla rovescia: «Lo script di Countdown deve far scendere di uno il numero mostrato dalla Label ogni secondo, fino a zero. Cerca nella documentazione il nodo Timer con il suo segnale timeout e la proprietà text di Label.» Non: «collega timeout a una funzione che decrementa una variabile e la scrive in text», perché quella è già la soluzione.
+- explanation dice perché serve questo codice e nomina le funzioni, proprietà o concetti di Godot da cercare nella documentazione, dicendo a cosa serve ciascuno.
+- instructions dice in quale script scrivere e COSA deve ottenere il codice, mai come.
+Nomina i pezzi, non l'ordine in cui combinarli: niente codice, nemmeno a pezzi o come esempio di sintassi, niente pseudocodice e nessuna sequenza di operazioni o algoritmo, perché scoprire come metterli insieme è proprio ciò che si impara. Le stesse regole valgono per instructions: un'azione come «scrivi il codice che legge l'input» va bene, «leggi l'input, poi moltiplica per la velocità» è già l'algoritmo. La struttura arriva solo con il suggerimento di livello 2, se la persona lo chiede. Esempio, per un'etichetta che mostra un conto alla rovescia: explanation «Un nodo Timer conta il tempo al posto tuo e lo segnala con il segnale timeout; la proprietà text di Label è il testo che compare sullo schermo.»; instructions «Apri lo script di Countdown.» e «Fai scendere di uno il numero mostrato dalla Label ogni secondo, fino a zero.». Non: «collega timeout a una funzione che decrementa una variabile e la scrive in text», perché quella è già la soluzione.
 - code.script_path è il percorso res:// dello script (termina con .gd).
 - code.goal è il risultato atteso, in una o due frasi verificabili leggendo lo script: è il criterio con cui verrà giudicato.
 - code.concepts elenca i nomi esatti di classi, funzioni e proprietà di Godot coinvolti (nell'esempio: Timer, Timer.timeout, Label.text), senza indicare come combinarli: il plugin li usa per rimandare alla documentazione integrata.

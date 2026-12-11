@@ -6,6 +6,10 @@ const KINDS := ["action", "code", "observe"]
 const MIN_STEPS := 3
 const MAX_STEPS := 20
 const NON_DETERMINISTIC_CHECKS := ["ai_code", "manual_seen"]
+## How many actions a step's `instructions` may list. Enforced here, not in the JSON schema:
+## structured outputs do not accept minItems/maxItems.
+const MIN_INSTRUCTIONS := 1
+const MAX_INSTRUCTIONS := 6
 
 
 static func _obj(props: Dictionary) -> Dictionary:
@@ -31,6 +35,7 @@ static func outline_schema() -> Dictionary:
 static func step_schema() -> Dictionary:
 	return _obj({
 		"explanation": _str(),
+		"instructions": _arr(_str()),
 		"kind": {"type": "string", "enum": KINDS},
 		"highlights": _arr(_obj({"target": _str(), "arg": _str(), "text": _str()})),
 		"check": _obj({
@@ -126,6 +131,7 @@ static func validate_step(d: Dictionary) -> Array[String]:
 		"observe":
 			if check_type != "manual_seen":
 				errors.append("observe steps need check.type 'manual_seen'")
+	errors.append_array(_instructions_errors(d.get("instructions")))
 	var highlights = d.get("highlights", [])
 	if highlights is Array:
 		for h in highlights:
@@ -134,6 +140,21 @@ static func validate_step(d: Dictionary) -> Array[String]:
 				errors.append(err)
 	else:
 		errors.append("highlights must be an array")
+	return errors
+
+
+## `instructions`: the learner's actions, in order, one per item. Only fresh answers are checked:
+## a detail saved before this field existed has none and is still shown (see TutorDock).
+static func _instructions_errors(items) -> Array[String]:
+	var errors: Array[String] = []
+	if not items is Array:
+		errors.append("instructions must be an array of %d to %d strings" % [MIN_INSTRUCTIONS, MAX_INSTRUCTIONS])
+		return errors
+	if items.size() < MIN_INSTRUCTIONS or items.size() > MAX_INSTRUCTIONS:
+		errors.append("instructions must contain between %d and %d actions, got %d" % [MIN_INSTRUCTIONS, MAX_INSTRUCTIONS, items.size()])
+	for i in items.size():
+		if not _is_filled(items[i]):
+			errors.append("instructions[%d] must be a non-empty string" % i)
 	return errors
 
 

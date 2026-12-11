@@ -3,7 +3,7 @@ class FakeClient:
 	var queue := []; var calls := []
 	func ask(system, user, schema): calls.append({"system": system, "user": user}); return queue.pop_front()
 func _good_step() -> Dictionary:  # come _step() del Task 2
-	return {"explanation": "x", "kind": "action", "highlights": [{"target": "scene_dock.add_node_button", "arg": "", "text": "t"}],
+	return {"explanation": "x", "instructions": ["Clicca +."], "kind": "action", "highlights": [{"target": "scene_dock.add_node_button", "arg": "", "text": "t"}],
 		"check": {"type": "node_exists", "node_type": "Node2D", "node_name": "", "parent_type": "", "action": "", "property": "", "value": "", "path": ""},
 		"code": {"script_path": "", "goal": "", "concepts": []}}
 func _ai(q: Array):
@@ -215,3 +215,30 @@ func test_embedded_menu_bar_keeps_menu_targets():
 	assert_ne(embedded, TutorPrompts.system_prompt("beginner", true))
 	# Fuori dall'editor (test) la barra non è di sistema: il default è il prompt completo.
 	assert_eq(TutorPrompts.system_prompt("beginner"), embedded)
+
+
+# --- Istruzioni: la spiegazione è il concetto, le azioni stanno in instructions ---
+
+func test_prompt_describes_instructions_and_concept_only_explanation():
+	for level in TutorSettings.LEVELS:
+		for native in [false, true]:
+			var s := TutorPrompts.system_prompt(level, native)
+			assert_string_contains(s, "- instructions:")
+			assert_string_contains(s, "da 1 a 6")
+			assert_string_contains(s, "niente azioni")
+			assert_string_contains(s, "nelle instructions")
+			assert_eq(s, TutorPrompts.system_prompt(level, native), "byte-stable")
+
+
+func test_code_and_observe_rules_cover_instructions():
+	var s := TutorPrompts.system_prompt("beginner", false)
+	assert_string_contains(s, "Le stesse regole valgono per instructions")
+	assert_string_contains(s, "nei passi observe le instructions dicono cosa guardare")
+
+
+func test_step_without_instructions_is_retried():
+	var bad := _good_step(); bad.erase("instructions")
+	var p = _ai([{"ok": true, "data": bad, "error": ""}, {"ok": true, "data": _good_step(), "error": ""}])
+	var r = await p[0].step_detail({}, "s1", {}, {})
+	assert_true(r.ok); assert_eq(p[1].calls.size(), 2)
+	assert_string_contains(p[1].calls[1].user, "instructions")

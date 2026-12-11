@@ -1,6 +1,6 @@
 extends GutTest
 func _step(kind := "action", check_type := "node_exists") -> Dictionary:
-	return {"explanation": "x", "kind": kind,
+	return {"explanation": "x", "instructions": ["Clicca il pulsante + nel pannello Scene."], "kind": kind,
 		"highlights": [{"target": "scene_dock.add_node_button", "arg": "", "text": "clicca"}],
 		"check": {"type": check_type, "node_type": "CharacterBody2D", "node_name": "", "parent_type": "",
 			"action": "", "property": "", "value": "", "path": ""},
@@ -70,3 +70,29 @@ func test_property_equals_value_that_can_never_match_is_rejected():
 	for good in ['"Ciao"', "300", "Vector2(10, 20)", "null"]:
 		p.check.value = good
 		assert_eq(StepSchema.validate_step(p), [], good)
+
+
+# --- Istruzioni separate dal concetto ---
+
+func test_step_schema_has_closed_instructions_array_of_strings():
+	var sc := StepSchema.step_schema()
+	assert_true(sc.properties.has("instructions"))
+	assert_true(sc.required.has("instructions"))
+	assert_eq(sc.properties.instructions, {"type": "array", "items": {"type": "string"}})
+	assert_eq(sc.required.size(), sc.properties.size())
+func test_instructions_are_required():
+	var s := _step(); s.erase("instructions")
+	assert_ne(StepSchema.validate_step(s), [])
+func test_instructions_count_between_one_and_six():
+	var s := _step(); s.instructions = []
+	assert_ne(StepSchema.validate_step(s), [], "zero actions")
+	s.instructions = ["a", "b", "c", "d", "e", "f"]
+	assert_eq(StepSchema.validate_step(s), [], "six actions")
+	s.instructions.append("g")
+	assert_ne(StepSchema.validate_step(s), [], "seven actions")
+func test_instructions_items_must_be_non_empty_strings():
+	for bad in [["ok", ""], ["ok", "  "], ["ok", 3], "Apri il menu", {}]:
+		var s := _step(); s.instructions = bad
+		var errors := StepSchema.validate_step(s)
+		assert_ne(errors, [], str(bad))
+		assert_false(errors[0].begins_with("target:"), "the step is retried, not stripped")

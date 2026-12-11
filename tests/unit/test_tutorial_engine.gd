@@ -317,6 +317,26 @@ func test_resume_restores_current_step():
 	assert_false(ai2.calls.has("outline"))
 
 
+## Avanzamento salvato prima di `instructions`: il passo si riapre così com'è.
+func test_resume_old_detail_without_instructions_keeps_the_tutorial():
+	DirAccess.make_dir_recursive_absolute(P.get_base_dir())
+	var old := {"request": "r", "title": "Personaggio 2D", "current": 1, "hint_level": 0, "steps": [
+		{"id": "a", "title": "Aggiungi il nodo", "learn": "nodi", "status": "done", "detail": {}},
+		{"id": "b", "title": "Salva la scena", "learn": "scene", "status": "pending", "detail": {
+			"explanation": "Apri il menu Scene, scegli Save Scene e premi Save.", "kind": "action", "highlights": [],
+			"check": {"type": "scene_saved"}, "code": {"script_path": "", "goal": "", "concepts": []}}}]}
+	var f := FileAccess.open(P, FileAccess.WRITE)
+	f.store_string(JSON.stringify(old))
+	f.close()
+	var ok: bool = await engine.resume()
+	assert_true(ok)
+	assert_true(ai.calls.is_empty(), "no new detail asked")
+	var step: Dictionary = get_signal_parameters(engine, "step_ready")[0]
+	assert_eq(step.id, "b")
+	assert_false(step.detail.has("instructions"))
+	assert_string_contains(step.detail.explanation, "Save Scene")
+
+
 func test_resume_with_corrupt_file_notifies_and_returns_false():
 	DirAccess.make_dir_recursive_absolute(P.get_base_dir())
 	var f := FileAccess.open(P, FileAccess.WRITE)
