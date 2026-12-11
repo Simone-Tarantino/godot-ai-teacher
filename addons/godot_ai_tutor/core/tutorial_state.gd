@@ -1,0 +1,138 @@
+class_name TutorialState
+extends RefCounted
+## In-memory state of a tutorial: outline, per-step status, current step.
+
+const STATUSES := ["pending", "done", "done_differently", "skipped", "seen"]
+const CLOSED_STATUSES := ["done", "done_differently", "skipped", "seen"]
+
+var request: String = ""
+var title: String = ""
+var steps: Array[Dictionary] = []
+var current: int = 0
+var hint_level: int = 0
+
+
+static func _make_step(s: Dictionary) -> Dictionary:
+	return {
+		"id": str(s.get("id", "")),
+		"title": str(s.get("title", "")),
+		"learn": str(s.get("learn", "")),
+		"status": "pending",
+		"detail": {},
+	}
+
+
+static func from_outline(req: String, outline: Dictionary) -> TutorialState:
+	var st := TutorialState.new()
+	st.request = req
+	st.title = str(outline.get("title", ""))
+	var raw: Variant = outline.get("steps", [])
+	if raw is Array:
+		for s in raw:
+			if s is Dictionary:
+				st.steps.append(_make_step(s))
+	return st
+
+
+func is_finished() -> bool:
+	return current >= steps.size()
+
+
+func current_step() -> Dictionary:
+	if is_finished():
+		return {}
+	return steps[current]
+
+
+func close_current(status: String) -> void:
+	if is_finished() or not CLOSED_STATUSES.has(status):
+		return
+	steps[current]["status"] = status
+	current += 1
+	hint_level = 0
+
+
+func replace_remaining(new_steps: Array) -> void:
+	var keep: Array[Dictionary] = []
+	for i in mini(current, steps.size()):
+		keep.append(steps[i])
+	for s in new_steps:
+		if s is Dictionary:
+			keep.append(_make_step(s))
+	steps = keep
+
+
+func statuses() -> Dictionary:
+	var out := {}
+	for s in steps:
+		out[s["id"]] = s["status"]
+	return out
+
+
+func outline() -> Dictionary:
+	var out_steps: Array = []
+	for s in steps:
+		out_steps.append({"id": s["id"], "title": s["title"], "learn": s["learn"]})
+	return {"title": title, "steps": out_steps}
+
+
+func to_dict() -> Dictionary:
+	var out_steps: Array = []
+	for s in steps:
+		out_steps.append(s.duplicate(true))
+	return {
+		"request": request,
+		"title": title,
+		"steps": out_steps,
+		"current": current,
+		"hint_level": hint_level,
+	}
+
+
+## Accepts int or integral float (JSON round-trip); returns -1 otherwise.
+static func _as_int(v: Variant) -> int:
+	if typeof(v) == TYPE_INT:
+		return v
+	if typeof(v) == TYPE_FLOAT and is_finite(v) and v == floor(v) and absf(v) < 1.0e9:
+		return int(v)
+	return -1
+
+
+static func from_dict(d: Variant) -> TutorialState:
+	if not (d is Dictionary):
+		return null
+	for k in ["request", "title"]:
+		if not (d.get(k) is String):
+			return null
+	if not (d.get("steps") is Array):
+		return null
+	var cur := _as_int(d.get("current"))
+	var hint := _as_int(d.get("hint_level"))
+	if cur < 0 or hint < 0 or hint > 3:
+		return null
+	var st := TutorialState.new()
+	st.request = d["request"]
+	st.title = d["title"]
+	for s in d["steps"]:
+		if not (s is Dictionary):
+			return null
+		for k in ["id", "title", "status"]:
+			if not (s.get(k) is String):
+				return null
+		if not STATUSES.has(s["status"]):
+			return null
+		var detail: Variant = s.get("detail", {})
+		if not (detail is Dictionary):
+			return null
+		st.steps.append({
+			"id": s["id"],
+			"title": s["title"],
+			"learn": str(s.get("learn", "")),
+			"status": s["status"],
+			"detail": (detail as Dictionary).duplicate(true),
+		})
+	if cur > st.steps.size():
+		return null
+	st.current = cur
+	st.hint_level = hint
+	return st
