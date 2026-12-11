@@ -1,10 +1,13 @@
 @tool
 extends EditorPlugin
 ## Radice di composizione: crea le parti e collega i segnali. Le decisioni su
-## consenso, API key e *Riprova* stanno in TutorFlow. Non scrive scene, script
-## né impostazioni del progetto: nel progetto scrive solo l'avanzamento, tramite
-## il motore; le preferenze vanno nelle impostazioni dell'editor (TutorSettings),
-## le risposte del modello nella cache dell'editor, fuori dal progetto (ResponseCache).
+## consenso, API key e *Riprova* stanno in TutorFlow. Non scrive scene né
+## script: nel progetto scrive l'avanzamento, tramite il motore, e la riga
+## dell'autoload TutorGameProbe in project.godot (aggiunta se manca, tolta
+## quando il plugin viene disattivato: serve a catturare il gioco per gli
+## allegati di «Chiedi al tutor»). Le preferenze vanno nelle impostazioni
+## dell'editor (TutorSettings), le risposte del modello nella cache
+## dell'editor, fuori dal progetto (ResponseCache). Gli allegati restano in memoria.
 
 const SUPPORTED_VERSION := "4.5"
 const MAIN_SCREEN_IDS := {"main_screen.2d": "2D", "main_screen.3d": "3D", "main_screen.script": "Script"}
@@ -24,6 +27,10 @@ var _consent_dialog: TutorConsentDialog
 var _timer: Timer
 var _highlights: TutorHighlights
 var _explore: ExploreMode
+var _question: TutorQuestion
+var _capture: TutorCapture
+var _debugger: TutorDebugger
+var _file_dialog: EditorFileDialog
 
 
 func _enter_tree() -> void:
@@ -36,6 +43,11 @@ func _enter_tree() -> void:
 	else:
 		_seed_main_screen.call_deferred()
 		_flow.resume.call_deferred()
+		TutorProbeSetup.ensure(self)
+
+
+func _disable_plugin() -> void:
+	TutorProbeSetup.remove(self)
 
 
 func _exit_tree() -> void:
@@ -75,6 +87,7 @@ func _build_tutor() -> void:
 	var keep: Array[Control] = [_dock]
 	_explore.setup(_catalog, TutorAI.new(_client), _tutor_overlay, keep, _flow.ask, _highlights.pause,
 		_highlights.resume)
+	_build_question()
 
 	_engine.busy_changed.connect(_dock.set_busy)
 	_engine.outline_changed.connect(_on_outline_changed)
@@ -120,12 +133,93 @@ func _build_tutor() -> void:
 	_timer.start()
 
 
+## «Chiedi al tutor»: la domanda passa dal cancello di TutorFlow ma non dal
+## motore; le catture arrivano da TutorCapture (editor) e, per il gioco, dal
+## canale del debugger (TutorDebugger e l'autoload TutorGameProbe).
+func _build_question() -> void:
+	var box := _dock.ask_box
+	_question = TutorQuestion.new()
+	_question.setup(TutorAI.new(_client), _flow.ask, _question_snapshot, _current_step)
+	_capture = TutorCapture.new()
+	add_child(_capture)
+	_debugger = TutorDebugger.new()
+	_debugger.capture = _capture
+	_capture.send_to_game = _debugger.send
+	add_debugger_plugin(_debugger)
+	_file_dialog = EditorFileDialog.new()
+	_file_dialog.file_mode = EditorFileDialog.FILE_MODE_OPEN_FILE
+	_file_dialog.access = EditorFileDialog.ACCESS_FILESYSTEM
+	_file_dialog.title = "Allega un'immagine"
+	_file_dialog.filters = PackedStringArray(["*.png, *.jpg, *.jpeg ; Immagini PNG o JPG"])
+	_file_dialog.file_selected.connect(_capture.add_file)
+	EditorInterface.get_base_control().add_child(_file_dialog)
+	box.ask_requested.connect(func(text: String, attachments: Array) -> void: _question.send(text, attachments))
+	box.attach_requested.connect(_on_attach_requested)
+	box.stop_requested.connect(_capture.stop_recording)
+	_capture.captured.connect(box.add_attachment)
+	_capture.failed.connect(box.show_error)
+	_capture.recording_changed.connect(box.set_recording)
+	_capture.game_changed.connect(box.set_game_ready)
+	_question.busy_changed.connect(box.set_busy)
+	_question.answered.connect(box.show_answer)
+	_question.failed.connect(box.show_error)
+	_refresh_vision()
+
+
+func _on_attach_requested(kind: String) -> void:
+	match kind:
+		"editor_shot":
+			_capture.editor_shot()
+		"editor_video":
+			_capture.start_editor_video()
+		"game_shot":
+			_capture.game_shot()
+		"game_video":
+			_capture.start_game_video()
+		"file":
+			_file_dialog.popup_file_dialog()
+
+
+## Il pulsante «allega» segue il modello attivo (TutorProviders.reads_images).
+func _refresh_vision() -> void:
+	var provider := TutorSettings.provider()
+	var model := TutorSettings.model().strip_edges()
+	if model.is_empty():
+		model = TutorProviders.default_model(provider)
+	_dock.ask_box.set_vision(TutorProviders.reads_images(provider, model), model)
+
+
+## Il passo corrente (copia) se c'è un tutorial in corso, altrimenti {}.
+func _current_step() -> Dictionary:
+	var st: TutorialState = _engine.state if is_instance_valid(_engine) else null
+	if st == null or st.is_finished():
+		return {}
+	return st.current_step().duplicate(true)
+
+
+## La fotografia con gli script, quello del passo corrente per primo.
+func _question_snapshot() -> Dictionary:
+	var detail: Variant = _current_step().get("detail", {})
+	var code: Variant = detail.get("code", {}) if detail is Dictionary else {}
+	return _snapshot.full(str(code.get("script_path", "")) if code is Dictionary else "")
+
+
 func _free_tutor() -> void:
 	if main_screen_changed.is_connected(_on_main_screen_changed):
 		main_screen_changed.disconnect(_on_main_screen_changed)
 	if is_instance_valid(_explore):
 		_explore.free()  # Spegne la modalità e libera l'intercettatore.
 	_explore = null
+	if _debugger != null:
+		remove_debugger_plugin(_debugger)
+		_debugger.capture = null
+	_debugger = null
+	for n in [_capture, _file_dialog]:
+		if is_instance_valid(n):
+			n.free()
+	_capture = null
+	_file_dialog = null
+	_question = null
 	for n in [_timer, _runner]:
 		if is_instance_valid(n):
 			n.stop()
@@ -206,6 +300,7 @@ func _on_settings_saved(values: Dictionary) -> void:
 		if TutorProviders.has(id):
 			TutorSettings.save_provider(id, values.providers[id])
 	TutorSettings.set_level(values.level)
+	_refresh_vision()
 	_flow.settings_saved()
 
 

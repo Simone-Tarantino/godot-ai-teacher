@@ -4,7 +4,7 @@ const TEXT_ONLY := "Evidenziazione non disponibile per questo passo."
 const HIDDEN := "Hai nascosto l'evidenziazione."
 const VERSION_WARNING := "Plugin provato con Godot 4.5: alcune evidenziazioni potrebbero mancare."
 const SOLUTION_CONFIRM := "Vuoi davvero vedere la soluzione? Provare ancora o chiedere un suggerimento ti insegna di più."
-const CONSENT := "Per generare i tutorial, il contenuto di questo progetto (scene, script, impostazioni) viene inviato ad Anthropic tramite la tua API key. Vuoi continuare?\n\nLa scelta vale per tutti i progetti aperti con questo editor; puoi revocarla in Impostazioni."
+const CONSENT := "Per generare i tutorial e rispondere alle tue domande, il contenuto di questo progetto (scene, script, impostazioni) viene inviato ad Anthropic tramite la tua API key. Se a una domanda alleghi screenshot o video dello schermo dell'editor o del gioco, o immagini dal disco, vengono inviate anche quelle immagini. Vuoi continuare?\n\nLa scelta vale per tutti i progetti aperti con questo editor; puoi revocarla in Impostazioni."
 const STEP_BUTTONS := ["verify", "different", "skip", "hint", "solution", "observed"]
 const HL := [{"target": "scene_dock.add_node_button", "arg": "", "text": "Clicca +"}]
 
@@ -578,20 +578,20 @@ func test_settings_dialog_values_per_provider() -> void:
 	assert_eq(d.provider_option.item_count, ids.size())
 	assert_eq(d.provider_option.get_item_text(ids.find("gemini")), TutorProviders.entry("gemini").label)
 	assert_eq(d.provider_option.selected, 0)
-	assert_eq(d.consent_check.text, "Consento l'invio del progetto ad Anthropic")
+	assert_eq(d.consent_check.text, "Consento l'invio del progetto, e delle immagini dello schermo e del gioco che allego, ad Anthropic")
 	# Cambiando fornitore i campi mostrano i suoi valori; quelli di prima restano in memoria.
 	d.key_field.text = "sk-ant-2"
 	d.provider_option.select(ids.find("openai")); d.provider_option.item_selected.emit(ids.find("openai"))
 	assert_eq(d.key_field.text, "sk-oa")
 	assert_eq(d.model_field.text, TutorProviders.default_model("openai"), "empty model: first suggestion")
 	assert_false(d.consent_check.button_pressed)
-	assert_eq(d.consent_check.text, "Consento l'invio del progetto a OpenAI")
+	assert_eq(d.consent_check.text, "Consento l'invio del progetto, e delle immagini dello schermo e del gioco che allego, a OpenAI")
 	assert_eq(d.key_field.placeholder_text, TutorProviders.entry("openai").key_placeholder)
 	d.consent_check.button_pressed = true
 	d.model_field.text = " gpt-libero "
 	d.provider_option.select(ids.find("zai")); d.provider_option.item_selected.emit(ids.find("zai"))
 	assert_eq(d.key_field.text, "")
-	assert_eq(d.consent_check.text, "Consento l'invio del progetto a Z.ai")
+	assert_eq(d.consent_check.text, "Consento l'invio del progetto, e delle immagini dello schermo e del gioco che allego, a Z.ai")
 	d.provider_option.select(0); d.provider_option.item_selected.emit(0)
 	assert_eq(d.key_field.text, "sk-ant-2")
 	assert_true(d.consent_check.button_pressed)

@@ -30,7 +30,7 @@ var clear_cache_button := Button.new()
 var _values := {}
 var _current := TutorProviders.DEFAULT
 
-const CONSENT_LABEL := "Consento l'invio del progetto %s"
+const CONSENT_LABEL := "Consento l'invio del progetto, e delle immagini dello schermo e del gioco che allego, %s"
 const CONSENT_NOTE := "Vale per tutti i progetti aperti con questo editor. Togli la spunta per revocarlo: il tutor non invierà più nulla finché non lo concedi di nuovo."
 const CACHE_LABEL := "Risposte salvate in cache: %d"
 const CLEAR_CACHE := "Svuota la cache"

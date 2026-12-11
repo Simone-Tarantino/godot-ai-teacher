@@ -1,0 +1,303 @@
+@tool
+class_name TutorAskBox
+extends VBoxContainer
+## «Chiedi al tutor»: una domanda libera, sempre disponibile (con o senza
+## tutorial in corso, anche mentre il motore lavora), con fino a 5 allegati
+## (screenshot e brevi video dell'editor o del gioco, immagini dal disco).
+## È solo una vista: emette le intenzioni come segnali e il plugin le porta a
+## TutorQuestion e a TutorCapture. La risposta compare qui sotto, in una
+## scheda propria, e resta finché la persona non la chiude o fa un'altra
+## domanda. Gli allegati restano in memoria e si svuotano con la risposta.
+
+signal ask_requested(text: String, attachments: Array)
+## kind: editor_shot, editor_video, game_shot, game_video, file.
+signal attach_requested(kind: String)
+signal stop_requested()
+
+const HEADING := "Chiedi al tutor"
+const PLACEHOLDER := "Fai una domanda su Godot o su quello che vedi"
+const SEND := "Chiedi"
+const BUSY := "Il tutor sta pensando…"
+const ATTACH_LABEL := "Allega"
+const ATTACH_TOOLTIP := "Allega uno screenshot, un breve video o un'immagine (al massimo 5)"
+const ATTACH_FULL := "Hai già 5 allegati: togline uno per aggiungerne un altro."
+const ATTACH_NO_VISION := "Il modello scelto (%s) non legge le immagini: per allegarle scegline un altro in Impostazioni."
+const GAME_OFF := "Avvia il gioco dall'editor per catturarlo."
+const RECORDING := "Registrazione: %s s"
+const STOP := "Ferma la registrazione"
+const REMOVE := "Togli l'allegato"
+const CLOSE := "Chiudi la risposta"
+const COUNTER := "%d/%d"
+## Voci del menu «allega»: tipo, testo, icone dell'editor (verificate in Godot 4.5.1).
+const MENU := [
+	["editor_shot", "Screenshot dell'editor", ["Image"]],
+	["editor_video", "Video dell'editor (fino a 5 s)", ["MainMovieWrite"]],
+	["game_shot", "Screenshot del gioco", ["PlayScene"]],
+	["game_video", "Video del gioco (fino a 5 s)", ["MainMovieWrite"]],
+	["file", "Immagine dal disco (PNG o JPG)…", ["Load"]],
+]
+const GAME_KINDS := ["game_shot", "game_video"]
+const ATTACH_ICONS := ["Image"]
+const THUMB_TIPS := {"editor_shot": "Screenshot dell'editor", "game_shot": "Screenshot del gioco",
+	"file": "Immagine dal disco", "editor_video": "Video dell'editor: %d fotogrammi",
+	"game_video": "Video del gioco: %d fotogrammi"}
+const THUMB_SIZE := 48.0
+
+var heading := Label.new()
+var field := LineEdit.new()
+var attach_button := MenuButton.new()
+var send_button := Button.new()
+var thumbs := HFlowContainer.new()
+var counter := Label.new()
+var recording_row := HBoxContainer.new()
+var recording_label := Label.new()
+var stop_button := Button.new()
+var status_label := Label.new()
+var busy_label := Label.new()
+var answer_card := PanelContainer.new()
+var answer_label := RichTextLabel.new()
+var close_button := Button.new()
+## Gli allegati della domanda in preparazione (solo in memoria).
+var attachments := TutorAttachments.new()
+
+var _p: Dictionary
+var _busy := false
+var _recording := ""
+var _game_ready := false
+var _vision := TutorProviders.VISION_YES
+var _vision_model := ""
+
+
+func _init(p := {}) -> void:
+	heading.text = HEADING
+	add_child(heading)
+	var row := HBoxContainer.new()
+	field.placeholder_text = PLACEHOLDER
+	field.max_length = TutorPrompts.QUESTION_MAX
+	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	field.text_submitted.connect(func(_t: String) -> void: _on_send())
+	row.add_child(field)
+	attach_button.text = ATTACH_LABEL
+	attach_button.flat = false
+	var popup := attach_button.get_popup()
+	for i in MENU.size():
+		popup.add_item(MENU[i][1], i)
+		popup.set_item_metadata(i, MENU[i][0])
+	popup.id_pressed.connect(_on_menu)
+	row.add_child(attach_button)
+	send_button.text = SEND
+	send_button.pressed.connect(_on_send)
+	row.add_child(send_button)
+	add_child(row)
+	var strip := HBoxContainer.new()
+	thumbs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	strip.add_child(thumbs)
+	counter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	strip.add_child(counter)
+	add_child(strip)
+	recording_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	recording_row.add_child(recording_label)
+	stop_button.text = STOP
+	stop_button.pressed.connect(stop_requested.emit)
+	recording_row.add_child(stop_button)
+	add_child(recording_row)
+	for l in [status_label, busy_label]:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 1
+		add_child(l)
+	busy_label.text = BUSY
+	var card_col := VBoxContainer.new()
+	var card_top := HBoxContainer.new()
+	TutorStyle.rich_block(answer_label)
+	answer_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card_top.add_child(answer_label)
+	close_button.text = "Chiudi"
+	close_button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	close_button.pressed.connect(close_answer)
+	card_top.add_child(close_button)
+	card_col.add_child(card_top)
+	answer_card.add_child(card_col)
+	add_child(answer_card)
+	apply_style(p if not p.is_empty() else TutorStyle.palette())
+	answer_card.visible = false
+	recording_row.visible = false
+	busy_label.visible = false
+	_set_status("")
+	_refresh()
+
+
+## Colori, font e icone (anche al cambio di tema dell'editor).
+func apply_style(p: Dictionary) -> void:
+	_p = p
+	TutorStyle.label(heading, p, "section")
+	TutorStyle.label(counter, p, "caption")
+	TutorStyle.label(busy_label, p, "dim")
+	TutorStyle.label(recording_label, p, "body")
+	recording_label.add_theme_color_override("font_color", p.error)
+	status_label.add_theme_color_override("font_color", p.error)
+	TutorStyle.label(answer_label, p, "body")
+	answer_card.add_theme_stylebox_override("panel", TutorStyle.box(p, p.box, p.accent))
+	TutorStyle.primary_button(send_button, p)
+	TutorStyle.icon_button(attach_button, ATTACH_ICONS, _attach_tooltip())
+	TutorStyle.icon_button(stop_button, ["Stop"], STOP)
+	TutorStyle.icon_button(close_button, ["Close"], CLOSE)
+	var popup := attach_button.get_popup()
+	for i in MENU.size():
+		popup.set_item_icon(i, TutorStyle.editor_icon(MENU[i][2]))
+	for i in thumbs.get_child_count():
+		TutorStyle.icon_button(remove_button(i), ["Close"], REMOVE)
+	_refresh()
+
+
+# --- Chiamati dal plugin ---
+
+
+## false (e lo si dice) se l'elenco è pieno o l'allegato è vuoto.
+func add_attachment(a: Dictionary) -> bool:
+	if attachments.is_full():
+		_set_status(ATTACH_FULL)
+		return false
+	if not attachments.add(a):
+		return false
+	_set_status("")
+	_rebuild_thumbs()
+	return true
+
+
+func remove_attachment(index: int) -> void:
+	attachments.remove(index)
+	_rebuild_thumbs()
+
+
+## La X dell'allegato `index`.
+func remove_button(index: int) -> Button:
+	return thumbs.get_child(index).get_meta("remove") as Button
+
+
+## TutorProviders.reads_images del modello attivo, e il suo nome per il tooltip.
+func set_vision(state: int, model: String) -> void:
+	_vision = state
+	_vision_model = model
+	_refresh()
+
+
+func set_game_ready(ready: bool) -> void:
+	_game_ready = ready
+	_refresh()
+
+
+## kind "" a registrazione finita.
+func set_recording(kind: String, seconds: float) -> void:
+	_recording = kind
+	recording_row.visible = kind != ""
+	recording_label.text = RECORDING % ("%.1f" % seconds).replace(".", ",")
+	_refresh()
+
+
+func set_busy(busy: bool) -> void:
+	_busy = busy
+	busy_label.visible = busy
+	if busy:
+		_set_status("")
+	_refresh()
+
+
+## La risposta (forma di StepSchema.question_schema): la domanda è conclusa,
+## campo e allegati si svuotano.
+func show_answer(data: Dictionary) -> void:
+	answer_label.text = TutorText.explain(data)
+	answer_card.visible = true
+	field.text = ""
+	attachments.clear()
+	_rebuild_thumbs()
+	_set_status("")
+
+
+## Un errore della domanda o di una cattura: domanda e allegati restano per riprovare.
+func show_error(message: String) -> void:
+	_set_status(message)
+
+
+func close_answer() -> void:
+	answer_card.visible = false
+	answer_label.text = ""
+
+
+# --- Internals ---
+
+
+func _on_send() -> void:
+	if _busy or _recording != "":
+		return
+	if field.text.strip_edges() == "" and attachments.count() == 0:
+		return
+	close_answer()
+	_set_status("")
+	ask_requested.emit(field.text, attachments.items())
+
+
+func _on_menu(id: int) -> void:
+	if id >= 0 and id < MENU.size():
+		attach_requested.emit(MENU[id][0])
+
+
+func _rebuild_thumbs() -> void:
+	for c in thumbs.get_children():
+		thumbs.remove_child(c)
+		c.queue_free()
+	var items := attachments.items()
+	for i in items.size():
+		thumbs.add_child(_thumb(items[i], i))
+	_refresh()
+
+
+func _thumb(a: Dictionary, index: int) -> Control:
+	var item := HBoxContainer.new()
+	item.add_theme_constant_override("separation", 0)
+	var kind := str(a.kind)
+	var tip: String = THUMB_TIPS.get(kind, "")
+	if kind in TutorAttachments.VIDEO_KINDS:
+		tip = tip % (a.frames as Array).size()
+	item.tooltip_text = tip
+	var pic := TextureRect.new()
+	pic.texture = a.get("thumb")
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.custom_minimum_size = Vector2.ONE * TutorStyle.px(_p, THUMB_SIZE)
+	pic.tooltip_text = tip
+	item.add_child(pic)
+	var x := Button.new()
+	x.text = "X"
+	x.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	x.pressed.connect(remove_attachment.bind(index))
+	TutorStyle.icon_button(x, ["Close"], REMOVE)
+	item.add_child(x)
+	item.set_meta("remove", x)
+	return item
+
+
+func _attach_tooltip() -> String:
+	if _vision == TutorProviders.VISION_NO:
+		return ATTACH_NO_VISION % _vision_model
+	if attachments.is_full():
+		return ATTACH_FULL
+	return ATTACH_TOOLTIP
+
+
+func _refresh() -> void:
+	var n := attachments.count()
+	counter.text = COUNTER % [n, TutorAttachments.MAX]
+	counter.visible = n > 0
+	attach_button.disabled = _vision == TutorProviders.VISION_NO or attachments.is_full() or _recording != ""
+	attach_button.tooltip_text = _attach_tooltip()
+	send_button.disabled = _busy or _recording != ""
+	var popup := attach_button.get_popup()
+	for i in MENU.size():
+		var game: bool = MENU[i][0] in GAME_KINDS
+		popup.set_item_disabled(i, game and not _game_ready)
+		popup.set_item_tooltip(i, GAME_OFF if game and not _game_ready else "")
+
+
+func _set_status(text: String) -> void:
+	status_label.text = text
+	status_label.visible = text != ""

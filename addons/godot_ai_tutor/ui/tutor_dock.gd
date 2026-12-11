@@ -1,7 +1,8 @@
 @tool
 class_name TutorDock
 extends VBoxContainer
-## Pannello "Tutor". Mostra richiesta, «Percorso» (la mappa del tutorial: titolo,
+## Pannello "Tutor". Mostra richiesta, «Chiedi al tutor» (TutorAskBox: una
+## domanda libera con allegati, sempre disponibile), «Percorso» (la mappa del tutorial: titolo,
 ## avanzamento, passi ripiegabili) e la scheda del passo corrente (TutorStepCard),
 ## poi i messaggi. Non tocca il motore né l'editor: emette le intenzioni della
 ## persona come segnali e il plugin chiama i metodi `show_*` a partire dai segnali
@@ -46,6 +47,8 @@ const ALWAYS_ENABLED := ["settings", "hide_highlight", "show_highlight", "outlin
 var version_warning := Label.new()
 var language_warning := Label.new()
 var request_field := LineEdit.new()
+## «Chiedi al tutor»: non dipende dal tutorial né dall'attesa del motore.
+var ask_box: TutorAskBox
 ## La zona «Percorso» e, per comodità, alcuni suoi controlli.
 var outline_box: TutorOutlineView
 var outline_title: Label
@@ -119,6 +122,9 @@ func _init() -> void:
 	_content.add_child(request_field)
 	_content.add_child(_button("create", "Crea tutorial", _on_create_pressed))
 	_content.add_child(HSeparator.new())
+	ask_box = TutorAskBox.new(palette)
+	_content.add_child(ask_box)
+	_content.add_child(HSeparator.new())
 
 	outline_box = TutorOutlineView.new(palette)
 	outline_title = outline_box.title
@@ -170,6 +176,7 @@ func _apply_style() -> void:
 	TutorStyle.icon_with_text(_buttons.create, ["Add"])
 	outline_box.apply_style(palette)
 	card.apply_style(palette)
+	ask_box.apply_style(palette)
 
 
 ## Il tema dell'editor è cambiato (per esempio da scuro a chiaro): si rilegge.
