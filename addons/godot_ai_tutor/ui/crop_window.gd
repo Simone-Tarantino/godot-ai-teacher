@@ -29,6 +29,8 @@ func _init(p := {}) -> void:
 	transient = true
 	exclusive = false
 	borderless = true
+	# Qui `Esc` annulla la scelta, anche con un riferimento evidenziato.
+	set_meta(TutorEscWatcher.SKIP_META, true)
 	_background.color = Color.BLACK
 	for c in [_background, view]:
 		c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

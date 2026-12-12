@@ -939,6 +939,17 @@ cartella della cache nessun file nuovo con le immagini.
   sono sottolineati nel colore d'accento; il puntatore diventa la mano e il
   tooltip dice «Mostra dov'è». Clic: l'elemento è evidenziato con la stessa
   maschera e lo stesso fumetto dei passi. `Esc` la toglie.
+- [ ] **`Esc` da ogni finestra.** Con un passo evidenziato, clic su un
+  riferimento e subito `Esc`, senza cliccare altro (il focus è nella chat):
+  sparisce solo il riferimento e torna l'evidenziazione del passo. Ripetere con
+  del testo scritto e il cursore nel campo (il testo resta); con la chat
+  ridotta a barra; dopo un clic nell'editor; con un riferimento dentro *Project
+  Settings* (la finestra resta aperta; un altro `Esc` la chiude, o prima
+  nasconde il passo se è evidenziato lì); con l'anteprima di un allegato aperta
+  (il primo `Esc` toglie il riferimento, il secondo chiude l'anteprima). Senza
+  riferimento `Esc` fa quello di sempre (nella finestra dell'elemento nasconde
+  l'evidenziazione del passo, chiude dialoghi e barra di ricerca). Ripetere in
+  *Single Window Mode*.
 - [ ] **Riferimento e passo.** Con un passo che ha un'evidenziazione: clic su
   un riferimento della risposta → l'evidenziazione del passo lascia il posto a
   quella del riferimento, l'interruttore nella barra resta acceso. Clic

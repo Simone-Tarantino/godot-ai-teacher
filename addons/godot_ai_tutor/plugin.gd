@@ -29,6 +29,8 @@ var _settings_dialog: TutorSettingsDialog
 var _consent_dialog: TutorConsentDialog
 var _timer: Timer
 var _highlights: TutorHighlights
+## `Esc` su un riferimento di «Chiedi al tutor» da qualunque finestra.
+var _esc_watcher: TutorEscWatcher
 var _explore: ExploreMode
 var _question: TutorQuestion
 var _capture: TutorCapture
@@ -201,6 +203,10 @@ func _build_question() -> void:
 	box.link_clicked.connect(_on_answer_link)
 	box.links_dropped.connect(_highlights.cancel_link)
 	_highlights.link_note.connect(box.show_link_note)
+	_esc_watcher = TutorEscWatcher.new()
+	_esc_watcher.takes = _highlights.link_shown
+	_esc_watcher.escape_pressed.connect(_highlights.escape_link)
+	add_child(_esc_watcher)
 	_refresh_vision()
 	# Le chat si salvano nel progetto; all'apertura dell'editor si ritrova l'ultima.
 	_question.store_dir = ChatStore.DEFAULT_DIR
@@ -271,6 +277,9 @@ func _question_snapshot() -> Dictionary:
 func _free_tutor() -> void:
 	if main_screen_changed.is_connected(_on_main_screen_changed):
 		main_screen_changed.disconnect(_on_main_screen_changed)
+	if is_instance_valid(_esc_watcher):
+		_esc_watcher.free()
+	_esc_watcher = null
 	if is_instance_valid(_explore):
 		_explore.free()  # Spegne la modalità e libera l'intercettatore.
 	_explore = null

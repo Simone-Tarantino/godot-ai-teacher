@@ -9,12 +9,12 @@ extends RefCounted
 ## Un riferimento cliccato in una risposta di «Chiedi al tutor» (`show_link`)
 ## sostituisce per un momento quella del passo, con la stessa resa. Finisce
 ## quando la persona clicca l'elemento, quando l'elemento sparisce (lo dice
-## `link_note`) o quando la risposta si chiude o cambia (`cancel_link`): quella
-## del passo, se stava girando, riparte da dove era (dalla successiva se
-## l'elemento cliccato era proprio quello del passo). L'interruttore o `Esc`:
-## se il passo aveva un'evidenziazione in corso nascondono anche quella
-## (riaccendere l'interruttore la rimette); altrimenti il pannello torna com'era
-## prima del riferimento. Un passo nuovo, nessun passo o un tutorial che parte
+## `link_note`), quando la risposta si chiude o cambia (`cancel_link`) o con `Esc`
+## (`escape_link`, da qualunque finestra: TutorEscWatcher): quella del passo, se
+## stava girando, riparte da dove era (dalla successiva se l'elemento cliccato era
+## proprio quello del passo). L'interruttore, invece, se il passo aveva
+## un'evidenziazione in corso nasconde anche quella (riaccenderlo la rimette);
+## altrimenti il pannello torna com'era prima del riferimento. Un passo nuovo, nessun passo o un tutorial che parte
 ## dimenticano il riferimento.
 
 ## Una riga per la scheda della risposta (il riferimento è finito da solo).
@@ -87,17 +87,20 @@ func hide() -> void:
 		_dock.end_link_highlight(false)
 
 
-## `Esc` sulla maschera: come *Nascondi evidenziazione*, con il testo di quella
-## tolta (non quello di un riferimento: non è del passo).
+## `Esc` sulla maschera: un riferimento finisce e basta; quella del passo si nasconde
+## come con *Nascondi evidenziazione*, con il testo di quella tolta.
 func dismissed(text: String) -> void:
 	_paused = false
-	if _link.is_empty() or _restore:
-		var was_link := not _link.is_empty()
-		_link = []
-		_dock.show_highlight_hidden("" if was_link else text)
-	else:
-		_link = []
-		_dock.end_link_highlight(false)
+	if not _link.is_empty():
+		_end_link(false)
+		return
+	_dock.show_highlight_hidden(text)
+
+
+## `Esc` in una finestra qualunque dell'editor con un riferimento mostrato: chiude solo quello.
+func escape_link() -> void:
+	if link_shown():
+		_end_link(false)
 
 
 ## L'evidenziazione corrente non si può mostrare: lo dice la scheda del passo se
@@ -165,6 +168,11 @@ func show_link(id: String) -> String:
 
 func link_active() -> bool:
 	return not _link.is_empty()
+
+
+## Un riferimento è evidenziato adesso (non fermo per "Cos'è questo?").
+func link_shown() -> bool:
+	return link_active() and _runner.is_polling()
 
 
 ## Il runner ha finito la sequenza: la persona ha cliccato l'elemento del riferimento.

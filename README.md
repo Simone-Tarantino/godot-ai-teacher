@@ -487,17 +487,18 @@ sopra di lei.
 che il tutor sa evidenziare (un pannello, un pulsante, una scheda: gli id del
 catalogo senza argomento), quel nome è sottolineato, nel colore d'accento, con
 il tooltip «Mostra dov'è». Cliccalo: l'elemento viene evidenziato
-sull'editor come nei passi, e `Esc` toglie l'evidenziazione. Il modello riceve
+sull'editor come nei passi, e `Esc` la toglie da qualunque finestra dell'editor
+(anche mentre scrivi nella chat: il testo resta). Il modello riceve
 l'elenco degli elementi (id e descrizione) e li segna come `[[id|testo
 visibile]]`; il plugin li trasforma in link dopo aver reso innocuo il testo, e
 un id che non è nel catalogo resta testo normale. Con un tutorial in corso il
 riferimento prende per un momento il posto dell'evidenziazione del passo.
 Il riferimento finisce quando clicchi l'elemento, quando l'elemento sparisce
 (finestra chiusa: la scheda lo dice in una riga), quando fai un'altra domanda,
-quando arriva una risposta nuova o quando cambi chat; allora quella del passo riparte da dove era (dalla
+quando arriva una risposta nuova, quando cambi chat o con `Esc`; allora quella del passo riparte da dove era (dalla
 successiva, se l'elemento cliccato era proprio quello del passo). L'interruttore
 dell'evidenziazione nella barra si accende mentre il riferimento è mostrato:
-spegnerlo (o `Esc`) toglie tutto, riaccenderlo rimette l'evidenziazione del
+spegnerlo toglie tutto (`Esc` invece chiude solo il riferimento), riaccenderlo rimette l'evidenziazione del
 passo; se il passo non aveva un'evidenziazione in corso, il pannello torna
 com'era prima del riferimento. Se l'elemento adesso non si vede (pannello
 chiuso, finestra non aperta) o è un menu della barra di sistema di macOS, la

@@ -39,9 +39,9 @@ var _holes: Array[Rect2] = []
 var _drawn_state := []
 # AcceptDialog chiude la finestra su Esc in _input_from_window, prima che
 # l'evento arrivi a _input: finché siamo agganciati a una AcceptDialog le si
-# toglie temporaneamente la chiusura con Esc e la si ripristina al distacco.
+# sospende la chiusura con Esc (TutorEscWatcher.hold, condivisa con lui) e la si
+# ripristina al distacco.
 var _esc_dialog = null
-var _esc_dialog_prev := true
 var _bubble := PanelContainer.new()
 var _label := Label.new()
 
@@ -91,8 +91,7 @@ func show_target(control, local_rect: Rect2, text: String, keep_clickable: Array
 	win.add_child(self, false, Node.INTERNAL_MODE_BACK)
 	if win is AcceptDialog:
 		_esc_dialog = win
-		_esc_dialog_prev = (win as AcceptDialog).dialog_close_on_escape
-		(win as AcceptDialog).dialog_close_on_escape = false
+		TutorEscWatcher.hold(win)
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_STOP if _blocking else MOUSE_FILTER_IGNORE
 	_active = true
@@ -222,7 +221,7 @@ func _reset() -> void:
 	_holes.clear()
 	_drawn_state = []
 	if is_instance_valid(_esc_dialog):
-		(_esc_dialog as AcceptDialog).dialog_close_on_escape = _esc_dialog_prev
+		TutorEscWatcher.release(_esc_dialog)
 	_esc_dialog = null
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_process(false)

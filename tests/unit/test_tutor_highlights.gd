@@ -133,8 +133,8 @@ func test_clear_stops_and_forgets() -> void:
 # --- Riferimenti cliccabili di «Chiedi al tutor» ---
 # Regola: il link sostituisce per un momento l'evidenziazione del passo; finito
 # (elemento cliccato, sparito, risposta chiusa o nuova) quella del passo riprende
-# da dove era, se stava girando. L'interruttore o Esc lo tolgono: se il passo aveva
-# un'evidenziazione in corso, nascondono anche quella; altrimenti il pannello torna
+# da dove era, se stava girando. Lo stesso con Esc. L'interruttore lo toglie: se il passo
+# aveva un'evidenziazione in corso, nasconde anche quella; altrimenti il pannello torna
 # com'era prima del link.
 
 const HL3 := [{"target": "scene_dock", "arg": "", "text": "A"}, {"target": "inspector", "arg": "", "text": "B"},
@@ -276,15 +276,36 @@ func test_switch_off_or_escape_without_a_running_step_puts_the_panel_back() -> v
 	assert_false(runner.polling)
 
 
-func test_escape_on_a_link_over_a_running_step_hides_without_the_link_text() -> void:
+func test_escape_on_a_link_closes_only_the_link_and_the_step_goes_on() -> void:
 	var d: LinkDock = _link_setup()[0]
-	hl.set_step(_step())
+	hl.set_step(_step3())
+	runner.at = 1
 	hl.show_link("inspector")
+	runner.stop()  # il runner si ferma prima di dire `dismissed`
 	hl.dismissed(TutorIds.TARGETS["inspector"].desc)
 	assert_false(hl.link_active())
-	assert_eq(d.hidden, [""])
-	hl.finished()
-	assert_eq(d.link_off, [], "nothing to give back after Esc")
+	assert_eq(d.hidden, [], "the step was not hidden")
+	assert_eq(d.link_off, [true])
+	assert_eq(runner.runs[-1], HL3)
+	assert_eq(runner.starts[-1], 1, "where it was, even on the same element")
+	hl.dismissed("B")
+	assert_eq(d.hidden, ["B"], "the next Esc hides the step, as always")
+
+
+func test_escape_from_another_window_does_the_same_and_nothing_without_a_link() -> void:
+	var d: LinkDock = _link_setup()[0]
+	hl.set_step(_step3())
+	hl.escape_link()
+	assert_eq(runner.runs.size(), 1)
+	assert_eq(d.hidden, [])
+	runner.at = 2
+	assert_false(hl.link_shown())
+	hl.show_link("scene_dock")
+	assert_true(hl.link_shown())
+	hl.escape_link()
+	assert_false(hl.link_shown())
+	assert_eq(runner.starts[-1], 2)
+	assert_eq(d.link_off, [true])
 
 
 func test_a_link_whose_element_disappears_ends_and_says_so() -> void:
