@@ -661,7 +661,7 @@ Il dischetto in alto nella scheda esporta il passo che stai guardando, corrente
 o rivisto; quello accanto a «PERCORSO» esporta tutto il tutorial, anche finito.
 Si apre la finestra di salvataggio con un nome preso dal titolo e due formati:
 
-- **Markdown** (`.md`), il formato predefinito;
+- **Markdown** (`.md`), proposto la prima volta (poi l'ultimo formato usato);
 - **HTML** (`.html`): un file unico, da aprire nel browser e, da lì, stampare o
   salvare in PDF. Non carica nulla da Internet.
 
@@ -670,7 +670,8 @@ numerato, per i passi di codice script, scopo e concetti, e «Dove guardare».
 Quello del tutorial ha anche la richiesta iniziale, l'indice e tutti i passi; di
 quelli futuri ci sono titolo, «Cosa impari» e «Passo non ancora preparato». Le
 soluzioni non ci sono mai: il plugin non le salva. Esportare non chiama il
-modello. Se il file non si può scrivere, il pannello dice perché.
+modello. L'esito compare in una riga fissa in fondo al pannello: quello buono
+sparisce dopo qualche secondo, un errore resta fino all'esportazione successiva.
 
 L'estensione la mette il formato scelto nella finestra. Con *All Files* e un nome
 senza `.md` o `.html` si scrive un `.md`; se quel file c'è già non viene

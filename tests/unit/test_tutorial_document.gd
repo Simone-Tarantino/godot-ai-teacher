@@ -8,6 +8,13 @@ const HOSTILE := "<script>alert('x')</script> [link](http://x) a|b `code` *em* _
 class FakeDialog:
 	var title := ""
 	var current_file := ""
+	## Come EditorFileDialog: il filtro scelto torna il primo solo se l'elenco cambia davvero.
+	var filter := 0
+	var filters := PackedStringArray():
+		set(v):
+			if v != filters:
+				filter = 0
+			filters = v
 	var shown := 0
 
 	func popup_file_dialog() -> void:
@@ -176,6 +183,14 @@ func test_bold_bullets_and_unpaired_stars_follow_the_panel() -> void:
 	assert_string_contains(h, "resta ** solo")
 
 
+func test_bold_that_markdown_would_not_render_loses_its_stars() -> void:
+	for pair in [["Premi **Crea (+)**poi", "Premi Crea (+)poi"], ["a**(x)** b", "a(x) b"],
+			["Premi **Crea (+)** poi", "Premi **Crea (+)** poi"], ["Premi **Crea (+)**.", "Premi **Crea (+)**."],
+			["**(x)**", "**(x)**"], ["a**b**c", "a**b**c"], ["**a****b**", "**ab**"], ["«**+**»", "«**+**»"]]:
+		assert_string_contains(_md(_with(pair[0], ["Fai"])), "## Perché\n\n%s\n" % pair[1])
+	assert_string_contains(_html(_with("**Crea (+)**poi", ["Fai"])), "<strong>Crea (+)</strong>poi")
+
+
 func test_multiline_code_keeps_its_shape() -> void:
 	var code := "func _ready():\n\tif a < b:\n\t\tprint(\"```\", $Nodo)"
 	var st := _with("Così:\n```gdscript\n%s\n```\nFine." % code, ["Scrivi:\n```\nif x:\n\tpass\n```"])
@@ -242,6 +257,19 @@ func test_export_writes_the_format_of_the_extension() -> void:
 		assert_signal_emitted_with_parameters(e, "exported", [path])
 		assert_eq(FileAccess.get_file_as_string(path), TutorialDocument.build(st, -1, pair[1]))
 	assert_signal_not_emitted(e, "failed")
+
+
+func test_the_last_format_is_proposed_again_on_a_fresh_filter() -> void:
+	var e := TutorExporter.new()
+	var d := FakeDialog.new()
+	e.setup(d)
+	e.open(_state(), -1)
+	e.save(dir.path_join("a.html"))
+	d.filter = 2
+	e.open(_state(), -1)
+	assert_eq(d.current_file, "Personaggio 2D.html")
+	assert_eq(d.filters, PackedStringArray(TutorExporter.FILTERS))
+	assert_eq(d.filter, 0, "the old filter would add its own extension")
 
 
 func test_missing_or_other_extension_becomes_markdown_without_overwriting() -> void:
@@ -314,10 +342,56 @@ func test_finished_tutorial_can_still_be_exported() -> void:
 func test_result_is_said_without_offering_to_retry_the_engine() -> void:
 	var dock := _dock(_state())
 	dock.show_exported("/tmp/a.md")
-	assert_string_contains(dock.export_label.text, "/tmp/a.md")
+	assert_string_contains(dock.export_label.text, "«a.md» in /tmp")
 	dock.show_export_error("Non riesco a scrivere")
 	assert_true(dock.export_label.is_visible_in_tree())
 	assert_eq(dock.export_label.get_theme_color("font_color"), dock.palette.error)
 	assert_false(dock.get_button("retry").visible)
 	dock.card.export_button.pressed.emit()
 	assert_false(dock.export_label.visible, "a new export clears the old result")
+
+
+func test_result_is_inside_the_visible_panel_and_does_not_move_the_text() -> void:
+	var holder := PanelContainer.new()
+	holder.size = Vector2(320, 700)
+	add_child_autofree(holder)
+	var dock := TutorDock.new()
+	holder.add_child(dock)
+	var st := _state()
+	st.steps[0].detail.explanation = "Una frase lunga da leggere.\n".repeat(40)
+	dock.show_outline(st)
+	dock.show_step(st.current_step())
+	dock.open_review(0)
+	for i in 3:
+		await get_tree().process_frame
+	dock._scroll.scroll_vertical = 300
+	await get_tree().process_frame
+	var reading := dock.review_card.explanation.global_position.y
+	for show_it in [dock.show_exported.bind("/una/cartella/molto/lunga".repeat(12) + "/a.md"),
+			dock.show_export_error.bind("Non riesco a scrivere «a.md» (File not found). Prova un'altra cartella.")]:
+		show_it.call()
+		for i in 3:
+			await get_tree().process_frame
+		var r := dock.export_label.get_global_rect()
+		assert_gt(r.size.y, 0.0)
+		assert_true(holder.get_global_rect().encloses(r), str(r))
+		assert_false(dock._scroll.get_global_rect().intersects(r), "outside the scrolling area")
+		assert_eq(dock.review_card.explanation.global_position.y, reading, "the text stays where it was")
+		assert_lt(holder.size.y, 701.0)
+
+
+func test_how_long_the_result_stays() -> void:
+	var st := _state()
+	var dock := _dock(st)
+	dock.show_exported("/tmp/a.md")
+	dock.set_busy(true)
+	dock.show_outline(st)
+	assert_true(dock.export_label.visible, "the engine's work does not clear it")
+	assert_false(dock._export_timer.is_stopped())
+	dock._export_timer.timeout.emit()
+	assert_false(dock.export_label.visible)
+	dock.show_exported("/tmp/a.md")
+	dock.show_export_error("errore")
+	assert_true(dock._export_timer.is_stopped(), "an error stays")
+	dock.show_outline(_state())
+	assert_false(dock.export_label.visible, "a new tutorial")

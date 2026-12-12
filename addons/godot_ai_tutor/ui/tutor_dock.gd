@@ -49,7 +49,9 @@ const FINISHED := "Tutorial completato! Puoi scrivere una nuova richiesta."
 const CLOSED_MEANWHILE := "Intanto il passo corrente «%s» si è chiuso (%s)."
 const NEXT_MEANWHILE := " Adesso sei al passo %d."
 const FINISHED_MEANWHILE := " Il tutorial è completato."
-const EXPORTED := "Esportato in %s"
+const EXPORTED := "Esportato «%s» in %s"
+## Quanto resta a schermo un'esportazione riuscita; un errore resta.
+const EXPORTED_SECONDS := 12.0
 const BUSY := "Attendi la risposta…"
 const REQUEST_PLACEHOLDER := "Cosa vuoi imparare a fare? Es.: un personaggio 2D che muovo con le frecce"
 const KIND_BUTTONS := TutorStepCard.KIND_BUTTONS
@@ -102,7 +104,8 @@ var solution_view: RichTextLabel
 var palette: Dictionary
 var message_label := Label.new()
 var error_label := Label.new()
-## L'esito di un'esportazione: a parte, perché *Riprova* riguarda il motore.
+## L'esito di un'esportazione: a parte, perché *Riprova* riguarda il motore, e in una riga
+## fissa sotto l'area che scorre: si vede sempre e non sposta ciò che si sta leggendo.
 var export_label := Label.new()
 var busy_label := Label.new()
 ## "Cos'è questo?": un pulsante a interruttore (icona del punto di domanda, premuto quando è attivo).
@@ -118,6 +121,8 @@ var different_field := TextEdit.new()
 var _buttons := {}
 var _scroll := ScrollContainer.new()
 var _content := VBoxContainer.new()
+var _export_row: MarginContainer
+var _export_timer := Timer.new()
 var _has_tutorial := false
 var _busy := false
 var _undetailed := false
@@ -176,6 +181,16 @@ func _init() -> void:
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_pad(_content))
 	add_child(_scroll)
+	_wrap(export_label)
+	export_label.max_lines_visible = 3  # Un percorso lungo è intero nel tooltip.
+	export_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	export_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	_export_row = _pad(export_label)
+	add_child(_export_row)
+	_export_timer.one_shot = true
+	_export_timer.wait_time = EXPORTED_SECONDS
+	_export_timer.timeout.connect(_set_export_message.bind(""))
+	add_child(_export_timer)
 	_content.add_theme_constant_override("separation", TutorStyle.px(palette, 8))
 	for w in [version_warning, language_warning]:
 		_wrap(w)
@@ -207,7 +222,7 @@ func _init() -> void:
 	_content.add_child(card)
 	_content.add_child(review_card)
 
-	for w in [export_label, message_label, error_label, busy_label]:
+	for w in [message_label, error_label, busy_label]:
 		_wrap(w)
 		_content.add_child(w)
 	busy_label.text = BUSY
@@ -359,6 +374,8 @@ func show_outline(state) -> void:
 		_reset_view()
 		return
 	var keep_review := _review >= 0 and _can_keep_review(state)
+	if state != _state:
+		_set_export_message("")  # Un altro tutorial.
 	_state = state
 	if not keep_review:
 		close_review()
@@ -403,7 +420,6 @@ func set_busy(busy: bool) -> void:
 	if busy:
 		_set_message(error_label, "")
 		_set_message(message_label, "")
-		_set_message(export_label, "")
 		if not _keep_feedback:
 			card.clear_feedback()
 		_buttons.retry.visible = false
@@ -436,15 +452,17 @@ func show_error(message: String) -> void:
 	_buttons.retry.visible = true
 
 
-## Esito di un'esportazione: il percorso del file scritto.
+## Esito di un'esportazione: il percorso del file scritto. Sparisce da solo.
 func show_exported(path: String) -> void:
 	TutorStyle.label(export_label, palette, "dim")
-	_set_message(export_label, EXPORTED % path)
+	_set_export_message(EXPORTED % [path.get_file(), path.get_base_dir()])
+	if is_inside_tree():
+		_export_timer.start()
 
 
 func show_export_error(message: String) -> void:
 	export_label.add_theme_color_override("font_color", palette.error)
-	_set_message(export_label, message)
+	_set_export_message(message)
 
 
 func show_hint(level: int, text: String) -> void:
@@ -598,10 +616,17 @@ func _on_review_back() -> void:
 		card.prev_button.grab_focus()
 
 
+func _set_export_message(text: String) -> void:
+	_export_timer.stop()
+	_set_message(export_label, text)
+	export_label.tooltip_text = text
+	_export_row.visible = text != ""
+
+
 func _on_export(index: int) -> void:
 	if _state == null:
 		return
-	_set_message(export_label, "")
+	_set_export_message("")
 	export_requested.emit(_state, index)
 
 
@@ -753,6 +778,6 @@ func _reset_view() -> void:
 	_refresh_cards()
 	_set_message(message_label, "")
 	_set_message(error_label, "")
-	_set_message(export_label, "")
+	_set_export_message("")
 	_buttons.retry.visible = false
 	busy_label.visible = _busy

@@ -438,7 +438,9 @@ Windows.
 - [ ] **Esportare un passo.** Il dischetto nella scheda (corrente e poi
   rivista): la finestra di salvataggio si apre sopra l'editor con «Passo n -
   titolo.md»; cambiando il filtro in HTML l'estensione cambia. Salvare in
-  entrambi i formati: il pannello dice dove. Aprire l'`.html` nel browser:
+  entrambi i formati: la riga in fondo al pannello dice dove, senza spostare il
+  testo che si sta leggendo. Esportare di nuovo dopo un HTML: il nome proposto
+  finisce in `.html`, non in `.md.html`. Aprire l'`.html` nel browser:
   accenti giusti, numeri e grassetto a posto; l'anteprima di stampa (PDF) è
   leggibile e non lascia titoli soli in fondo alla pagina.
 - [ ] **Esportare il tutorial.** Il dischetto accanto a «PERCORSO», a metà

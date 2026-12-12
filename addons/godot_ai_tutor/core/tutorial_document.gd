@@ -283,18 +283,37 @@ static func _flush_items(out: Array[String], items: Array[String], html: bool) -
 
 
 static func _inline(line: String, html: bool) -> String:
-	var out := ""
+	var runs: Array[Dictionary] = []
 	for run in TutorText.bold_runs(line):
-		var text: String = run.text
-		if not run.bold:
+		if not runs.is_empty() and run.bold and runs[-1].bold:
+			runs[-1].text += run.text  # In Markdown `**a****b**` non si legge.
+		else:
+			runs.append(run)
+	var out := ""
+	for i in runs.size():
+		var text: String = runs[i].text
+		if not runs[i].bold:
 			out += _esc_inner(text, html)
-			continue
-		# In Markdown gli spazi stanno fuori dagli asterischi, altrimenti non è grassetto.
-		var inner := text.strip_edges()
-		var lead := " " if text.left(1).strip_edges() == "" else ""
-		var tail := " " if text.right(1).strip_edges() == "" else ""
-		out += lead + ("<strong>%s</strong>" if html else "**%s**") % _esc_inner(inner, html) + tail
+		elif html:
+			out += "<strong>%s</strong>" % _esc_inner(text, true)
+		else:
+			out += _md_bold(text, runs[i - 1].text.right(1) if i > 0 else "",
+				runs[i + 1].text.left(1) if i + 1 < runs.size() else "")
 	return out if html else _guard_start(out)
+
+
+## Il grassetto in Markdown, fra i caratteri `before` e `after` ("" = bordo della riga). Gli
+## spazi stanno fuori dagli asterischi; dove la sintassi non lo renderebbe (un segno
+## all'interno del bordo e una lettera attaccata fuori, «**Crea (+)**poi») resta il testo semplice.
+static func _md_bold(text: String, before: String, after: String) -> String:
+	var inner := text.strip_edges()
+	var lead := " " if text.left(1).strip_edges() == "" else ""
+	var tail := " " if text.right(1).strip_edges() == "" else ""
+	var word := RegEx.create_from_string("[\\p{L}\\p{N}]")
+	var open := RegEx.create_from_string("^$|[\\s\\p{P}$+<=>^`|~]")
+	var starts := word.search(inner.left(1)) != null or open.search(before + lead) != null
+	var ends := word.search(inner.right(1)) != null or open.search(tail + after) != null
+	return lead + ("**%s**" if starts and ends else "%s") % _esc_inner(inner, false) + tail
 
 
 ## Un blocco di codice com'è, con un recinto più lungo di ogni serie di ` che contiene.

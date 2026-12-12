@@ -161,7 +161,6 @@ func _build_export() -> void:
 	_export_dialog.file_mode = EditorFileDialog.FILE_MODE_SAVE_FILE
 	_export_dialog.access = EditorFileDialog.ACCESS_FILESYSTEM
 	_export_dialog.transient_to_focused = true  # Il pannello può essere staccato in una sua finestra.
-	_export_dialog.filters = PackedStringArray(TutorExporter.FILTERS)
 	EditorInterface.get_base_control().add_child(_export_dialog)
 	_exporter = TutorExporter.new()
 	_exporter.setup(_export_dialog)
