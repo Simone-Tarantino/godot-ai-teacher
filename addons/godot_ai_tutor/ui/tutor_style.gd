@@ -142,9 +142,15 @@ static func card(panel: PanelContainer, col: VBoxContainer, p: Dictionary) -> vo
 	col.add_theme_constant_override("separation", px(p, CARD_GAP))
 
 
-## Riquadro dentro una scheda per un testo a parte (suggerimento, «Prova:»).
+## Testo a parte dentro una scheda (suggerimento, «Prova:»): nessun riquadro nel
+## riquadro, solo una riga sottile sopra che lo stacca dal resto.
 static func tip_box(panel: PanelContainer, p: Dictionary) -> void:
-	panel.add_theme_stylebox_override("panel", box(p, p["box"], Color(p["accent"], 0.6)))
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(0, 0, 0, 0)
+	s.border_color = Color(p["dim"], 0.35)
+	s.border_width_top = maxi(px(p, 1), 1)
+	s.content_margin_top = px(p, 8)
+	panel.add_theme_stylebox_override("panel", s)
 
 
 ## La prima icona di `names` che c'è nel tema dell'editor (tipo "EditorIcons"), o null.

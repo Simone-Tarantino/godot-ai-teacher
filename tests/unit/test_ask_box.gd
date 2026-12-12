@@ -618,8 +618,10 @@ func test_try_it_is_a_single_box_and_the_body_has_no_box_of_its_own() -> void:
 	var card := box.last_card()
 	_no_background(card.try_label, "Prova")
 	_no_background(card.body, "body")
-	assert_true(card.try_box.get_theme_stylebox("panel") is StyleBoxFlat, "the one box, with the accent border")
-	assert_gt((card.try_box.get_theme_stylebox("panel") as StyleBoxFlat).border_width_left, 0)
+	var tip := card.try_box.get_theme_stylebox("panel") as StyleBoxFlat
+	assert_eq(tip.bg_color.a, 0.0, "no box inside the card")
+	assert_eq(tip.border_width_left, 0, "no second accent bar")
+	assert_gt(tip.border_width_top, 0, "only a thin line above")
 
 
 func test_the_step_card_texts_have_no_box_of_their_own_either() -> void:
