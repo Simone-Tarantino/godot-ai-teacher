@@ -454,7 +454,7 @@ corso (preso dalla prima risposta, «Nuova chat» finché non c'è), ci sono:
 aperta spuntata; scegline una per riaprirla e continuarla) ed *Elimina questa
 chat* (cestino, con conferma). Ogni chat è salvata a ogni risposta in
 `.godot_ai_tutor/chats/<id>.json`: testi, risposte, riepilogo, titolo e date,
-mai le immagini (solo il tipo di allegato) né la API key. Si tengono le 50 chat
+mai le immagini (solo il tipo di allegato, e se era una parte) né la API key. Si tengono le 50 chat
 aggiornate più di recente; un file illeggibile o di una versione sconosciuta
 viene ignorato. Riaprendo l'editor ritrovi l'ultima chat. I riferimenti
 cliccabili funzionano in ogni risposta, anche nelle chat riaperte.

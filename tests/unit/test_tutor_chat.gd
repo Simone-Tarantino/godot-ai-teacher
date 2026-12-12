@@ -120,6 +120,22 @@ func test_at_most_twenty_images_the_oldest_go_first() -> void:
 	assert_lte(total + 5, TutorChat.MAX_IMAGES)
 
 
+func test_a_part_is_still_a_part_in_a_saved_chat() -> void:
+	var img := Image.create(40, 20, false, Image.FORMAT_RGB8)
+	var part := Rect2i(0, 0, 20, 10)
+	var c := TutorChat.create(1)
+	c.add_exchange("Cos'è?", [TutorAttachments.make_part("editor_shot", img, part),
+		TutorAttachments.make("editor_shot", [img]), TutorAttachments.make_part("game_shot", img, part),
+		TutorAttachments.make_part("game_shot", img, part)], {"title": "T"}, 1)
+	var saved := JSON.stringify(c.to_dict())
+	assert_false(saved.contains("_images"), "no images on disk")
+	var back := TutorChat.from_dict(JSON.parse_string(saved))
+	assert_eq(back.messages[0].attachments, ["editor_part", "editor_shot", "game_part", "game_part"])
+	var label := "1 parte di uno screenshot dell'editor, 1 screenshot dell'editor, 2 parti di screenshot del gioco"
+	assert_eq(TutorAttachments.label_of(back.messages[0].attachments), label)
+	assert_string_contains(back.history()[0].text, "[allegati non più disponibili: %s]" % label)
+
+
 func test_unavailable_attachments_are_described_by_kind() -> void:
 	assert_eq(TutorAttachments.label_of(["editor_shot", "file", "file", "game_video"]),
 		"1 screenshot dell'editor, 2 immagini dal disco, 1 video del gioco")

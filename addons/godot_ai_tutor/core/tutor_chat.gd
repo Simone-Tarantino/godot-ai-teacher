@@ -198,7 +198,7 @@ static func from_dict(d: Variant) -> TutorChat:
 				return null
 			var kinds: Array = []
 			for k in (m.get("attachments") if m.get("attachments") is Array else []):
-				if k is String and TutorAttachments.KINDS.has(k):
+				if k is String and TutorAttachments.SHORT.has(k):
 					kinds.append(k)
 			c.messages.append({"role": "user", "text": m.text, "attachments": kinds})
 		else:
