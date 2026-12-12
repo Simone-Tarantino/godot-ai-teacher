@@ -3,7 +3,11 @@ class_name TutorOutlineView
 extends VBoxContainer
 ## Zona «Percorso» del pannello Tutor: la mappa del tutorial. Titolo, «Passo n di
 ## m» con una barra di avanzamento e l'elenco dei passi, ripiegato mentre c'è un
-## passo da fare finché la persona non lo apre. Solo vista: legge lo stato e basta.
+## passo da fare finché la persona non lo apre. I passi chiusi si cliccano (anche da
+## tastiera) per rivederli. Solo vista: legge lo stato e basta.
+
+## Un passo chiuso dell'elenco è stato scelto.
+signal step_selected(index: int)
 
 const CAPTION := "PERCORSO"
 const PROGRESS := "Passo %d di %d"
@@ -12,6 +16,7 @@ const SHOW_STEPS := "Mostra tutti i passi"
 const HIDE_STEPS := "Nascondi i passi"
 ## Con la freccia dell'editor il pulsante dice solo «Passi»; la frase intera è il tooltip.
 const STEPS_SHORT := "Passi"
+const REVIEW_TOOLTIP := "Rivedi questo passo"
 ## Segni delle righe: caratteri presenti in ogni font dell'editor. Lo stato si
 ## legge anche dalla nota o dal numero, non solo dal colore.
 const DONE_MARK := "✓"
@@ -143,4 +148,17 @@ func _row(i: int, s: Dictionary, current: bool) -> Control:
 		_:
 			mark.text = DONE_MARK
 			mark.add_theme_color_override("font_color", _p.success)
+	if _state.is_closed(i):
+		row.add_child(_open_button(i, text.text))
 	return row
+
+
+## Steso sopra la riga: il testo resta quello delle Label, il clic è del pulsante.
+func _open_button(i: int, title_text: String) -> Button:
+	var b := Button.new()
+	b.name = "Open"
+	b.tooltip_text = REVIEW_TOOLTIP
+	b.accessibility_name = "%s: %s" % [REVIEW_TOOLTIP, title_text]
+	TutorStyle.row_button(b, _p)
+	b.pressed.connect(step_selected.emit.bind(i))
+	return b

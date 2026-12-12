@@ -3,7 +3,8 @@ class_name TutorStepCard
 extends PanelContainer
 ## Scheda «Passo corrente»: cosa fare adesso, in sezioni distinte (Perché, Cosa
 ## fare, Codice da scrivere, Dove guardare), con il riscontro in un riquadro a
-## parte e i pulsanti in ordine d'importanza. È solo una vista: i pulsanti li
+## parte e i pulsanti in ordine d'importanza. Con `show_review` la stessa scheda mostra un
+## passo chiuso in sola lettura, senza nessuno di quei pulsanti. È solo una vista: i pulsanti li
 ## collega TutorDock, che decide quando sono visibili e attivi.
 ## Il testo del modello va in Label oppure, passato da TutorText (che rende
 ## innocuo ogni `[`), nei RichTextLabel con BBCode: grassetto, a capo, elenchi.
@@ -27,10 +28,23 @@ const CODE := "Codice da scrivere"
 const WHERE := "Dove guardare"
 const LEARN := "Cosa impari: %s"
 const CAPTION := "PASSO %d DI %d"
+const REVIEW := "Stai rivedendo un passo passato. Stato: %s."
+const BACK := "Torna al passo corrente"
+## A tutorial finito non c'è un passo corrente a cui tornare.
+const BACK_FINISHED := "Chiudi il passo"
 const PASSED := "Fatto:"
 const NOT_YET := "Non ancora:"
 
 var caption := Label.new()
+## La riga della didascalia, con le frecce per sfogliare i passi già chiusi.
+var nav_row := HBoxContainer.new()
+var prev_button := Button.new()
+var next_button := Button.new()
+## Solo per un passo rivisto: che è passato e com'è finito, cosa è successo intanto, il ritorno.
+var review_box := VBoxContainer.new()
+var review_label := Label.new()
+var review_note := Label.new()
+var back_button := Button.new()
 var title := Label.new()
 var learn := Label.new()
 var why_heading := Label.new()
@@ -59,6 +73,7 @@ var buttons := {}
 
 var _p: Dictionary
 var _passed := false
+var _reviewing := false
 var _actions := HFlowContainer.new()
 
 
@@ -67,11 +82,20 @@ func _init(p := {}) -> void:
 	var col := VBoxContainer.new()
 	add_child(col)
 	for l in [caption, title, learn, why_heading, todo_heading, code_heading, code_info, where_heading,
-			where_reason]:
+			where_reason, review_label, review_note]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = 1
 	for r in [explanation, feedback_label, hint_label]:
 		TutorStyle.rich_block(r)
+	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	prev_button.text = "Precedente"
+	next_button.text = "Successivo"
+	for w in [caption, prev_button, next_button]:
+		nav_row.add_child(w)
+	back_button.text = BACK
+	back_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	for w in [review_label, review_note, back_button]:
+		review_box.add_child(w)
 	why_heading.text = WHY
 	todo_heading.text = TODO
 	code_heading.text = CODE
@@ -84,7 +108,7 @@ func _init(p := {}) -> void:
 	reword_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reword_box.add_child(reword_field)
 	reword_box.add_child(_make("reword_send", "Rigenera"))
-	for w in [caption, title, learn, why_row, reword_box, explanation, todo_heading, instructions, code_heading,
+	for w in [nav_row, review_box, title, learn, why_row, reword_box, explanation, todo_heading, instructions, code_heading,
 			code_info]:
 		col.add_child(w)
 	for w in [where_heading, where_reason, where_list]:
@@ -123,7 +147,11 @@ func _make(id: String, text: String) -> Button:
 
 func apply_style(p: Dictionary) -> void:
 	_p = p
-	TutorStyle.card(self, get_child(0) as VBoxContainer, p)
+	_style_panel()
+	TutorStyle.label(review_label, p, "heading")
+	TutorStyle.label(review_note, p, "body")
+	TutorStyle.icon_button(prev_button, ["Back"], "Passo precedente")
+	TutorStyle.icon_button(next_button, ["Forward"], "Passo successivo")
 	TutorStyle.label(caption, p, "caption")
 	TutorStyle.label(title, p, "title")
 	TutorStyle.label(learn, p, "caption")
@@ -154,7 +182,9 @@ func apply_style(p: Dictionary) -> void:
 
 ## Tutto nascosto e vuoto: la scheda torna pronta per un passo nuovo.
 func clear() -> void:
-	for w in [caption, learn, why_row, why_heading, explanation, todo_heading, instructions, code_heading, code_info,
+	_reviewing = false
+	_style_panel()
+	for w in [nav_row, review_box, learn, why_row, why_heading, explanation, todo_heading, instructions, code_heading, code_info,
 			where_box, feedback_box, hint_box, solution_view]:
 		w.visible = false
 	for b in buttons.values():
@@ -171,10 +201,44 @@ func clear() -> void:
 ## `index` parte da 0; con `total` 0 la didascalia «PASSO n DI m» non compare.
 func show_header(index: int, total: int, title_text: String, learn_text: String) -> void:
 	caption.text = CAPTION % [index + 1, total]
-	caption.visible = total > 0
+	for w in [caption, prev_button, next_button]:
+		w.visible = total > 0
+	nav_row.visible = total > 0
 	title.text = title_text
 	learn.text = LEARN % learn_text
 	learn.visible = learn_text.strip_edges() != ""
+
+
+## Le frecce: si sfogliano solo i passi già chiusi (e da lì si torna a quello corrente).
+func set_nav(has_prev: bool, has_next: bool) -> void:
+	prev_button.disabled = not has_prev
+	next_button.disabled = not has_next
+
+
+## Un passo chiuso, in sola lettura: nessun pulsante di `buttons`. Senza dettaglio
+## restano titolo e «Cosa impari».
+func show_review(step: Dictionary, index: int, total: int) -> void:
+	clear()
+	_reviewing = true
+	_style_panel()
+	show_header(index, total, str(step.get("title", "")), str(step.get("learn", "")))
+	review_label.text = REVIEW % str(TutorialState.STATUS_LABELS.get(step.get("status", ""), "")).to_lower()
+	review_box.visible = true
+	if not TutorialState.has_detail(step):
+		return
+	_show_wording(step.detail)
+	_show_code(step.detail)
+	var texts := TutorialState.highlight_texts(step)
+	if not texts.is_empty():
+		show_where("", texts)
+
+
+## Sotto lo stato del passo rivisto: cosa è successo intanto ("" = niente) e il
+## testo del ritorno, che a tutorial finito è diverso.
+func set_review_note(text: String, finished: bool) -> void:
+	review_note.text = text
+	review_note.visible = text != ""
+	back_button.text = BACK_FINISHED if finished else BACK
 
 
 ## Passo non ancora dettagliato: solo una riga di stato.
@@ -192,8 +256,12 @@ func show_detail(detail: Dictionary) -> void:
 	var kind := str(detail.get("kind", ""))
 	for id in KIND_BUTTONS.get(kind, ["skip"]):
 		buttons[id].visible = true
+	_show_code(detail)
+
+
+func _show_code(detail: Dictionary) -> void:
 	var code: Variant = detail.get("code", {})
-	if kind == "code" and code is Dictionary:
+	if str(detail.get("kind", "")) == "code" and code is Dictionary:
 		var concepts: Variant = code.get("concepts", [])
 		code_info.text = "Script: %s\nScopo: %s\nConcetti: %s" % [str(code.get("script_path", "")),
 			str(code.get("goal", "")), ", ".join(PackedStringArray(concepts)) if concepts is Array else ""]
@@ -247,6 +315,7 @@ func _show_wording(detail: Dictionary) -> void:
 ## «Dove guardare»: il motivo in piccolo, poi i testi delle evidenziazioni come elenco.
 func show_where(reason: String, texts: Array) -> void:
 	where_reason.text = reason
+	where_reason.visible = reason != ""
 	var bullets: Array = []
 	for t in texts:
 		bullets.append("• " + str(t))
@@ -280,6 +349,13 @@ func show_hint(lead: String, text: String) -> void:
 func show_solution(text: String) -> void:
 	solution_view.text = text
 	solution_view.visible = true
+
+
+## Il bordo della scheda: d'accento per il passo corrente, attenuato per uno passato.
+func _style_panel() -> void:
+	TutorStyle.card(self, get_child(0) as VBoxContainer, _p)
+	if _reviewing:
+		add_theme_stylebox_override("panel", TutorStyle.box(_p, _p.card, _p.dim, TutorStyle.CARD_MARGIN))
 
 
 func _style_feedback() -> void:

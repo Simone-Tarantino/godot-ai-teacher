@@ -4,6 +4,9 @@ extends RefCounted
 
 const STATUSES := ["pending", "done", "done_differently", "skipped", "seen"]
 const CLOSED_STATUSES := ["done", "done_differently", "skipped", "seen"]
+## Lo stato di un passo come lo legge la persona.
+const STATUS_LABELS := {"pending": "Da fare", "done": "Fatto", "done_differently": "Fatto diversamente",
+	"skipped": "Saltato", "seen": "Visto"}
 
 var request: String = ""
 var title: String = ""
@@ -42,6 +45,28 @@ func current_step() -> Dictionary:
 	if is_finished():
 		return {}
 	return steps[current]
+
+
+## Il passo `index` è già stato chiuso (fatto, saltato...): si può rivedere.
+func is_closed(index: int) -> bool:
+	return index >= 0 and index < mini(current, steps.size()) and CLOSED_STATUSES.has(steps[index]["status"])
+
+
+## Stessa nozione del motore: un passo è dettagliato quando il dettaglio ha un `kind`.
+static func has_detail(step: Dictionary) -> bool:
+	var detail: Variant = step.get("detail", {})
+	return detail is Dictionary and str(detail.get("kind", "")) != ""
+
+
+## I testi delle evidenziazioni di un passo («Dove guardare»), senza quelli vuoti.
+static func highlight_texts(step: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	var detail: Variant = step.get("detail", {})
+	var highlights: Variant = detail.get("highlights", []) if detail is Dictionary else []
+	for h in (highlights if highlights is Array else []):
+		if h is Dictionary and str(h.get("text", "")).strip_edges() != "":
+			out.append(str(h.text).strip_edges())
+	return out
 
 
 func close_current(status: String) -> void:

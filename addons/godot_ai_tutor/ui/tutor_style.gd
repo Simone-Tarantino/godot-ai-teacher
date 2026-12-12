@@ -212,6 +212,21 @@ static func picture_button(b: Button, p: Dictionary) -> void:
 		b.add_theme_color_override(c, Color.WHITE)
 
 
+## Pulsante trasparente steso su una riga di testo (un passo chiuso del «Percorso»): si
+## vede solo sotto il mouse (velo leggero) e con il focus (bordo d'accento).
+static func row_button(b: Button, p: Dictionary) -> void:
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for state in ["normal", "disabled"]:
+		b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	for state in ["hover", "pressed"]:
+		b.add_theme_stylebox_override(state, box(p, Color(p["text"], 0.08), Color(0, 0, 0, 0), 0.0))
+	var focus := StyleBoxFlat.new()
+	focus.draw_center = false
+	focus.border_color = p["accent"]
+	focus.set_border_width_all(maxi(1, px(p, 1)))
+	b.add_theme_stylebox_override("focus", focus)
+
+
 ## Riga «campo + pulsanti» del pannello («Crea un tutorial»).
 static func field_row(field: Control, buttons: Array) -> HBoxContainer:
 	var row := HBoxContainer.new()

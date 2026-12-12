@@ -5,7 +5,9 @@ extends VBoxContainer
 ## tutor» (apre la sua finestra, TutorAskWindow, e si colora se lì c'è una
 ## risposta non vista), l'interruttore dell'evidenziazione e le impostazioni.
 ## Sotto: richiesta, «Percorso» (la mappa del tutorial: titolo, avanzamento,
-## passi ripiegabili) e la scheda del passo corrente (TutorStepCard), poi i messaggi. Non tocca il motore né l'editor: emette le intenzioni della
+## passi ripiegabili) e la scheda del passo corrente (TutorStepCard), poi i messaggi.
+## Un passo chiuso si rivede in una seconda scheda, al posto di quella corrente, che
+## resta nascosta ma continua a ricevere gli aggiornamenti. Non tocca il motore né l'editor: emette le intenzioni della
 ## persona come segnali e il plugin chiama i metodi `show_*` a partire dai segnali
 ## del motore. Nessun pulsante copia o inserisce la soluzione: la si ricopia a mano.
 
@@ -27,6 +29,8 @@ signal explore_toggled(on: bool)
 signal ask_window_requested()
 ## Il pulsante di stop della barra (durante il video dell'editor la finestra è nascosta).
 signal stop_recording_requested()
+## Si è aperta (true) o chiusa (false) la revisione di un passo passato.
+signal review_changed(on: bool)
 
 const VERSION_WARNING := "Plugin provato con Godot 4.5: alcune evidenziazioni potrebbero mancare."
 const LANGUAGE_WARNING := "L'editor non è in inglese: alcune evidenziazioni potrebbero mancare e le spiegazioni usano i nomi inglesi dell'interfaccia."
@@ -39,6 +43,10 @@ const NOT_DETAILED := "Questo passo non è ancora pronto."
 const PREPARING := "Preparo il passo…"
 const HIGHLIGHT_HIDDEN := "Hai nascosto l'evidenziazione."
 const FINISHED := "Tutorial completato! Puoi scrivere una nuova richiesta."
+## Il passo corrente si è chiuso mentre se ne rivedeva un altro.
+const CLOSED_MEANWHILE := "Intanto il passo corrente «%s» si è chiuso (%s)."
+const NEXT_MEANWHILE := " Adesso sei al passo %d."
+const FINISHED_MEANWHILE := " Il tutorial è completato."
 const BUSY := "Attendi la risposta…"
 const REQUEST_PLACEHOLDER := "Cosa vuoi imparare a fare? Es.: un personaggio 2D che muovo con le frecce"
 const KIND_BUTTONS := TutorStepCard.KIND_BUTTONS
@@ -80,6 +88,8 @@ var progress_bar: ProgressBar
 var outline_list: VBoxContainer
 ## La scheda del passo corrente e, per comodità, alcuni suoi controlli.
 var card: TutorStepCard
+## La scheda in sola lettura del passo che si rivede (nascosta se non se ne rivede nessuno).
+var review_card: TutorStepCard
 var step_title: Label
 var explanation: RichTextLabel
 var code_info: Label
@@ -115,9 +125,17 @@ var _step_serial := 0
 var _dialog_serial := -1
 # La riformulazione appena chiesta non toglie il riscontro mostrato (le altre richieste sì).
 var _keep_feedback := false
-# Un riferimento di «Chiedi al tutor» è evidenziato; interruttore e riga di prima.
+# Un riferimento di «Chiedi al tutor» è evidenziato; se prima c'era la riga «Dove guardare».
 var _link_shown := false
-var _before_link := {}
+var _where_before_link := false
+# L'interruttore secondo il passo corrente: acceso, e se c'è qualcosa da evidenziare.
+var _step_on := false
+var _step_available := false
+# C'è un passo corrente da mostrare (anche se la revisione ne nasconde la scheda).
+var _card_wanted := false
+# Il passo che si rivede (-1 nessuno), il passo corrente quando si è aperta la revisione.
+var _review := -1
+var _review_from := 0
 var _ask_news := false
 
 
@@ -178,8 +196,10 @@ func _init() -> void:
 	outline_list = outline_box.list
 	_buttons["outline_toggle"] = outline_box.toggle
 	_content.add_child(outline_box)
+	outline_box.step_selected.connect(func(i: int) -> void: open_review(i, review_card.back_button))
 	_build_card()
 	_content.add_child(card)
+	_content.add_child(review_card)
 
 	for w in [message_label, error_label, busy_label]:
 		_wrap(w)
@@ -207,6 +227,11 @@ func _build_card() -> void:
 		b.pressed.connect(handlers[id])
 		_buttons[id] = b
 	card.reword_field.text_submitted.connect(func(_t: String) -> void: _on_reword_send())
+	review_card = TutorStepCard.new(palette)
+	card.prev_button.pressed.connect(func() -> void: open_review(_state.current - 1, review_card.prev_button))
+	review_card.prev_button.pressed.connect(func() -> void: open_review(_review - 1, review_card.prev_button))
+	review_card.next_button.pressed.connect(_on_review_next)
+	review_card.back_button.pressed.connect(_on_review_back)
 
 
 ## Colori e font dal tema dell'editor (o di ripiego): vedi TutorStyle.
@@ -226,6 +251,7 @@ func _apply_style() -> void:
 	_refresh_highlight_switch()
 	outline_box.apply_style(palette)
 	card.apply_style(palette)
+	review_card.apply_style(palette)
 
 
 ## Il tema dell'editor è cambiato (per esempio da scuro a chiaro): si rilegge.
@@ -324,7 +350,10 @@ func show_outline(state) -> void:
 		_state = null
 		_reset_view()
 		return
+	var keep_review := _review >= 0 and _can_keep_review(state)
 	_state = state
+	if not keep_review:
+		close_review()
 	_has_tutorial = not state.is_finished()
 	outline_box.show_state(state)
 	outline_box.visible = true
@@ -332,15 +361,19 @@ func show_outline(state) -> void:
 		var current: Dictionary = state.current_step()
 		if not has_detail(current):
 			show_step(current)
+	if _review >= 0:
+		_render_review()
 
 
 ## `step` è il Dictionary del passo del motore: lo si legge e basta.
 func show_step(step: Dictionary) -> void:
 	_clear_step()
-	card.visible = true
+	_card_wanted = true
+	_refresh_cards()
 	var index := _index_of(step)
 	card.show_header(index, _state.steps.size() if index >= 0 else 0, str(step.get("title", "")),
 		str(step.get("learn", "")))
+	card.set_nav(_state != null and _state.is_closed(index - 1), false)
 	if not has_detail(step):
 		_undetailed = true
 		_refresh_undetailed()
@@ -349,9 +382,7 @@ func show_step(step: Dictionary) -> void:
 	var detail: Dictionary = step.detail
 	card.show_detail(detail)
 	var highlights: Variant = detail.get("highlights", [])
-	for h in (highlights if highlights is Array else []):
-		if h is Dictionary and str(h.get("text", "")).strip_edges() != "":
-			_highlight_texts.append(str(h.text).strip_edges())
+	_highlight_texts = TutorialState.highlight_texts(step)
 	_has_highlights = highlights is Array and not highlights.is_empty()
 	if not _has_highlights:
 		show_text_only()
@@ -434,36 +465,117 @@ func show_highlight_hidden(text := "") -> void:
 ## Un riferimento di «Chiedi al tutor» è evidenziato (al posto di quella del
 ## passo): l'interruttore si accende e resta attivo, anche senza tutorial, così
 ## lo si può togliere; la riga «Dove guardare» si nasconde. Nessun segnale.
-## Interruttore e riga si ricordano com'erano, per rimetterli dopo.
+## La riga si ricorda com'era, per rimetterla dopo.
 func show_link_highlight() -> void:
 	if not _link_shown:
 		_link_shown = true
-		_before_link = {"on": highlight_switch.button_pressed, "where": card.where_box.visible}
+		_where_before_link = card.where_box.visible
 	card.hide_where()
-	_set_highlight_state(true, true)
+	_sync_highlight_switch()
 
 
 ## Il riferimento è finito. `on`: l'evidenziazione del passo riparte (interruttore
 ## acceso, niente riga); altrimenti interruttore e riga tornano come prima del riferimento.
 func end_link_highlight(on: bool) -> void:
-	var before := _before_link if _link_shown else {"on": false, "where": false}
+	var had_link := _link_shown
 	_link_shown = false
 	if on:
 		_set_highlight_state(_has_highlights, _has_highlights)
 		card.hide_where()
 		return
-	_set_highlight_state(bool(before.on) and _has_highlights, _has_highlights)
-	card.where_box.visible = bool(before.where)
+	_set_highlight_state(had_link and _step_on, _has_highlights)
+	card.where_box.visible = had_link and _where_before_link
 
 
 func show_finished() -> void:
 	_has_tutorial = false
 	_clear_step()
-	card.visible = false
+	_card_wanted = false
+	_refresh_cards()
 	_set_message(message_label, FINISHED)
 
 
+## Rivede il passo chiuso `index` in sola lettura, al posto della scheda corrente; gli
+## altri non si aprono. `focus`: il pulsante della scheda rivista che prende il focus.
+func open_review(index: int, focus: Button = null) -> void:
+	if _state == null or not _state.is_closed(index):
+		return
+	var opening := _review < 0
+	if opening:
+		_review_from = _state.current
+	_review = index
+	_refresh_cards()
+	_render_review(focus)
+	if is_inside_tree():
+		_scroll.ensure_control_visible.call_deferred(review_card.nav_row)
+	if opening:
+		_sync_highlight_switch()
+		review_changed.emit(true)
+
+
+func close_review() -> void:
+	if _review < 0:
+		return
+	_review = -1
+	review_card.clear()
+	_refresh_cards()
+	_sync_highlight_switch()
+	review_changed.emit(false)
+
+
+func is_reviewing() -> bool:
+	return _review >= 0
+
+
 # --- Internals ---
+
+
+## La scheda corrente e quella rivista non si vedono mai insieme.
+func _refresh_cards() -> void:
+	card.visible = _card_wanted and _review < 0
+	review_card.visible = _review >= 0
+
+
+func _render_review(focus: Button = null) -> void:
+	# Ridisegnare nasconde per un attimo i pulsanti: chi aveva il focus lo riprende.
+	if focus == null and is_inside_tree():
+		var owner_now := get_viewport().gui_get_focus_owner()
+		if owner_now is Button and review_card.is_ancestor_of(owner_now):
+			focus = owner_now
+	review_card.show_review(_state.steps[_review], _review, _state.steps.size())
+	review_card.set_nav(_state.is_closed(_review - 1), _state.is_closed(_review + 1) or not _state.is_finished())
+	review_card.set_review_note(_meanwhile(), _state.is_finished())
+	if focus != null and is_inside_tree():
+		(focus if focus.visible and not focus.disabled else review_card.back_button).grab_focus()
+
+
+## "" se il passo corrente è ancora quello di quando si è aperta la revisione.
+func _meanwhile() -> String:
+	if _state.current <= _review_from:
+		return ""
+	var last: Dictionary = _state.steps[_state.current - 1]
+	var text: String = CLOSED_MEANWHILE % [last.title, TutorialState.STATUS_LABELS[last.status].to_lower()]
+	return text + (FINISHED_MEANWHILE if _state.is_finished() else NEXT_MEANWHILE % (_state.current + 1))
+
+
+## Lo stato nuovo è lo stesso tutorial (anche riletto dal disco) e il passo rivisto c'è ancora.
+func _can_keep_review(state) -> bool:
+	return state.request == _state.request and state.title == _state.title and state.is_closed(_review) \
+		and state.steps[_review].id == _state.steps[_review].id
+
+
+## Dall'ultimo passo chiuso si torna a quello corrente.
+func _on_review_next() -> void:
+	if _state.is_closed(_review + 1):
+		open_review(_review + 1, review_card.next_button)
+	else:
+		_on_review_back()
+
+
+func _on_review_back() -> void:
+	close_review()
+	if card.is_visible_in_tree() and not card.prev_button.disabled:
+		card.prev_button.grab_focus()
 
 
 func _on_create_pressed() -> void:
@@ -500,6 +612,8 @@ func _on_solution_pressed() -> void:
 
 
 func _on_highlight_toggled(on: bool) -> void:
+	if not _link_shown:
+		_step_on = on
 	_refresh_highlight_switch()
 	if on:
 		card.hide_where()
@@ -508,10 +622,18 @@ func _on_highlight_toggled(on: bool) -> void:
 		hide_highlight_requested.emit()
 
 
-## Allinea l'interruttore alla realtà senza rilanciare l'azione.
 func _set_highlight_state(on: bool, available: bool) -> void:
-	highlight_switch.set_pressed_no_signal(on and available)
-	highlight_switch.disabled = not available
+	_step_on = on and available
+	_step_available = available
+	_sync_highlight_switch()
+
+
+## Allinea l'interruttore alla realtà senza rilanciare l'azione: con un riferimento
+## acceso; mentre si rivede un passo spento e fermo; altrimenti com'è il passo corrente.
+func _sync_highlight_switch() -> void:
+	var reviewing := _review >= 0
+	highlight_switch.set_pressed_no_signal(_link_shown or (_step_on and not reviewing))
+	highlight_switch.disabled = not _link_shown and (reviewing or not _step_available)
 	_refresh_highlight_switch()
 
 
@@ -557,7 +679,6 @@ func _refresh_undetailed() -> void:
 	_buttons.skip.visible = not _busy
 
 
-## Stessa nozione del motore: un passo è dettagliato quando il dettaglio ha un `kind`.
 ## Stacca il contenuto dal bordo della finestra.
 func _pad(inner: Control) -> MarginContainer:
 	var m := MarginContainer.new()
@@ -569,8 +690,7 @@ func _pad(inner: Control) -> MarginContainer:
 
 
 static func has_detail(step: Dictionary) -> bool:
-	var detail: Variant = step.get("detail", {})
-	return detail is Dictionary and str(detail.get("kind", "")) != ""
+	return TutorialState.has_detail(step)
 
 
 func _set_message(label: Label, text: String) -> void:
@@ -600,8 +720,10 @@ func _clear_step() -> void:
 func _reset_view() -> void:
 	outline_box.visible = false
 	outline_box.clear()
+	close_review()
 	_clear_step()
-	card.visible = false
+	_card_wanted = false
+	_refresh_cards()
 	_set_message(message_label, "")
 	_set_message(error_label, "")
 	_buttons.retry.visible = false

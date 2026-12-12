@@ -416,6 +416,27 @@ Windows.
   corrente con → in colore d'accento e grassetto su sfondo evidenziato, i
   futuri numerati. Il passo corrente si riconosce subito; i segni si vedono
   (nessun quadratino al posto di un carattere).
+- [ ] **Rivedere un passo chiuso.** Con almeno due passi chiusi e il corrente
+  evidenziato: aprire l'elenco e cliccare un passo fatto. Atteso: sotto il
+  mouse la riga si illumina; la scheda mostra il passo con il bordo attenuato,
+  «Stai rivedendo un passo passato. Stato: …», nessun *Verifica*; nessun
+  riquadro dentro la scheda; l'evidenziazione sparisce e l'occhio è
+  disattivato. Con le frecce si sfogliano i passi chiusi; *Torna al passo
+  corrente* riporta la scheda di prima e l'evidenziazione riparte dallo stesso
+  controllo. Un passo futuro non si clicca.
+- [ ] **Rivedere da tastiera.** Con `Tab` si arriva alle righe dei passi chiusi
+  (bordo d'accento) e `Invio` le apre; sulle frecce `Invio` ripetuto continua
+  a sfogliare senza perdere il focus.
+- [ ] **Il passo si chiude mentre se ne rivede un altro.** Con un passo
+  `action` corrente, aprire un passo passato e fare a mano l'azione richiesta.
+  Atteso: la revisione resta aperta e dice che il passo corrente si è chiuso;
+  al ritorno c'è il passo nuovo con la sua evidenziazione.
+- [ ] **Revisione, «Cos'è questo?» e riferimenti.** Durante una revisione
+  accendere e spegnere *Cos'è questo?*, poi cliccare un riferimento nella chat
+  e chiuderlo con `Esc`: l'evidenziazione del passo non ricompare finché non si
+  torna al passo corrente.
+- [ ] **A tutorial finito** i passi si aprono ancora dall'elenco; creando un
+  tutorial nuovo la revisione si chiude da sola.
 - [ ] **Contrasto sul tema scuro e su quello chiaro.** Con il tema
   predefinito (scuro) e poi con *Editor Settings → Interface → Theme →
   Preset* «Light» (riavviando se serve): testo attenuato («Cosa impari», la

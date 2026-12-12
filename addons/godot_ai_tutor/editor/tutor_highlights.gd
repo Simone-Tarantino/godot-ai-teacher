@@ -16,6 +16,10 @@ extends RefCounted
 ## un'evidenziazione in corso nasconde anche quella (riaccenderlo la rimette);
 ## altrimenti il pannello torna com'era prima del riferimento. Un passo nuovo, nessun passo o un tutorial che parte
 ## dimenticano il riferimento.
+##
+## Mentre si rivede un passo passato (`set_reviewing`) quelle del passo corrente restano
+## ferme, per un motivo diverso da "Cos'è questo?": le due pause non si toccano. Un
+## riferimento si può mostrare lo stesso; al ritorno riparte ciò che stava girando.
 
 ## Una riga per la scheda della risposta (il riferimento è finito da solo).
 signal link_note(text: String)
@@ -40,6 +44,10 @@ var _paused := false
 # Il riferimento mostrato al posto del passo ([] se nessuno); se, finito, quella del
 # passo riparte e da quale posizione.
 var _link: Array = []
+# Si rivede un passo passato; se, al ritorno, quelle del passo ripartono e da dove.
+var _reviewing := false
+var _held := false
+var _held_at := 0
 var _restore := false
 var _resume_at := 0
 
@@ -66,13 +74,47 @@ func set_step(step: Dictionary) -> void:
 func clear() -> void:
 	_highlights = []
 	_link = []
+	_held = false
 	_runner.stop()
 
 
 ## Le evidenziazioni del passo (anche *Mostra evidenziazione*): il riferimento si dimentica.
 func show() -> void:
 	_link = []
+	if _reviewing:
+		_paused = false
+		_held = not _highlights.is_empty()
+		_held_at = 0
+		_runner.stop()
+		return
 	_run()
+
+
+## Si apre (`on`) o si chiude la revisione di un passo passato.
+func set_reviewing(on: bool) -> void:
+	if on == _reviewing:
+		return
+	_reviewing = on
+	if on:
+		if not _link.is_empty():
+			_held = _restore
+			_held_at = _resume_at
+			_restore = false
+			return
+		_held = _runner.is_polling() or _paused
+		_held_at = _runner.position() if _runner.is_polling() else 0
+		_paused = false
+		_runner.stop()
+		return
+	var back := _held
+	_held = false
+	if not back:
+		return
+	if not _link.is_empty():
+		_restore = true
+		_resume_at = _held_at
+	else:
+		_run(_held_at)
 
 
 ## *Nascondi evidenziazione*: resta nascosta anche dopo "Cos'è questo?".
@@ -123,6 +165,7 @@ func cancel_link() -> void:
 func stop() -> void:
 	var had_link := not _link.is_empty()
 	_link = []
+	_held = false
 	_runner.stop()
 	if had_link:
 		_dock.end_link_highlight(false)
@@ -195,6 +238,7 @@ func _end_link(clicked: bool) -> void:
 	if back:
 		_run(start)
 	else:
+		_paused = false  # Era ferma per il riferimento, che non c'è più.
 		_runner.stop()
 
 

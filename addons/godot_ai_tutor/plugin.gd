@@ -129,6 +129,7 @@ func _build_tutor() -> void:
 	_dock.settings_requested.connect(_open_settings)
 	_dock.hide_highlight_requested.connect(_highlights.hide)
 	_dock.show_highlight_requested.connect(_highlights.show)
+	_dock.review_changed.connect(_highlights.set_reviewing)
 	_dock.explore_toggled.connect(_set_explore)
 	_dock.ask_window_requested.connect(_ask_window.open)
 	_ask_window.news_changed.connect(_dock.set_ask_news)

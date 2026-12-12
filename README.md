@@ -358,6 +358,7 @@ README usa i nomi dei pulsanti, che sono anche i loro tooltip.
 | freccia circolare | *Riprova* (e, con il testo, *Rigenera*) |
 | matita | *Rigenera con un commento* |
 | triangolo con barra (avanti di un passo) | *Salta passo* |
+| freccia a sinistra / a destra (in alto nella scheda) | *Passo precedente* / *Passo successivo*: rivedere i passi chiusi |
 | «i» in un cerchio | *Approfondisci* (fumetto) |
 | croce | *Chiudi* (fumetto) |
 | freccia a destra / in giù accanto a «Passi» | *Mostra tutti i passi* / *Nascondi i passi* |
@@ -561,7 +562,8 @@ arrivati.
    l'elenco dei passi dietro *Mostra tutti i passi* (ripiegato finché c'è un
    passo da fare). Nell'elenco i passi fatti hanno un ✓ verde e il testo
    attenuato, quelli saltati la nota «(saltato)», il passo corrente è in
-   evidenza con →, i futuri sono numerati («3.»).
+   evidenza con →, i futuri sono numerati («3.»). Un passo chiuso si clicca per
+   rivederlo: [Rivedere i passi chiusi](#rivedere-i-passi-chiusi).
 2. Sotto, la scheda del **passo corrente**, con il bordo colorato a sinistra:
    «PASSO 2 DI 12», il titolo, «Cosa impari», la sezione **Perché** (il
    concetto) e la sezione **Cosa fare** (le azioni, numerate, una per riga);
@@ -630,6 +632,24 @@ pannello mostra l'errore in rosso con *Riprova*. Se il plugin non riesce a
 salvare l'avanzamento (cartella di sola lettura, file bloccato) lo dice una
 volta, «Non riesco a salvare i progressi: …», e il tutorial continua; in quel
 caso chiudendo Godot si perde l'avanzamento recente.
+
+### Rivedere i passi chiusi
+
+Clicca un passo chiuso nell'elenco del Percorso (da tastiera: `Tab` e `Invio`),
+oppure usa le frecce *Passo precedente* e *Passo successivo* in alto nella
+scheda. Il passo si apre **in sola lettura** al posto di quello corrente: in
+alto dice che è un passo passato e com'è finito (fatto, fatto diversamente,
+saltato, visto), il bordo è attenuato e non ci sono *Verifica* né gli altri
+pulsanti. *Torna al passo corrente* (o la freccia a destra dall'ultimo passo
+chiuso) ti riporta dov'eri.
+
+Rivedere non cambia nulla: né il passo corrente, né l'avanzamento salvato, e
+non chiama il modello. Intanto il passo corrente resta attivo: la sua
+evidenziazione si ferma e al ritorno riprende se stava girando; se il passo si
+chiude da solo, la revisione resta aperta e la scheda lo dice. I passi futuri
+non si aprono. Un passo chiuso prima di essere preparato mostra solo titolo e
+«Cosa impari». A tutorial finito i passi restano consultabili finché non
+ne crei un altro o chiudi Godot.
 
 ## Limiti noti
 
