@@ -36,13 +36,17 @@ func _button(at: Vector2, pressed: bool, button := MOUSE_BUTTON_LEFT) -> void:
 	win.push_input(e)
 
 
-func _drag(from: Vector2, to: Vector2) -> void:
-	_button(from, true)
+func _move(to: Vector2, mask: int = MOUSE_BUTTON_MASK_LEFT) -> void:
 	var m := InputEventMouseMotion.new()
 	m.position = to
 	m.global_position = to
-	m.button_mask = MOUSE_BUTTON_MASK_LEFT
+	m.button_mask = mask
 	win.push_input(m)
+
+
+func _drag(from: Vector2, to: Vector2) -> void:
+	_button(from, true)
+	_move(to)
 	_button(to, false)
 
 
@@ -94,6 +98,22 @@ func test_a_tiny_rectangle_is_ignored_and_one_can_retry() -> void:
 	assert_true(win.visible)
 	_drag(Vector2(100, 100), Vector2(108, 108))
 	assert_signal_emitted_with_parameters(win, "region_selected", [Rect2i(100, 100, 8, 8)])
+
+
+func test_a_release_lost_with_the_focus_ends_the_drag() -> void:
+	win.open(_image(800, 600))
+	await wait_process_frames(2)
+	_button(Vector2(100, 100), true)
+	_move(Vector2(200, 200))
+	assert_true(win.view.selection().has_area())
+	_move(Vector2(300, 300), 0)  # il rilascio è andato a un'altra finestra
+	assert_false(win.view.selection().has_area())
+	_button(Vector2(300, 300), false)
+	assert_signal_not_emitted(win, "region_selected")
+	assert_signal_not_emitted(win, "canceled")
+	assert_true(win.visible)
+	_drag(Vector2(100, 100), Vector2(200, 200))
+	assert_signal_emitted_with_parameters(win, "region_selected", [Rect2i(100, 100, 100, 100)])
 
 
 func test_escape_and_right_click_cancel() -> void:

@@ -70,6 +70,9 @@ func _gui_input(event: InputEvent) -> void:
 			_finish()
 	elif event is InputEventMouseMotion and _dragging:
 		accept_event()
+		if not (event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT:
+			reset()  # Il rilascio è andato perso (focus a un'altra finestra): si ricomincia.
+			return
 		_to = _inside((event as InputEventMouseMotion).position)
 		queue_redraw()
 
