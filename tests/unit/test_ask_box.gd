@@ -116,6 +116,43 @@ func test_waiting_for_the_answer():
 	assert_false(box.busy_label.visible)
 
 
+# --- Riga di scrittura: un'unica cornice ---
+
+
+func test_the_field_and_its_buttons_share_one_frame() -> void:
+	var frame := box.frame
+	assert_true(frame.is_ancestor_of(box.field))
+	assert_true(frame.is_ancestor_of(box.attach_button))
+	assert_true(frame.is_ancestor_of(box.send_button))
+	for state in ["normal", "focus", "read_only"]:
+		assert_true(box.field.get_theme_stylebox(state) is StyleBoxEmpty, "no second box: %s" % state)
+	var s := frame.get_theme_stylebox("panel") as StyleBoxFlat
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		assert_gt(s.get_border_width(side), 0)
+
+
+func test_attach_and_send_have_the_same_height_and_centre() -> void:
+	for with_icons in [false, true]:
+		TutorStyle.icon_theme = _fake_theme(USED) if with_icons else null
+		box.apply_style(box._p)
+		await wait_process_frames(3)
+		var a := box.attach_button.get_global_rect()
+		var s := box.send_button.get_global_rect()
+		var f := box.field.get_global_rect()
+		assert_almost_eq(a.size.y, s.size.y, 0.5, "same height")
+		assert_almost_eq(a.get_center().y, s.get_center().y, 0.5, "same centre")
+		assert_gte(a.position.y, f.end.y, "below the field")
+		assert_lt(a.end.x, s.position.x, "attach on the left")
+		assert_almost_eq(s.end.x, f.end.x, 1.0, "send on the right edge")
+
+
+func test_the_frame_takes_the_accent_border_with_the_focus() -> void:
+	box.field.grab_focus()
+	assert_eq((box.frame.get_theme_stylebox("panel") as StyleBoxFlat).border_color, box._p.accent)
+	box.send_button.grab_focus()
+	assert_ne((box.frame.get_theme_stylebox("panel") as StyleBoxFlat).border_color, box._p.accent)
+
+
 # --- Allegati ---
 
 

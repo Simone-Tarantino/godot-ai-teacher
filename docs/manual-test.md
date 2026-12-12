@@ -850,6 +850,12 @@ cartella della cache nessun file nuovo con le immagini.
   pulsanti del passo): tutto risponde e la finestra non si chiude né finisce
   dietro l'editor. Un secondo clic sull'icona la porta in primo piano, non ne
   apre un'altra.
+- [ ] **Riga di scrittura.** In basso un'unica cornice: sopra il campo, sotto
+  l'icona «allega» a sinistra e *Chiedi* a destra, alti uguali e sulla stessa
+  linea. Nessun riquadro dentro la cornice. Cliccando nel campo (o sul bordo
+  della cornice) la cornice diventa del colore d'accento; cliccando altrove
+  torna grigia. Scrivere 6 righe: il campo cresce e i pulsanti restano sotto.
+  Tema chiaro e scuro.
 - [ ] **Sposta, ridimensiona, riduci.** Spostare la finestra di lato e
   ridimensionarla (anche sotto la dimensione minima: si ferma lì). Una
   conversazione lunga scorre dentro la finestra, mentre campo e allegati

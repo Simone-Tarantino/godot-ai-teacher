@@ -113,6 +113,8 @@ var messages := VBoxContainer.new()
 ## Dentro la conversazione: i messaggi e, sotto, «Il tutor sta pensando…».
 var _content := VBoxContainer.new()
 var empty_label := Label.new()
+## L'unica cornice della riga di scrittura: sopra il campo, sotto «allega» e *Chiedi*.
+var frame := PanelContainer.new()
 var field := TextEdit.new()
 var attach_button := MenuButton.new()
 var send_button := Button.new()
@@ -198,16 +200,36 @@ func _init(p := {}) -> void:
 	popup.id_pressed.connect(_on_menu)
 	send_button.text = SEND
 	send_button.pressed.connect(_on_send)
-	var row := TutorStyle.field_row(field, [attach_button, send_button])
-	for b in [attach_button, send_button]:
-		b.size_flags_vertical = Control.SIZE_SHRINK_END
-	add_child(row)
+	_build_frame()
 	apply_style(p if not p.is_empty() else TutorStyle.palette())
 	recording_row.visible = false
 	busy_label.visible = false
 	_set_status("")
 	show_notice("")
 	_refresh()
+
+
+func _build_frame() -> void:
+	# Il campo non ha un riquadro proprio: lo è la cornice, che ne segue il focus.
+	for state in ["normal", "focus", "read_only"]:
+		field.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	field.focus_entered.connect(_style_frame)
+	field.focus_exited.connect(_style_frame)
+	var col := VBoxContainer.new()
+	col.add_child(field)
+	var row := HBoxContainer.new()
+	row.add_child(attach_button)
+	row.add_spacer(false)
+	row.add_child(send_button)
+	col.add_child(row)
+	frame.add_child(col)
+	# Un clic sul bordo o tra i pulsanti scrive nel campo, come in un campo solo.
+	frame.gui_input.connect(_on_frame_input)
+	add_child(frame)
+
+
+func _style_frame() -> void:
+	frame.add_theme_stylebox_override("panel", TutorStyle.input_frame(_p, field.has_focus()))
 
 
 ## Colori, font e icone (anche al cambio di tema dell'editor).
@@ -228,6 +250,10 @@ func apply_style(p: Dictionary) -> void:
 		_style_message(m)
 	TutorStyle.primary_button(send_button, p)
 	TutorStyle.icon_button(attach_button, ATTACH_ICONS, _attach_tooltip())
+	# Stessa altezza e stesso centro: entrambi riempiono la riga (icon_button li restringerebbe).
+	for b in [attach_button, send_button]:
+		b.size_flags_vertical = Control.SIZE_FILL
+	_style_frame()
 	TutorStyle.icon_button(stop_button, ["Stop"], STOP)
 	var popup := attach_button.get_popup()
 	for i in MENU.size():
@@ -481,6 +507,12 @@ func _on_meta_clicked(meta: Variant, card: TutorAnswerCard) -> void:
 	if meta is String and _link_ids.has(meta):
 		_link_card = card
 		link_clicked.emit(meta)
+
+
+func _on_frame_input(event: InputEvent) -> void:
+	var mb := event as InputEventMouseButton
+	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+		field.grab_focus()
 
 
 ## Invio manda, Maiusc+Invio va a capo (lo fa il campo).

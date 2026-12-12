@@ -135,6 +135,15 @@ static func box(p: Dictionary, bg: Color, border := Color(0, 0, 0, 0), margin :=
 	return s
 
 
+## Cornice di un campo con i suoi pulsanti dentro («Chiedi al tutor»): un bordo sottile
+## tutto intorno, nel colore d'accento quando il campo ha il focus.
+static func input_frame(p: Dictionary, focused: bool) -> StyleBoxFlat:
+	var s := box(p, p["box"], Color(0, 0, 0, 0), 6.0)
+	s.border_color = p["accent"] if focused else Color(p["dim"], 0.45)
+	s.set_border_width_all(maxi(px(p, 1), 1))
+	return s
+
+
 ## Scheda del pannello (passo corrente, risposta di «Chiedi al tutor»): sfondo
 ## scuro, bordo d'accento, margini ampi; `col` è la colonna del contenuto.
 static func card(panel: PanelContainer, col: VBoxContainer, p: Dictionary) -> void:
@@ -184,7 +193,7 @@ static func icon_button(b: Button, names: Array, tooltip := "") -> void:
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 
-## Riga «campo + pulsanti» delle sezioni del pannello («Chiedi al tutor», «Crea un tutorial»).
+## Riga «campo + pulsanti» del pannello («Crea un tutorial»).
 static func field_row(field: Control, buttons: Array) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL

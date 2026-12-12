@@ -360,7 +360,7 @@ README usa i nomi dei pulsanti, che sono anche i loro tooltip.
 | «i» in un cerchio | *Approfondisci* (fumetto) |
 | croce | *Chiudi* (fumetto) |
 | freccia a destra / in giù accanto a «Passi» | *Mostra tutti i passi* / *Nascondi i passi* |
-| immagine (accanto alla domanda) | *Allega*: menu con screenshot e video dell'editor e del gioco, immagine dal disco |
+| immagine (sotto la domanda) | *Allega*: menu con screenshot e video dell'editor e del gioco, immagine dal disco |
 | quadrato (stop) | *Ferma la registrazione* (nella finestra; durante il video dell'editor anche nella barra del pannello) |
 | frecce verso una riga / frecce che si allontanano (nella finestra) | *Riduci a una barra* / *Espandi la finestra* (da ridotta: pulsante con icona e scritta *Espandi*) |
 | foglio con il più (nella finestra) | *Nuova chat* |
@@ -504,7 +504,8 @@ risposte già in cache funzionano allo stesso modo; *Cos'è questo?* si spegne
 quando clicchi un riferimento. Gli elementi che richiedono un argomento (un
 nodo, una proprietà, un file) restano solo testo.
 
-**Allegati.** Il pulsante con l'immagine accanto al campo apre un menu:
+**Allegati.** Il pulsante con l'immagine, a sinistra sotto il campo (nella stessa
+cornice, con *Chiedi* a destra), apre un menu:
 
 - *Screenshot dell'editor*: la finestra principale dell'editor;
 - *Video dell'editor (fino a 5 s)*: 2 fotogrammi al secondo, al massimo 10;
