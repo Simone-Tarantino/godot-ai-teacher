@@ -24,6 +24,10 @@ signal links_dropped()
 ## kind: editor_shot, editor_video, game_shot, game_video, file.
 signal attach_requested(kind: String)
 signal stop_requested()
+## Cliccata la miniatura di un allegato non ancora inviato: `what` è il suo nome.
+signal preview_requested(attachment: Dictionary, what: String)
+## L'elenco degli allegati da inviare è cambiato (aggiunto, tolto, inviato).
+signal attachments_changed()
 
 const HEADING := "Chiedi al tutor"
 const PLACEHOLDER := "Fai una domanda su Godot o su quello che vedi (Maiusc+Invio per andare a capo)"
@@ -40,6 +44,7 @@ const NO_VISION_SEND := "Il modello scelto (%s) non legge le immagini: scegline 
 const RECORDING := "Registrazione: %s s"
 const STOP := "Ferma la registrazione"
 const REMOVE := "Togli l'allegato"
+const PREVIEW_TIP := "%s. Clic per vederlo grande"
 const QUESTION_CAPTION := "LA TUA DOMANDA"
 const ATTACHED := "Allegati: %s"
 const COMPACTED_LINE := "Conversazione compattata fin qui"
@@ -286,6 +291,11 @@ func remove_attachment(index: int) -> void:
 ## La X dell'allegato `index`.
 func remove_button(index: int) -> Button:
 	return thumbs.get_child(index).get_meta("remove") as Button
+
+
+## La miniatura (cliccabile) dell'allegato `index`.
+func thumb_button(index: int) -> Button:
+	return thumbs.get_child(index).get_meta("thumb") as Button
 
 
 ## TutorProviders.reads_images del modello attivo, e il suo nome per il tooltip.
@@ -571,6 +581,7 @@ func _rebuild_thumbs() -> void:
 	for i in items.size():
 		thumbs.add_child(_thumb(items[i], i))
 	_refresh()
+	attachments_changed.emit()
 
 
 func _thumb(a: Dictionary, index: int) -> Control:
@@ -581,13 +592,15 @@ func _thumb(a: Dictionary, index: int) -> Control:
 	if kind in TutorAttachments.VIDEO_KINDS:
 		tip = tip % (a.frames as Array).size()
 	item.tooltip_text = tip
-	var pic := TextureRect.new()
-	pic.texture = a.get("thumb")
-	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var pic := Button.new()
+	pic.icon = a.get("thumb")
 	pic.custom_minimum_size = Vector2.ONE * TutorStyle.px(_p, THUMB_SIZE)
-	pic.tooltip_text = tip
+	pic.tooltip_text = PREVIEW_TIP % tip
+	pic.accessibility_name = tip
+	TutorStyle.picture_button(pic, _p)
+	pic.pressed.connect(preview_requested.emit.bind(a, tip))
 	item.add_child(pic)
+	item.set_meta("thumb", pic)
 	var x := Button.new()
 	x.text = "X"
 	x.size_flags_vertical = Control.SIZE_SHRINK_BEGIN

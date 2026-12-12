@@ -6,7 +6,7 @@ extends GutTest
 ## Tutte le icone che il plugin usa (verificate nel tema di Godot 4.5.1).
 const USED := ["Help", "GuiVisibilityHidden", "GuiVisibilityVisible", "Tools", "Reload", "Edit", "NextFrame",
 	"ImportCheck", "Add", "Info", "Close", "GuiTreeArrowRight", "GuiTreeArrowDown", "CollapseTree", "ExpandTree", "Stop",
-	"New", "History", "Remove"]
+	"New", "History", "Remove", "Play", "Pause"]
 
 
 func _fake_theme(names: Array) -> Theme:

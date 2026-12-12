@@ -193,6 +193,25 @@ static func icon_button(b: Button, names: Array, tooltip := "") -> void:
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 
+## Un'immagine cliccabile (la miniatura di un allegato): nessun riquadro a riposo, un
+## bordo sottile sotto il mouse e con il focus; l'immagine mantiene i suoi colori.
+static func picture_button(b: Button, p: Dictionary) -> void:
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for state in ["normal", "disabled"]:
+		b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	for state in ["hover", "pressed", "focus"]:
+		var s := StyleBoxFlat.new()
+		s.draw_center = false
+		s.border_color = p["accent"] if state == "focus" else p["dim"]
+		s.set_border_width_all(maxi(1, px(p, 1)))
+		b.add_theme_stylebox_override(state, s)
+	for c in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color",
+			"icon_hover_pressed_color"]:
+		b.add_theme_color_override(c, Color.WHITE)
+
+
 ## Riga «campo + pulsanti» del pannello («Crea un tutorial»).
 static func field_row(field: Control, buttons: Array) -> HBoxContainer:
 	var row := HBoxContainer.new()

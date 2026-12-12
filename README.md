@@ -366,6 +366,7 @@ README usa i nomi dei pulsanti, che sono anche i loro tooltip.
 | foglio con il più (nella finestra) | *Nuova chat* |
 | orologio con la freccia (nella finestra) | *Chat salvate*: menu per riaprirne una |
 | cestino (nella finestra) | *Elimina questa chat* (con conferma) |
+| triangolo / due barre (nell'anteprima di un video) | *Riproduci* / *Pausa* |
 | croce (su una miniatura) | *Togli l'allegato* |
 
 ## Come sono scritti i testi
@@ -522,7 +523,12 @@ subito dopo; per le catture del gioco resta dov'è.
 
 Al massimo **5 allegati** per domanda (un video conta come uno): le miniature
 compaiono sopra il campo, ognuna con una croce per toglierla, e il contatore
-`n/5`; a 5 il pulsante si disattiva. Puoi anche inviare solo gli allegati,
+`n/5`; a 5 il pulsante si disattiva. Clicca una miniatura (o selezionala con
+`Tab` e premi `Invio`) per **vederla grande** prima di inviarla: una finestra che
+non blocca nulla mostra proprio l'immagine che il modello riceverà, adattata
+alla finestra e mai ingrandita. I fotogrammi di un video scorrono in ciclo,
+con *Pausa* / *Riproduci* e un cursore. Da lì puoi anche togliere l'allegato;
+`Esc` la chiude, e si chiude da sola se l'allegato viene tolto o inviato. Puoi anche inviare solo gli allegati,
 senza testo: la domanda diventa «Cosa vedi e cosa devo fare?». Le immagini
 sono ridotte prima dell'invio (lato lungo 1568 px, 1024 per i fotogrammi dei
 video) e codificate in JPEG. Se la risposta non arriva (errore in rosso),

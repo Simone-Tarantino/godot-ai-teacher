@@ -78,6 +78,8 @@ var chats_button := MenuButton.new()
 var delete_button := Button.new()
 var compact_button := Button.new()
 var delete_dialog := ConfirmationDialog.new()
+## L'anteprima di un allegato non ancora inviato.
+var preview: TutorPreviewWindow
 ## Colori e font in uso (TutorStyle.palette()).
 var palette: Dictionary
 ## Seam per i test: () -> Array di Rect2i, gli schermi dove la finestra può stare.
@@ -181,6 +183,11 @@ func _build() -> void:
 	delete_dialog.transient = true
 	delete_dialog.confirmed.connect(_on_delete_confirmed)
 	add_child(delete_dialog)
+	preview = TutorPreviewWindow.new(palette)
+	add_child(preview)
+	ask_box.preview_requested.connect(preview.open)
+	ask_box.attachments_changed.connect(_on_attachments_changed)
+	preview.remove_requested.connect(_remove_attachment)
 	_apply_style()
 
 
@@ -207,6 +214,7 @@ func _apply_style() -> void:
 	compact_chat_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_refresh_header()
 	ask_box.apply_style(palette)
+	preview.apply_style(palette)
 
 
 ## Il tema dell'editor è cambiato (per esempio da scuro a chiaro): si rilegge.
@@ -310,6 +318,7 @@ func set_compact(on: bool, by_hand := false) -> void:
 func set_busy(busy: bool) -> void:
 	_busy = busy
 	ask_box.set_busy(busy)
+	preview.remove_button.disabled = busy
 	_refresh_header()
 
 
@@ -358,6 +367,7 @@ func hide_for_capture(on: bool) -> void:
 	if on:
 		if visible:
 			_hidden_for_capture = true
+			preview.close()
 			hide()
 		return
 	if _hidden_for_capture:
@@ -476,7 +486,29 @@ func _on_delete_confirmed() -> void:
 		_delete_id = ""
 
 
+## L'anteprima segue il suo allegato: tolto o inviato, si chiude.
+func _on_attachments_changed() -> void:
+	if _index_of(preview.attachment()) < 0:
+		preview.close()
+
+
+func _remove_attachment(a: Dictionary) -> void:
+	var i := _index_of(a)
+	if i >= 0:
+		ask_box.remove_attachment(i)
+
+
+## La posizione proprio di `a` (non di uno uguale) tra gli allegati da inviare, o -1.
+func _index_of(a: Dictionary) -> int:
+	var items := ask_box.attachments.items()
+	for i in items.size():
+		if is_same(items[i], a):
+			return i
+	return -1
+
+
 func _on_close_requested() -> void:
+	preview.close()
 	hide()
 	geometry_changed.emit()
 

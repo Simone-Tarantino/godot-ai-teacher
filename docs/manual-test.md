@@ -1016,6 +1016,19 @@ cartella della cache nessun file nuovo con le immagini.
   scegli un file PNG o JPG.».
 - [ ] **Limite di 5.** Con 5 allegati il pulsante è grigio con il tooltip
   «Hai già 5 allegati…»; la croce su una miniatura la toglie e lo riattiva.
+- [ ] **Anteprima di uno screenshot.** Clic sulla miniatura: si apre una
+  finestra con l'immagine grande e nitida, sopra la chat; l'editor e la chat
+  restano usabili. Ridimensionarla: l'immagine si adatta e non si ingrandisce
+  mai oltre il 100%. `Esc` la chiude (l'allegato resta). Lo stesso con `Tab`
+  fino alla miniatura e `Invio`. Con un'immagine piccola dal disco (per
+  esempio `icon.svg` esportata a 64 px): resta piccola, al centro.
+- [ ] **Anteprima di un video.** I fotogrammi scorrono in ciclo, due al
+  secondo, con il contatore `n/10`; *Pausa* li ferma, il cursore sceglie un
+  fotogramma (e ferma il video), *Riproduci* riparte.
+- [ ] **Anteprima che si chiude.** *Togli l'allegato* nell'anteprima: spariscono
+  miniatura e finestra. Con l'anteprima aperta: togliere quell'allegato con la
+  croce, oppure premere *Chiedi*, oppure chiudere la chat con la X → si
+  chiude. Ripetere apertura e chiusura in *Single Window Mode*.
 - [ ] **Invio con allegati** (per ogni fornitore che legge immagini, con un
   modello della tabella del README): screenshot del gioco con un errore
   visibile e la domanda `cosa vedi?`. Atteso: la risposta parla di ciò che si
