@@ -225,12 +225,58 @@ func test_a_window_opened_later_is_covered_and_nothing_is_left_behind() -> void:
 			assert_false(c is TutorEscWatcher.Ear, "no ears without a link")
 
 
+## Conta gli `Esc` premuti che nessuno ha consumato.
+class EscapeCounter extends Node:
+	var count := 0
+
+	func _unhandled_input(event: InputEvent) -> void:
+		var key := event as InputEventKey
+		if key != null and key.pressed and key.keycode == KEY_ESCAPE:
+			count += 1
+
+
 func test_without_a_link_escape_is_not_consumed() -> void:
-	line.grab_focus()
+	var counter := EscapeCounter.new()
+	add_child_autofree(counter)
+	get_tree().root.gui_release_focus()  # un campo a fuoco prenderebbe Esc per sé
 	await wait_process_frames(2)
 	_escape()
-	assert_false(get_tree().root.is_input_handled())
+	assert_eq(counter.count, 1, "goes on to the editor")
 	assert_eq(dock.link_off, [])
+	hl.show_link("scene_dock")
+	await wait_process_frames(2)
+	_escape()
+	assert_eq(counter.count, 1, "with a link it is consumed")
+	await wait_process_frames(2)
+	_escape()
+	assert_eq(counter.count, 2, "and then it passes again")
+
+
+func _ears(w: Window) -> int:
+	return w.get_children(true).filter(func(c: Node) -> bool: return c is TutorEscWatcher.Ear).size()
+
+
+func test_a_window_that_leaves_the_tree_and_comes_back_has_one_ear() -> void:
+	var d := AcceptDialog.new()
+	autofree(d)
+	add_child(d)
+	d.popup(Rect2i(300, 300, 400, 300))
+	hl.show_link("scene_dock")
+	await wait_process_frames(2)
+	assert_eq(_ears(d), 1)
+	remove_child(d)
+	await wait_process_frames(2)
+	assert_eq(_ears(d), 0, "taken away with the window out of the tree")
+	assert_true(d.dialog_close_on_escape)
+	add_child(d)
+	d.popup(Rect2i(300, 300, 400, 300))
+	await wait_process_frames(2)
+	assert_eq(_ears(d), 1)
+	assert_false(d.dialog_close_on_escape)
+	_escape()
+	await wait_process_frames(2)
+	assert_eq(_ears(d), 0, "no orphan ear")
+	assert_true(d.dialog_close_on_escape)
 
 
 func test_two_holders_of_a_dialog_in_any_order() -> void:

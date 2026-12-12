@@ -61,6 +61,7 @@ func sync() -> void:
 	var heard := {}
 	for i in range(_ears.size() - 1, -1, -1):
 		if not is_instance_valid(_ears[i]) or not _ears[i].is_inside_tree():
+			_drop(_ears[i])  # La sua finestra è uscita dall'albero: al rientro ne riceve uno nuovo.
 			_ears.remove_at(i)
 			continue
 		heard[_ears[i].get_parent()] = true
@@ -83,11 +84,17 @@ func _listen(win: Window) -> void:
 
 func _drop_all() -> void:
 	for ear in _ears:
-		if is_instance_valid(ear):
-			if ear.is_inside_tree():
-				ear.get_parent().remove_child(ear)
-			ear.queue_free()
+		_drop(ear)
 	_ears.clear()
+
+
+## `ear` non è tipizzato: può essere già stato liberato con la sua finestra.
+static func _drop(ear) -> void:
+	if not is_instance_valid(ear):
+		return
+	if ear.get_parent() != null:
+		ear.get_parent().remove_child(ear)
+	ear.queue_free()
 
 
 ## Le finestre visibili: la principale, quelle del sistema e quelle incorporate (Single
