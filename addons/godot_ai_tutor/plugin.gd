@@ -1,8 +1,8 @@
 @tool
 extends EditorPlugin
 ## Radice di composizione: crea le parti e collega i segnali. Le decisioni su
-## consenso, API key e *Riprova* stanno in TutorFlow. Non scrive scene né
-## script: nel progetto scrive l'avanzamento, tramite il motore, le chat di
+## consenso, API key e *Riprova* stanno in TutorFlow. I documenti esportati vanno dove
+## sceglie la persona (TutorExporter). Non scrive scene né script: nel progetto scrive l'avanzamento, tramite il motore, le chat di
 ## «Chiedi al tutor» in `.godot_ai_tutor/chats/` (ChatStore, mai immagini), e la riga
 ## dell'autoload TutorGameProbe in project.godot (aggiunta se manca, tolta
 ## quando il plugin viene disattivato: serve a catturare il gioco per gli
@@ -38,6 +38,9 @@ var _capture: TutorCapture
 var _crop_window: TutorCropWindow
 var _debugger: TutorDebugger
 var _file_dialog: EditorFileDialog
+## «Esporta»: la finestra di salvataggio e chi scrive il documento.
+var _export_dialog: EditorFileDialog
+var _exporter: TutorExporter
 
 
 func _enter_tree() -> void:
@@ -101,6 +104,7 @@ func _build_tutor() -> void:
 	_explore.setup(_catalog, TutorAI.new(_client), _tutor_overlay, keep, _flow.ask, _highlights.pause,
 		_highlights.resume)
 	_build_question()
+	_build_export()
 
 	_engine.busy_changed.connect(_dock.set_busy)
 	_engine.outline_changed.connect(_on_outline_changed)
@@ -149,6 +153,22 @@ func _build_tutor() -> void:
 	_timer.timeout.connect(_on_tick)
 	add_child(_timer)
 	_timer.start()
+
+
+## *Esporta* del passo o del tutorial: nessuna chiamata al modello.
+func _build_export() -> void:
+	_export_dialog = EditorFileDialog.new()
+	_export_dialog.file_mode = EditorFileDialog.FILE_MODE_SAVE_FILE
+	_export_dialog.access = EditorFileDialog.ACCESS_FILESYSTEM
+	_export_dialog.transient_to_focused = true  # Il pannello può essere staccato in una sua finestra.
+	_export_dialog.filters = PackedStringArray(TutorExporter.FILTERS)
+	EditorInterface.get_base_control().add_child(_export_dialog)
+	_exporter = TutorExporter.new()
+	_exporter.setup(_export_dialog)
+	_export_dialog.file_selected.connect(_exporter.save)
+	_exporter.exported.connect(_dock.show_exported)
+	_exporter.failed.connect(_dock.show_export_error)
+	_dock.export_requested.connect(_exporter.open)
 
 
 ## «Chiedi al tutor»: una chat (TutorQuestion); ogni domanda passa dal cancello
@@ -288,12 +308,14 @@ func _free_tutor() -> void:
 		remove_debugger_plugin(_debugger)
 		_debugger.capture = null
 	_debugger = null
-	for n in [_crop_window, _capture, _file_dialog]:
+	for n in [_crop_window, _capture, _file_dialog, _export_dialog]:
 		if is_instance_valid(n):
 			n.free()
 	_crop_window = null
 	_capture = null
 	_file_dialog = null
+	_export_dialog = null
+	_exporter = null
 	_question = null
 	for n in [_timer, _runner]:
 		if is_instance_valid(n):

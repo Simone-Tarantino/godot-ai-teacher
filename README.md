@@ -60,6 +60,9 @@ Nel progetto scrive solo tre cose:
   cartella `addons/godot_ai_tutor`: altrimenti in `project.godot` resta un
   autoload che punta a un file che non c'è più e il gioco dà errore all'avvio.
 
+I documenti di [Esportare un passo o il tutorial](#esportare-un-passo-o-il-tutorial)
+si scrivono solo quando lo chiedi e dove scegli tu.
+
 Fuori dal progetto tiene una cache delle risposte del modello (vedi
 [Cache delle risposte](#cache-delle-risposte)).
 
@@ -359,6 +362,7 @@ README usa i nomi dei pulsanti, che sono anche i loro tooltip.
 | matita | *Rigenera con un commento* |
 | triangolo con barra (avanti di un passo) | *Salta passo* |
 | freccia a sinistra / a destra (in alto nella scheda) | *Passo precedente* / *Passo successivo*: rivedere i passi chiusi |
+| dischetto | *Esporta*: nella scheda quel passo, nel Percorso tutto il tutorial |
 | «i» in un cerchio | *Approfondisci* (fumetto) |
 | croce | *Chiudi* (fumetto) |
 | freccia a destra / in giù accanto a «Passi» | *Mostra tutti i passi* / *Nascondi i passi* |
@@ -650,6 +654,27 @@ chiude da solo, la revisione resta aperta e la scheda lo dice. I passi futuri
 non si aprono. Un passo chiuso prima di essere preparato mostra solo titolo e
 «Cosa impari». A tutorial finito i passi restano consultabili finché non
 ne crei un altro o chiudi Godot.
+
+### Esportare un passo o il tutorial
+
+Il dischetto in alto nella scheda esporta il passo che stai guardando, corrente
+o rivisto; quello accanto a «PERCORSO» esporta tutto il tutorial, anche finito.
+Si apre la finestra di salvataggio con un nome preso dal titolo e due formati:
+
+- **Markdown** (`.md`), il formato predefinito;
+- **HTML** (`.html`): un file unico, da aprire nel browser e, da lì, stampare o
+  salvare in PDF. Non carica nulla da Internet.
+
+Il documento contiene titolo, stato, «Cosa impari», «Perché», «Cosa fare»
+numerato, per i passi di codice script, scopo e concetti, e «Dove guardare».
+Quello del tutorial ha anche la richiesta iniziale, l'indice e tutti i passi; di
+quelli futuri ci sono titolo, «Cosa impari» e «Passo non ancora preparato». Le
+soluzioni non ci sono mai: il plugin non le salva. Esportare non chiama il
+modello. Se il file non si può scrivere, il pannello dice perché.
+
+L'estensione la mette il formato scelto nella finestra. Con *All Files* e un nome
+senza `.md` o `.html` si scrive un `.md`; se quel file c'è già non viene
+sostituito e il pannello lo dice.
 
 ## Limiti noti
 

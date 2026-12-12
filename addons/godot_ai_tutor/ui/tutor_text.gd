@@ -41,7 +41,7 @@ static func to_bbcode(text: String, links := {}) -> String:
 	var blank := false
 	for raw in lines:
 		var line := raw.strip_edges()
-		var item := _bullet_text(line)
+		var item := bullet_text(line)
 		if item != "":
 			items.append(_inline(item, links))
 			continue
@@ -138,7 +138,8 @@ static func _points(data: Dictionary) -> Array[String]:
 	return out
 
 
-static func _bullet_text(line: String) -> String:
+## Il testo di una riga che comincia con "- " o "• ", altrimenti "".
+static func bullet_text(line: String) -> String:
 	for b in _BULLETS:
 		if line.begins_with(b) and line.substr(b.length()).strip_edges() != "":
 			return line.substr(b.length()).strip_edges()
@@ -158,19 +159,32 @@ static func _inline(line: String, links := {}) -> String:
 	var safe := escape(line)
 	if not links.is_empty():
 		safe = _links(safe, links)
-	var parts := safe.split("**")
-	if parts.size() < 3:
-		return "**".join(parts)
-	var out := parts[0]
+	var out := ""
+	for run in bold_runs(safe):
+		out += "[b]%s[/b]" % run.text if run.bold else run.text
+	return out
+
+
+## Una riga divisa in tratti `{"text", "bold"}`: le coppie di `**` sono grassetto, un
+## `**` spaiato o una coppia vuota restano scritti come sono.
+static func bold_runs(line: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var parts := line.split("**")
+	var plain := parts[0]
 	var i := 1
 	while i < parts.size():
 		if i + 1 < parts.size() and parts[i].strip_edges() != "":
-			out += "[b]%s[/b]%s" % [parts[i], parts[i + 1]]
+			if plain != "":
+				out.append({"text": plain, "bold": false})
+			out.append({"text": parts[i], "bold": true})
+			plain = parts[i + 1]
 		elif i + 1 < parts.size():
-			out += "**%s**%s" % [parts[i], parts[i + 1]]
+			plain += "**%s**%s" % [parts[i], parts[i + 1]]
 		else:
-			out += "**" + parts[i]
+			plain += "**" + parts[i]
 		i += 2
+	if plain != "":
+		out.append({"text": plain, "bold": false})
 	return out
 
 

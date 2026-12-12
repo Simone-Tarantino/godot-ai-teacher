@@ -34,6 +34,9 @@ const REGEN_TOOLTIP := "Rigenera con un commento"
 const REGEN_FALLBACK := "Rigenera"
 ## Icone dell'editor per «Rigenera con un commento» (la matita: riscrivere), in ordine di preferenza.
 const REGEN_ICONS := ["Edit"]
+## Pulsanti che salvano un passo o il tutorial in un file.
+const EXPORT_TEXT := "Esporta"
+const EXPORT_ICONS := ["Save"]
 ## Lato minimo di un pulsante solo icona (moltiplicato per la scala dell'editor).
 const ICON_SIZE := 28.0
 ## Il testo originale di un pulsante a icona (tooltip e testo di ripiego).

@@ -8,6 +8,8 @@ extends VBoxContainer
 
 ## Un passo chiuso dell'elenco è stato scelto.
 signal step_selected(index: int)
+## *Esporta*: tutto il tutorial.
+signal export_requested()
 
 const CAPTION := "PERCORSO"
 const PROGRESS := "Passo %d di %d"
@@ -25,6 +27,7 @@ const SKIPPED_MARK := "–"
 const STATUS_NOTES := {"done_differently": " (fatto diversamente)", "skipped": " (saltato)", "seen": " (visto)"}
 
 var caption := Label.new()
+var export_button := Button.new()
 var title := Label.new()
 var progress_label := Label.new()
 var progress_bar := ProgressBar.new()
@@ -42,7 +45,14 @@ func _init(p := {}) -> void:
 	for l in [caption, title, progress_label]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = 1
-		add_child(l)
+	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	export_button.text = TutorStyle.EXPORT_TEXT
+	export_button.pressed.connect(export_requested.emit)
+	var head := HBoxContainer.new()
+	head.add_child(caption)
+	head.add_child(export_button)
+	for w in [head, title, progress_label]:
+		add_child(w)
 	progress_bar.show_percentage = false
 	progress_bar.step = 1.0
 	add_child(progress_bar)
@@ -59,6 +69,7 @@ func apply_style(p: Dictionary) -> void:
 	_p = p
 	TutorStyle.label(caption, p, "caption")
 	TutorStyle.label(title, p, "title")
+	TutorStyle.icon_button(export_button, TutorStyle.EXPORT_ICONS, "Esporta tutto il tutorial in un file")
 	TutorStyle.label(progress_label, p, "dim")
 	if _state != null:
 		show_state(_state)

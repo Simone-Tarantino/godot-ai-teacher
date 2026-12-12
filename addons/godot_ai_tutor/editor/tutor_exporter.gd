@@ -1,0 +1,64 @@
+@tool
+class_name TutorExporter
+extends RefCounted
+## Esporta un passo o tutto il tutorial in un file scelto dalla persona: propone il nome,
+## poi scrive il documento di TutorialDocument. Non chiama mai il modello.
+
+signal exported(path: String)
+signal failed(message: String)
+
+const MSG_WRITE := "Non riesco a scrivere %s (%s). Prova un'altra cartella."
+const MSG_EXISTS := "%s esiste già: non l'ho sostituito. Esporta di nuovo e scegli un altro nome."
+const TITLE_STEP := "Esporta il passo"
+const TITLE_TUTORIAL := "Esporta il tutorial"
+const FILTERS := ["*.md ; Markdown", "*.html ; HTML"]
+
+# EditorFileDialog, o nei test un oggetto con `title`, `current_file` e popup_file_dialog().
+var _dialog
+var _state: TutorialState
+var _index := -1
+
+
+func setup(dialog) -> void:
+	_dialog = dialog
+
+
+## `index` -1 = tutto il tutorial. Si esporta lo stato di adesso, anche se il tutorial va
+## avanti mentre la finestra di salvataggio è aperta.
+func open(state: TutorialState, index: int) -> void:
+	_state = TutorialState.from_dict(state.to_dict())
+	_index = index
+	_dialog.title = TITLE_TUTORIAL if index < 0 else TITLE_STEP
+	_dialog.current_file = TutorialDocument.file_name(state, index) + "." + TutorialDocument.MARKDOWN
+	_dialog.popup_file_dialog()
+
+
+## La finestra aggiunge da sé l'estensione del filtro scelto; con «All Files» il nome può
+## arrivare senza, o con un'altra: vale `.md`. Quel nome la persona non l'ha
+## confermato, quindi un file che c'è già non si sovrascrive.
+func save(path: String) -> void:
+	if _state == null:
+		return
+	var format := TutorialDocument.format_of(path)
+	if format == "":
+		format = TutorialDocument.MARKDOWN
+		path += "." + format
+		if FileAccess.file_exists(path):
+			failed.emit(MSG_EXISTS % path)
+			return
+	var err := _write(path, TutorialDocument.build(_state, _index, format))
+	if err != OK:
+		failed.emit(MSG_WRITE % [path, error_string(err)])
+		return
+	exported.emit(path)
+
+
+static func _write(path: String, text: String) -> Error:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return FileAccess.get_open_error()
+	file.store_string(text)
+	file.flush()
+	var err := file.get_error()
+	file.close()
+	return err

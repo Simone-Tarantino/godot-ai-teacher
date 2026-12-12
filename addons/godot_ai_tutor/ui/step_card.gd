@@ -21,11 +21,11 @@ const ICONS := {"skip": ["NextFrame"], "detail_retry": ["Reload"]}
 ## Ruolo di ogni pulsante: primary (azione principale, d'accento), secondary, least (piatto).
 const ROLES := {"verify": "primary", "observed": "primary", "different": "secondary", "hint": "secondary",
 	"solution": "secondary", "skip": "least"}
-const WHY := "Perché"
-const OLD_SECTION := "Spiegazione"
-const TODO := "Cosa fare"
-const CODE := "Codice da scrivere"
-const WHERE := "Dove guardare"
+const WHY := TutorialDocument.WHY
+const OLD_SECTION := TutorialDocument.OLD_SECTION
+const TODO := TutorialDocument.TODO
+const CODE := TutorialDocument.CODE
+const WHERE := TutorialDocument.WHERE
 const LEARN := "Cosa impari: %s"
 const CAPTION := "PASSO %d DI %d"
 const REVIEW := "Stai rivedendo un passo passato. Stato: %s."
@@ -40,6 +40,8 @@ var caption := Label.new()
 var nav_row := HBoxContainer.new()
 var prev_button := Button.new()
 var next_button := Button.new()
+## Esporta il passo mostrato (corrente o rivisto).
+var export_button := Button.new()
 ## Solo per un passo rivisto: che è passato e com'è finito, cosa è successo intanto, il ritorno.
 var review_box := VBoxContainer.new()
 var review_label := Label.new()
@@ -90,7 +92,8 @@ func _init(p := {}) -> void:
 	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	prev_button.text = "Precedente"
 	next_button.text = "Successivo"
-	for w in [caption, prev_button, next_button]:
+	export_button.text = TutorStyle.EXPORT_TEXT
+	for w in [caption, prev_button, next_button, export_button]:
 		nav_row.add_child(w)
 	back_button.text = BACK
 	back_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -152,6 +155,7 @@ func apply_style(p: Dictionary) -> void:
 	TutorStyle.label(review_note, p, "body")
 	TutorStyle.icon_button(prev_button, ["Back"], "Passo precedente")
 	TutorStyle.icon_button(next_button, ["Forward"], "Passo successivo")
+	TutorStyle.icon_button(export_button, TutorStyle.EXPORT_ICONS, "Esporta questo passo in un file")
 	TutorStyle.label(caption, p, "caption")
 	TutorStyle.label(title, p, "title")
 	TutorStyle.label(learn, p, "caption")

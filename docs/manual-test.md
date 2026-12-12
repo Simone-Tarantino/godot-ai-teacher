@@ -435,6 +435,18 @@ Windows.
   accendere e spegnere *Cos'è questo?*, poi cliccare un riferimento nella chat
   e chiuderlo con `Esc`: l'evidenziazione del passo non ricompare finché non si
   torna al passo corrente.
+- [ ] **Esportare un passo.** Il dischetto nella scheda (corrente e poi
+  rivista): la finestra di salvataggio si apre sopra l'editor con «Passo n -
+  titolo.md»; cambiando il filtro in HTML l'estensione cambia. Salvare in
+  entrambi i formati: il pannello dice dove. Aprire l'`.html` nel browser:
+  accenti giusti, numeri e grassetto a posto; l'anteprima di stampa (PDF) è
+  leggibile e non lascia titoli soli in fondo alla pagina.
+- [ ] **Esportare il tutorial.** Il dischetto accanto a «PERCORSO», a metà
+  tutorial e a tutorial finito: indice con collegamenti (HTML), tutti i passi,
+  quelli futuri con «Passo non ancora preparato», nessuna soluzione.
+- [ ] **Esportazione che non riesce.** Salvare in una cartella senza permesso di
+  scrittura: errore in rosso, senza *Riprova*. Salvare sopra un file esistente:
+  Godot chiede conferma. Annullare la finestra: non succede nulla.
 - [ ] **A tutorial finito** i passi si aprono ancora dall'elenco; creando un
   tutorial nuovo la revisione si chiude da sola.
 - [ ] **Contrasto sul tema scuro e su quello chiaro.** Con il tema

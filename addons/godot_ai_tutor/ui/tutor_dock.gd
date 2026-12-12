@@ -31,6 +31,8 @@ signal ask_window_requested()
 signal stop_recording_requested()
 ## Si è aperta (true) o chiusa (false) la revisione di un passo passato.
 signal review_changed(on: bool)
+## Salvare in un file il passo `index` di `state` (solo letto), o tutto il tutorial (-1).
+signal export_requested(state: TutorialState, index: int)
 
 const VERSION_WARNING := "Plugin provato con Godot 4.5: alcune evidenziazioni potrebbero mancare."
 const LANGUAGE_WARNING := "L'editor non è in inglese: alcune evidenziazioni potrebbero mancare e le spiegazioni usano i nomi inglesi dell'interfaccia."
@@ -47,6 +49,7 @@ const FINISHED := "Tutorial completato! Puoi scrivere una nuova richiesta."
 const CLOSED_MEANWHILE := "Intanto il passo corrente «%s» si è chiuso (%s)."
 const NEXT_MEANWHILE := " Adesso sei al passo %d."
 const FINISHED_MEANWHILE := " Il tutorial è completato."
+const EXPORTED := "Esportato in %s"
 const BUSY := "Attendi la risposta…"
 const REQUEST_PLACEHOLDER := "Cosa vuoi imparare a fare? Es.: un personaggio 2D che muovo con le frecce"
 const KIND_BUTTONS := TutorStepCard.KIND_BUTTONS
@@ -99,6 +102,8 @@ var solution_view: RichTextLabel
 var palette: Dictionary
 var message_label := Label.new()
 var error_label := Label.new()
+## L'esito di un'esportazione: a parte, perché *Riprova* riguarda il motore.
+var export_label := Label.new()
 var busy_label := Label.new()
 ## "Cos'è questo?": un pulsante a interruttore (icona del punto di domanda, premuto quando è attivo).
 var explore_switch := Button.new()
@@ -197,11 +202,12 @@ func _init() -> void:
 	_buttons["outline_toggle"] = outline_box.toggle
 	_content.add_child(outline_box)
 	outline_box.step_selected.connect(func(i: int) -> void: open_review(i, review_card.back_button))
+	outline_box.export_requested.connect(_on_export.bind(-1))
 	_build_card()
 	_content.add_child(card)
 	_content.add_child(review_card)
 
-	for w in [message_label, error_label, busy_label]:
+	for w in [export_label, message_label, error_label, busy_label]:
 		_wrap(w)
 		_content.add_child(w)
 	busy_label.text = BUSY
@@ -232,6 +238,8 @@ func _build_card() -> void:
 	review_card.prev_button.pressed.connect(func() -> void: open_review(_review - 1, review_card.prev_button))
 	review_card.next_button.pressed.connect(_on_review_next)
 	review_card.back_button.pressed.connect(_on_review_back)
+	card.export_button.pressed.connect(func() -> void: _on_export(_state.current))
+	review_card.export_button.pressed.connect(func() -> void: _on_export(_review))
 
 
 ## Colori e font dal tema dell'editor (o di ripiego): vedi TutorStyle.
@@ -395,6 +403,7 @@ func set_busy(busy: bool) -> void:
 	if busy:
 		_set_message(error_label, "")
 		_set_message(message_label, "")
+		_set_message(export_label, "")
 		if not _keep_feedback:
 			card.clear_feedback()
 		_buttons.retry.visible = false
@@ -425,6 +434,17 @@ func show_notice(text: String) -> void:
 func show_error(message: String) -> void:
 	_set_message(error_label, message)
 	_buttons.retry.visible = true
+
+
+## Esito di un'esportazione: il percorso del file scritto.
+func show_exported(path: String) -> void:
+	TutorStyle.label(export_label, palette, "dim")
+	_set_message(export_label, EXPORTED % path)
+
+
+func show_export_error(message: String) -> void:
+	export_label.add_theme_color_override("font_color", palette.error)
+	_set_message(export_label, message)
 
 
 func show_hint(level: int, text: String) -> void:
@@ -578,6 +598,13 @@ func _on_review_back() -> void:
 		card.prev_button.grab_focus()
 
 
+func _on_export(index: int) -> void:
+	if _state == null:
+		return
+	_set_message(export_label, "")
+	export_requested.emit(_state, index)
+
+
 func _on_create_pressed() -> void:
 	if _busy or request_field.text.strip_edges() == "":
 		return
@@ -726,5 +753,6 @@ func _reset_view() -> void:
 	_refresh_cards()
 	_set_message(message_label, "")
 	_set_message(error_label, "")
+	_set_message(export_label, "")
 	_buttons.retry.visible = false
 	busy_label.visible = _busy
