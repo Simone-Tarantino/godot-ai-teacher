@@ -140,6 +140,25 @@ func test_describe_names_each_image_in_order():
 	assert_eq(TutorAttachments.describe([]), "")
 
 
+func test_a_part_is_cut_before_the_reduction_and_the_model_is_told() -> void:
+	var img := _image(3200, 1800)
+	img.fill_rect(Rect2i(1000, 500, 1600, 800), Color.RED)
+	var a := TutorAttachments.make_part("editor_shot", img, Rect2i(1000, 500, 1600, 800))
+	assert_eq(a.kind, "editor_shot")
+	assert_true(a.part)
+	var out := _decoded(a.frames[0])
+	assert_eq(out.get_size(), Vector2i(1568, 784), "cut at full resolution, then reduced")
+	assert_gt(out.get_pixel(5, 5).r, 0.9)
+	assert_lt(out.get_pixel(1560, 780).g, 0.1)
+	var small := TutorAttachments.make_part("game_shot", img, Rect2i(0, 0, 100, 60))
+	assert_eq(_decoded(small.frames[0]).get_size(), Vector2i(100, 60), "never enlarged")
+	var text := TutorAttachments.describe([a, small, _shot("editor_shot")])
+	assert_string_contains(text, "Immagine 1: screenshot dell'editor di Godot (solo una parte, ritagliata dalla persona: il resto non si vede).")
+	assert_string_contains(text, "Immagine 2: screenshot del gioco in esecuzione (solo una parte")
+	assert_string_contains(text, "Immagine 3: screenshot dell'editor di Godot.")
+	assert_eq(TutorAttachments.make_part("editor_shot", img, Rect2i(4000, 0, 50, 50)), {}, "outside the image")
+
+
 func test_one_frame_video_is_still_described_as_a_video():
 	var frames: Array[Image] = [_image(10, 10)]
 	var text := TutorAttachments.describe([TutorAttachments.make("editor_video", frames)])

@@ -6,6 +6,11 @@ extends Node
 ## esecuzione (attraverso l'autoload TutorGameProbe e il canale del debugger,
 ## vedi TutorDebugger), immagini dal disco. Una cattura alla volta.
 ##
+## «Parte dell'editor…» e «Parte del gioco…» catturano allo stesso modo
+## l'immagine intera, a piena risoluzione, e poi aspettano che la persona ne
+## scelga una parte: `region_requested` chiede la scelta, `choose_region` o
+## `cancel_region` la concludono.
+##
 ## Ogni cattura riuscita diventa un allegato (TutorAttachments.make) emesso con
 ## `captured`; chi lo riceve decide se c'è posto. Le immagini restano in
 ## memoria: niente viene scritto su disco.
@@ -16,10 +21,12 @@ signal failed(message: String)
 signal recording_changed(kind: String, seconds: float)
 ## Il gioco con lo script del tutor è partito o si è fermato.
 signal game_changed(ready: bool)
-## Una cattura dell'editor (screenshot, o video dall'inizio alla fine) comincia
-## (true) o finisce (false): la finestra di «Chiedi al tutor» si toglie di mezzo.
+## Una cattura dell'editor (screenshot, o video dall'inizio alla fine) o la scelta
+## di una parte dell'immagine, anche del gioco, comincia (true) o finisce (false): la finestra di «Chiedi al tutor» si toglie di mezzo.
 ## Emesso prima del ridisegno che precede il primo fotogramma.
 signal editor_capturing(on: bool)
+## L'immagine intera da cui la persona sceglie la parte da allegare.
+signal region_requested(image: Image)
 
 const MSG_NO_EDITOR_IMAGE := "Non riesco a catturare l'immagine dell'editor."
 const MSG_NO_GAME := "Il gioco non è in esecuzione dall'editor."
@@ -31,6 +38,11 @@ const MSG_BAD_FILE := "Non riesco a leggere questa immagine: scegli un file PNG 
 const FILE_EXTENSIONS := ["png", "jpg", "jpeg"]
 ## Prefisso dei messaggi del debugger, lo stesso dello script nel gioco (runtime/tutor_game_probe.gd).
 const CAPTURE := "tutor_probe"
+## Per una parte del gioco si chiede l'immagine intera: il lato massimo di un'immagine in
+## Godot, e una qualità più alta perché il ritaglio sarà codificato di nuovo. Se il JPEG
+## non sta in un messaggio del debugger lo riduce lo script nel gioco.
+const PART_SIDE := Image.MAX_WIDTH
+const PART_QUALITY := 0.95
 
 ## Seam per i test: editor_image() -> Image o null (anche awaitable); send_to_game(name, data) -> bool.
 var editor_image: Callable = _editor_viewport_image
@@ -60,6 +72,11 @@ var _tick_timer := Timer.new()
 var _drawn := false
 var _timeout_timer := Timer.new()
 var _editor_capture := false
+# La richiesta al gioco in corso è per una parte dell'immagine.
+var _want_part := false
+# L'immagine da cui si sta scegliendo una parte (null = nessuna) e il tipo dell'allegato.
+var _region_image: Image = null
+var _region_kind := ""
 
 
 func _init() -> void:
@@ -71,9 +88,9 @@ func _init() -> void:
 	add_child(_timeout_timer)
 
 
-## Una cattura è in corso (registrazione o attesa di un'immagine).
+## Una cattura è in corso (registrazione, attesa di un'immagine o scelta di una parte).
 func is_waiting() -> bool:
-	return recording != "" or _pending != "" or _grabbing
+	return recording != "" or _pending != "" or _grabbing or _region_image != null
 
 
 ## Si sta aspettando un'immagine dell'editor.
@@ -94,6 +111,20 @@ func editor_shot() -> void:
 		failed.emit(MSG_NO_EDITOR_IMAGE)
 		return
 	_emit_attachment("editor_shot", [img], MSG_NO_EDITOR_IMAGE)
+
+
+## Una parte dell'editor: la finestra di «Chiedi al tutor» resta nascosta fino alla
+## scelta (o all'annullamento).
+func editor_part() -> void:
+	if is_waiting():
+		return
+	_set_editor_capture(true)
+	var img: Variant = await _grab()
+	if img == null:
+		_set_editor_capture(false)
+		failed.emit(MSG_NO_EDITOR_IMAGE)
+		return
+	_ask_region("editor_shot", img)
 
 
 func start_editor_video() -> void:
@@ -156,8 +187,15 @@ func game_stopped() -> void:
 func game_shot() -> void:
 	if is_waiting():
 		return
-	if not _ask_game("shot", [TutorAttachments.SHOT_SIDE], game_timeout):
+	_want_part = false
+	_ask_game("shot", [TutorAttachments.SHOT_SIDE], game_timeout)
+
+
+func game_part() -> void:
+	if is_waiting():
 		return
+	_want_part = true
+	_ask_game("shot", [PART_SIDE, PART_QUALITY], game_timeout)
 
 
 func start_game_video() -> void:
@@ -190,10 +228,36 @@ func on_game_message(name: String, data: Array) -> void:
 				_timeout_timer.stop()
 				if _frames.is_empty():
 					failed.emit(MSG_GAME_NO_IMAGE)
+				elif _want_part:
+					_ask_game_region(_frames[0])
 				else:
 					_emit_attachment("game_shot", [_frames[0]], MSG_GAME_NO_IMAGE)
 			elif _pending == "video":
 				_finish_video()
+
+
+# --- Una parte dell'immagine ---
+
+
+## La parte scelta (in pixel dell'immagine di `region_requested`) diventa l'allegato.
+func choose_region(rect: Rect2i) -> void:
+	if _region_image == null:
+		return
+	var a := TutorAttachments.make_part(_region_kind, _region_image, rect)
+	var error := MSG_NO_EDITOR_IMAGE if _region_kind == "editor_shot" else MSG_GAME_NO_IMAGE
+	cancel_region()
+	if a.is_empty():
+		failed.emit(error)
+	else:
+		captured.emit(a)
+
+
+## Nessuna scelta: non si allega nulla e non è un errore.
+func cancel_region() -> void:
+	if _region_image == null:
+		return
+	_region_image = null
+	_set_editor_capture(false)
 
 
 # --- Disco ---
@@ -227,6 +291,22 @@ func _ask_game(what: String, args: Array, timeout: float) -> bool:
 	if is_inside_tree():
 		_timeout_timer.start(timeout)
 	return true
+
+
+func _ask_region(kind: String, img: Image) -> void:
+	_region_kind = kind
+	_region_image = img
+	region_requested.emit(img)
+
+
+func _ask_game_region(jpg: PackedByteArray) -> void:
+	_frames = []
+	var img := Image.new()
+	if img.load_jpg_from_buffer(jpg) != OK or img.is_empty():
+		failed.emit(MSG_GAME_NO_IMAGE)
+		return
+	_set_editor_capture(true)
+	_ask_region("game_shot", img)
 
 
 func _on_timeout() -> void:

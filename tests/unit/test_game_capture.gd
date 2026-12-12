@@ -111,6 +111,33 @@ func test_probe_without_an_image_sends_done_only():
 	assert_eq(sent.names(), [PROBE.CAPTURE + ":done"])
 
 
+func test_probe_shot_at_full_resolution_for_a_part():
+	var sent := Sent.new()
+	var p := _probe(sent, _image(3000, 1500))
+	p.on_message("shot", [4, TutorCapture.PART_SIDE, TutorCapture.PART_QUALITY])
+	await wait_until(func() -> bool: return sent.messages.size() == 2, 1)
+	assert_eq(_size_of(sent.messages[0][1][2]), Vector2i(3000, 1500))
+
+
+func test_probe_image_always_fits_in_a_debugger_message():
+	assert_lt(PROBE.MAX_BYTES, 8 * 1024 * 1024)
+	var noise := Image.create(600, 400, false, Image.FORMAT_RGB8)
+	seed(1)
+	for y in 400:
+		for x in 600:
+			noise.set_pixel(x, y, Color(randf(), randf(), randf()))
+	var full := noise.save_jpg_to_buffer(0.95).size()
+	var same: PackedByteArray = PROBE.encode(noise, 9999, 0.95, Image.INTERPOLATE_LANCZOS)
+	assert_eq(same.size(), full, "small enough: untouched")
+	var limit := noise.save_jpg_to_buffer(PROBE.QUALITY).size() + 10
+	var lighter: PackedByteArray = PROBE.encode(noise, 9999, 0.95, Image.INTERPOLATE_LANCZOS, limit)
+	assert_lte(lighter.size(), limit)
+	assert_eq(_size_of(lighter), Vector2i(600, 400), "quality goes first")
+	var smaller: PackedByteArray = PROBE.encode(noise, 9999, 0.95, Image.INTERPOLATE_LANCZOS, limit / 2)
+	assert_lte(smaller.size(), limit / 2)
+	assert_lt(_size_of(smaller).x, 600)
+
+
 # --- TutorCapture: editor ---
 
 
@@ -387,6 +414,72 @@ func test_one_capture_at_a_time():
 	_cap.game_shot()
 	assert_signal_not_emitted(_cap, "captured")
 	assert_eq(_channel.messages.size(), 1)
+
+
+# --- Una parte dell'immagine ---
+
+
+func _region_image() -> Image:
+	var params: Variant = get_signal_parameters(_cap, "region_requested")
+	return params[0] if params is Array else null
+
+
+func test_editor_part_asks_which_part_of_the_full_image():
+	await _cap.editor_part()
+	assert_signal_not_emitted(_cap, "captured")
+	assert_eq(_region_image().get_size(), Vector2i(3200, 1800), "full resolution")
+	assert_signal_emitted_with_parameters(_cap, "editor_capturing", [true])
+	assert_signal_emit_count(_cap, "editor_capturing", 1, "the chat stays hidden while choosing")
+	assert_true(_cap.is_waiting(), "no other capture meanwhile")
+	_cap.choose_region(Rect2i(100, 100, 400, 200))
+	assert_signal_emitted_with_parameters(_cap, "editor_capturing", [false])
+	var a := _captured()
+	assert_eq(a.kind, "editor_shot")
+	assert_true(a.part)
+	assert_eq(_size_of(Marshalls.base64_to_raw(a.frames[0])), Vector2i(400, 200))
+	assert_false(_cap.is_waiting())
+
+
+func test_canceling_a_part_attaches_nothing_and_is_no_error():
+	await _cap.editor_part()
+	_cap.cancel_region()
+	assert_signal_emitted_with_parameters(_cap, "editor_capturing", [false])
+	assert_signal_not_emitted(_cap, "captured")
+	assert_signal_not_emitted(_cap, "failed")
+	assert_false(_cap.is_waiting())
+	_cap.choose_region(Rect2i(0, 0, 50, 50))
+	assert_signal_not_emitted(_cap, "captured", "too late")
+
+
+func test_editor_part_without_an_image_fails_and_the_chat_comes_back():
+	_editor_img = null
+	await _cap.editor_part()
+	assert_signal_not_emitted(_cap, "region_requested")
+	assert_signal_emitted_with_parameters(_cap, "failed", [TutorCapture.MSG_NO_EDITOR_IMAGE])
+	assert_signal_emitted_with_parameters(_cap, "editor_capturing", [false])
+
+
+func test_game_part_asks_the_game_for_the_full_image():
+	_start_game()
+	_cap.game_part()
+	assert_signal_not_emitted(_cap, "editor_capturing", "nothing hides while the game answers")
+	var msg: Array = _channel.messages[0]
+	assert_eq(msg[0], "shot")
+	assert_gt(int(msg[1][1]), 7680, "not reduced to SHOT_SIDE")
+	_cap.on_game_message("frame", [msg[1][0], 0, _jpg(2400, 1200)])
+	_cap.on_game_message("done", [msg[1][0]])
+	assert_signal_not_emitted(_cap, "captured")
+	assert_eq(_region_image().get_size(), Vector2i(2400, 1200))
+	_cap.game_stopped()
+	assert_signal_not_emitted(_cap, "failed", "the image is already here")
+	_cap.choose_region(Rect2i(0, 0, 2000, 1000))
+	var a := _captured()
+	assert_eq(a.kind, "game_shot")
+	assert_true(a.part)
+	assert_eq(_size_of(Marshalls.base64_to_raw(a.frames[0])), Vector2i(1568, 784))
+	_start_game()
+	_cap.game_shot()
+	assert_eq(_channel.messages[-1][1][1], TutorAttachments.SHOT_SIDE, "a whole shot is as before")
 
 
 # --- Immagini dal disco ---

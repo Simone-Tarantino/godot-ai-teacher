@@ -32,6 +32,8 @@ var _highlights: TutorHighlights
 var _explore: ExploreMode
 var _question: TutorQuestion
 var _capture: TutorCapture
+## «Parte dell'editor…» / «Parte del gioco…»: la scelta della parte da allegare.
+var _crop_window: TutorCropWindow
 var _debugger: TutorDebugger
 var _file_dialog: EditorFileDialog
 
@@ -157,6 +159,11 @@ func _build_question() -> void:
 	_question.image_check = _image_refusal
 	_capture = TutorCapture.new()
 	add_child(_capture)
+	_crop_window = TutorCropWindow.new()
+	EditorInterface.get_base_control().add_child(_crop_window)
+	_capture.region_requested.connect(_crop_window.open)
+	_crop_window.region_selected.connect(_capture.choose_region)
+	_crop_window.canceled.connect(_capture.cancel_region)
 	_debugger = TutorDebugger.new()
 	_debugger.capture = _capture
 	_capture.send_to_game = _debugger.send
@@ -212,10 +219,14 @@ func _on_attach_requested(kind: String) -> void:
 	match kind:
 		"editor_shot":
 			_capture.editor_shot()
+		"editor_part":
+			_capture.editor_part()
 		"editor_video":
 			_capture.start_editor_video()
 		"game_shot":
 			_capture.game_shot()
+		"game_part":
+			_capture.game_part()
 		"game_video":
 			_capture.start_game_video()
 		"file":
@@ -267,9 +278,10 @@ func _free_tutor() -> void:
 		remove_debugger_plugin(_debugger)
 		_debugger.capture = null
 	_debugger = null
-	for n in [_capture, _file_dialog]:
+	for n in [_crop_window, _capture, _file_dialog]:
 		if is_instance_valid(n):
 			n.free()
+	_crop_window = null
 	_capture = null
 	_file_dialog = null
 	_question = null

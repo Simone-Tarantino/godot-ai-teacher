@@ -21,7 +21,7 @@ signal link_clicked(id: String)
 ## Le risposte mostrate cambiano (risposta nuova, domanda nuova, altra chat):
 ## l'evidenziazione di un riferimento finisce.
 signal links_dropped()
-## kind: editor_shot, editor_video, game_shot, game_video, file.
+## kind: editor_shot, editor_part, editor_video, game_shot, game_part, game_video, file.
 signal attach_requested(kind: String)
 signal stop_requested()
 ## Cliccata la miniatura di un allegato non ancora inviato: `what` è il suo nome.
@@ -52,16 +52,20 @@ const COUNTER := "%d/%d"
 ## Voci del menu «allega»: tipo, testo, icone dell'editor (verificate in Godot 4.5.1).
 const MENU := [
 	["editor_shot", "Screenshot dell'editor", ["Image"]],
+	["editor_part", "Parte dell'editor…", ["RegionEdit"]],
 	["editor_video", "Video dell'editor (fino a 5 s)", ["MainMovieWrite"]],
 	["game_shot", "Screenshot del gioco", ["PlayScene"]],
+	["game_part", "Parte del gioco…", ["RegionEdit"]],
 	["game_video", "Video del gioco (fino a 5 s)", ["MainMovieWrite"]],
 	["file", "Immagine dal disco (PNG o JPG)…", ["Load"]],
 ]
-const GAME_KINDS := ["game_shot", "game_video"]
+const GAME_KINDS := ["game_shot", "game_part", "game_video"]
 const ATTACH_ICONS := ["Image"]
 const THUMB_TIPS := {"editor_shot": "Screenshot dell'editor", "game_shot": "Screenshot del gioco",
 	"file": "Immagine dal disco", "editor_video": "Video dell'editor: %d fotogrammi",
 	"game_video": "Video del gioco: %d fotogrammi"}
+## Tooltip delle immagini ritagliate (allegati con "part").
+const PART_TIPS := {"editor_shot": "Parte dell'editor", "game_shot": "Parte del gioco"}
 const THUMB_SIZE := 48.0
 ## Altezza minima del campo (righe visibili prima che cresca con il testo).
 const FIELD_HEIGHT := 56.0
@@ -588,7 +592,7 @@ func _thumb(a: Dictionary, index: int) -> Control:
 	var item := HBoxContainer.new()
 	item.add_theme_constant_override("separation", 0)
 	var kind := str(a.kind)
-	var tip: String = THUMB_TIPS.get(kind, "")
+	var tip: String = (PART_TIPS if a.get("part", false) else THUMB_TIPS).get(kind, "")
 	if kind in TutorAttachments.VIDEO_KINDS:
 		tip = tip % (a.frames as Array).size()
 	item.tooltip_text = tip

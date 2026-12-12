@@ -8,11 +8,15 @@ extends Node
 ## dall'editor) non registra niente e non fa niente. Nessun nodo, niente
 ## _process: lavora solo quando l'editor chiede un'immagine. Le immagini sono
 ## ridotte e codificate in JPEG qui, un fotogramma per messaggio (il canale del
-## debugger accetta messaggi fino a 8 MiB). Non scrive nulla su disco.
+## debugger accetta messaggi fino a 8 MiB: un'immagine che non ci sta viene
+## ridotta ancora, vedi `encode`). Non scrive nulla su disco.
 
 const CAPTURE := "tutor_probe"
 const QUALITY := 0.8
 const FRAME_QUALITY := 0.7
+## Il JPEG più grande che si manda: il canale scarta i messaggi oltre 8 MiB.
+const MAX_BYTES := 7 * 1024 * 1024
+const MIN_SIDE := 256
 ## Riduzione: Lanczos per uno screenshot, bilineare (più leggera, il gioco non scatta) per i video.
 const SHOT_INTERPOLATION := Image.INTERPOLATE_LANCZOS
 const FRAME_INTERPOLATION := Image.INTERPOLATE_BILINEAR
@@ -51,14 +55,14 @@ func _exit_tree() -> void:
 	_registered = false
 
 
-## Messaggi dall'editor: shot [id, lato], record [id, lato, fotogrammi, intervallo], stop [id].
+## Messaggi dall'editor: shot [id, lato, qualità (facoltativa)], record [id, lato, fotogrammi, intervallo], stop [id].
 func on_message(message: String, data: Array) -> bool:
 	var m := message.trim_prefix(CAPTURE + ":")
 	match m:
 		"shot":
 			if data.size() < 2:
 				return false
-			_shot(int(data[0]), int(data[1]))
+			_shot(int(data[0]), int(data[1]), float(data[2]) if data.size() > 2 else QUALITY)
 		"record":
 			if data.size() < 4:
 				return false
@@ -71,9 +75,9 @@ func on_message(message: String, data: Array) -> bool:
 	return true
 
 
-func _shot(id: int, side: int) -> void:
+func _shot(id: int, side: int, quality: float) -> void:
 	await waiter.call()
-	_send_frame(id, 0, side, QUALITY, SHOT_INTERPOLATION)
+	_send_frame(id, 0, side, quality, SHOT_INTERPOLATION)
 	sender.call(CAPTURE + ":done", [id])
 
 
@@ -97,9 +101,23 @@ func _send_frame(id: int, index: int, side: int, quality: float, interp: int) ->
 	var img: Variant = grabber.call()
 	if not img is Image or (img as Image).is_empty():
 		return
-	var jpg := _shrink(img, side, interp).save_jpg_to_buffer(quality)
+	var jpg := encode(img, side, quality, interp)
 	if not jpg.is_empty():
 		sender.call(CAPTURE + ":frame", [id, index, jpg])
+
+
+## Il JPEG di `src` con il lato lungo al massimo `side`; se supera `limit` byte prima
+## si abbassa la qualità (fino a QUALITY), poi si riduce il lato.
+static func encode(src: Image, side: int, quality: float, interp: int, limit := MAX_BYTES) -> PackedByteArray:
+	var img := _shrink(src, side, interp)
+	var jpg := img.save_jpg_to_buffer(quality)
+	if jpg.size() > limit and quality > QUALITY:
+		quality = QUALITY
+		jpg = img.save_jpg_to_buffer(quality)
+	while jpg.size() > limit and maxi(img.get_width(), img.get_height()) > MIN_SIDE:
+		img = _shrink(img, int(maxi(img.get_width(), img.get_height()) * 0.75), interp)
+		jpg = img.save_jpg_to_buffer(quality)
+	return jpg
 
 
 static func _shrink(src: Image, side: int, interp: int) -> Image:

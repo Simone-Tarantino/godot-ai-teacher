@@ -1000,6 +1000,25 @@ cartella della cache nessun file nuovo con le immagini.
   5 s si ferma da solo, la finestra torna con una miniatura «Video dell'editor:
   10 fotogrammi» e nei fotogrammi la finestra non c'è. Ripetere fermandolo
   dopo 1-2 s con lo stop della barra: meno fotogrammi, lo stop sparisce.
+- [ ] **Parte dell'editor.** Menu → *Parte dell'editor…*: la chat sparisce e
+  l'editor appare fermo sotto un velo scuro, alla stessa grandezza e nella
+  stessa posizione (nessun salto), con il puntatore a croce e la scritta
+  «Trascina per scegliere…» (che non finisce nell'immagine). Trascinare un
+  rettangolo su un pannello: la parte scelta resta chiara; al rilascio torna la
+  chat con la miniatura «Parte dell'editor». L'anteprima mostra esattamente
+  quella parte, senza spostamenti (schermo Retina e, se c'è, uno normale).
+  Ripetere con l'editor a schermo intero, con l'editor sul secondo schermo e in
+  *Single Window Mode*.
+- [ ] **Annullare il ritaglio.** Di nuovo *Parte dell'editor…*, poi `Esc`; di
+  nuovo, poi clic destro (anche a metà del trascinamento): la chat torna,
+  nessun allegato, nessun errore. Un clic senza trascinare: non succede nulla
+  e si può riprovare. Durante la scelta i clic non arrivano all'editor.
+- [ ] **Parte del gioco.** Con il gioco avviato (finestra separata, poi
+  incorporata): l'immagine del gioco compare ferma, intera e non ingrandita;
+  scegliere una scritta piccola: nell'anteprima è nitida. Con il gioco a schermo
+  intero su uno schermo 4K/Retina l'immagine arriva (nessun errore nell'Output
+  sulla dimensione dei messaggi). Alla domanda `cosa vedi?` il modello non si
+  lamenta che manca il resto dell'immagine. A gioco fermo la voce è grigia.
 - [ ] **Catture del gioco con la finestra aperta.** Screenshot e video del
   gioco: la finestra «Chiedi al tutor» resta dov'è.
 - [ ] **Gioco non avviato.** Le voci del gioco sono grigie con il tooltip

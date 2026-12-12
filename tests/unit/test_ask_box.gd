@@ -4,7 +4,7 @@ extends GutTest
 ## errori. Il pannello del tutorial c'è accanto: la domanda non dipende da lui.
 
 const USED := ["Image", "MainMovieWrite", "PlayScene", "Load", "Stop", "Close", "Help", "Tools", "Reload",
-	"GuiVisibilityHidden", "GuiVisibilityVisible", "Edit", "NextFrame", "Add"]
+	"GuiVisibilityHidden", "GuiVisibilityVisible", "Edit", "NextFrame", "Add", "RegionEdit"]
 
 var dock: TutorDock
 var win: TutorAskWindow
@@ -191,10 +191,16 @@ func test_video_thumbnail_says_it_is_a_video():
 	assert_eq(tip, "Video del gioco: 4 fotogrammi")
 
 
-func test_menu_lists_the_five_sources_and_emits_the_kind():
+func test_the_thumbnail_of_a_part_says_so() -> void:
+	var img := Image.create(40, 20, false, Image.FORMAT_RGBA8)
+	box.add_attachment(TutorAttachments.make_part("editor_shot", img, Rect2i(0, 0, 20, 10)))
+	assert_eq(box.thumbs.get_child(0).tooltip_text, "Parte dell'editor")
+
+
+func test_menu_lists_the_sources_and_emits_the_kind():
 	var popup := box.attach_button.get_popup()
-	assert_eq(popup.item_count, 5)
-	for kind in ["editor_shot", "editor_video", "game_shot", "game_video", "file"]:
+	assert_eq(popup.item_count, 7)
+	for kind in ["editor_shot", "editor_part", "editor_video", "game_shot", "game_part", "game_video", "file"]:
 		assert_ne(_menu_index(kind), -1, kind)
 	popup.id_pressed.emit(popup.get_item_id(_menu_index("file")))
 	assert_signal_emitted_with_parameters(box, "attach_requested", ["file"])
@@ -202,12 +208,12 @@ func test_menu_lists_the_five_sources_and_emits_the_kind():
 
 func test_game_sources_only_while_the_game_runs():
 	var popup := box.attach_button.get_popup()
-	for kind in ["game_shot", "game_video"]:
+	for kind in ["game_shot", "game_part", "game_video"]:
 		assert_true(popup.is_item_disabled(_menu_index(kind)), kind)
 		assert_eq(popup.get_item_tooltip(_menu_index(kind)), TutorAskBox.GAME_OFF)
 	assert_false(popup.is_item_disabled(_menu_index("editor_shot")))
 	box.set_game_ready(true)
-	for kind in ["game_shot", "game_video"]:
+	for kind in ["game_shot", "game_part", "game_video"]:
 		assert_false(popup.is_item_disabled(_menu_index(kind)), kind)
 	box.set_game_ready(false)
 	assert_true(popup.is_item_disabled(_menu_index("game_shot")))
@@ -534,7 +540,7 @@ func test_game_capture_unavailable_is_said_in_the_menu():
 	box.set_game_unavailable(TutorProbeSetup.MSG_TAKEN)
 	box.set_game_ready(true)
 	var popup := box.attach_button.get_popup()
-	for kind in ["game_shot", "game_video"]:
+	for kind in ["game_shot", "game_part", "game_video"]:
 		assert_true(popup.is_item_disabled(_menu_index(kind)), kind)
 		assert_eq(popup.get_item_tooltip(_menu_index(kind)), TutorProbeSetup.MSG_TAKEN)
 

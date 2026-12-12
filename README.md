@@ -237,7 +237,8 @@ la tua chiave. Cosa contengono dipende dall'azione (e non dal fornitore):
   stato del progetto vanno solo con la domanda nuova.
 - **Allegati.** Solo quelli che aggiungi tu a una domanda: screenshot o brevi
   video della finestra principale dell'editor (quindi tutto ciò che vi è
-  visibile, compreso il testo degli script aperti) o del gioco in esecuzione,
+  visibile, compreso il testo degli script aperti) o del gioco in esecuzione
+  (di una parte ritagliata parte solo quella, non il resto dell'immagine),
   oppure un'immagine PNG/JPG scelta dal disco. Un video è inviato come
   fotogrammi a 0,5 s di distanza. Gli allegati restano solo in memoria: non
   vengono scritti su disco, nell'avanzamento, nelle chat salvate, nella cache o
@@ -360,7 +361,7 @@ README usa i nomi dei pulsanti, che sono anche i loro tooltip.
 | «i» in un cerchio | *Approfondisci* (fumetto) |
 | croce | *Chiudi* (fumetto) |
 | freccia a destra / in giù accanto a «Passi» | *Mostra tutti i passi* / *Nascondi i passi* |
-| immagine (sotto la domanda) | *Allega*: menu con screenshot e video dell'editor e del gioco, immagine dal disco |
+| immagine (sotto la domanda) | *Allega*: menu con screenshot, parte dello schermo e video dell'editor e del gioco, immagine dal disco |
 | quadrato (stop) | *Ferma la registrazione* (nella finestra; durante il video dell'editor anche nella barra del pannello) |
 | frecce verso una riga / frecce che si allontanano (nella finestra) | *Riduci a una barra* / *Espandi la finestra* (da ridotta: pulsante con icona e scritta *Espandi*) |
 | foglio con il più (nella finestra) | *Nuova chat* |
@@ -509,6 +510,13 @@ nodo, una proprietà, un file) restano solo testo.
 cornice, con *Chiedi* a destra), apre un menu:
 
 - *Screenshot dell'editor*: la finestra principale dell'editor;
+- *Parte dell'editor…* e *Parte del gioco…* (questa solo con il gioco avviato
+  dall'editor): l'immagine appena catturata resta ferma sopra l'editor, sotto un
+  velo scuro; trascina un rettangolo e al rilascio quella parte diventa
+  l'allegato. `Esc` o il clic destro annullano. Un rettangolo più piccolo di
+  8×8 pixel si ignora: riprova. La parte si ritaglia a piena risoluzione, quindi
+  i testi piccoli restano più leggibili che in uno screenshot intero, e il
+  modello sa che è solo una parte;
 - *Video dell'editor (fino a 5 s)*: 2 fotogrammi al secondo, al massimo 10;
   durante la registrazione la finestra di «Chiedi al tutor» si nasconde e
   nella barra del pannello compare un pulsante di stop (il tooltip dice i
@@ -519,7 +527,8 @@ cornice, con *Chiedi* a destra), apre un menu:
 
 Durante lo screenshot e il video dell'editor la finestra di «Chiedi al tutor»
 si nasconde, così non compare nell'immagine e non copre l'editor, e torna
-subito dopo; per le catture del gioco resta dov'è.
+subito dopo; per lo screenshot e il video del gioco resta dov'è. Mentre scegli
+una parte (dell'editor o del gioco) resta nascosta, e torna anche se annulli.
 
 Al massimo **5 allegati** per domanda (un video conta come uno): le miniature
 compaiono sopra il campo, ognuna con una croce per toglierla, e il contatore
