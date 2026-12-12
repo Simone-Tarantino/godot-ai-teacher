@@ -380,3 +380,59 @@ func test_failed_new_tutorial_keeps_review_and_highlight_waiting() -> void:
 	assert_true(dock.is_reviewing())
 	dock.close_review()
 	assert_true(runner.polling)
+
+
+func test_explore_keeps_the_position() -> void:
+	_open(_state())
+	runner.at = 1
+	explore = true
+	hl.pause()
+	explore = false
+	hl.resume()
+	assert_eq(runner.starts.back(), 1, "without a review")
+	# "Cos'è questo?" acceso durante la revisione e spento dopo.
+	dock.open_review(0)
+	explore = true
+	hl.pause()
+	dock.close_review()
+	explore = false
+	hl.resume()
+	assert_eq(runner.starts.back(), 1, "across the end of the review")
+	# Acceso prima della revisione e spento durante.
+	explore = true
+	hl.pause()
+	dock.open_review(0)
+	explore = false
+	hl.resume()
+	dock.close_review()
+	assert_eq(runner.starts.back(), 1, "across its start")
+	hl.set_step(_state().current_step())
+	assert_eq(runner.starts.back(), 0, "a new step starts from the beginning")
+
+
+func test_link_clicked_during_the_review_counts_as_progress() -> void:
+	_open(_state())
+	dock.open_review(0)
+	hl.show_link("create_dialog.search")
+	runner.polling = false
+	hl.finished()
+	dock.close_review()
+	assert_eq(runner.starts.back(), 0, "another element: no progress")
+	dock.open_review(0)
+	hl.show_link("scene_dock.add_node_button")
+	hl.escape_link()
+	dock.close_review()
+	assert_eq(runner.starts.back(), 0, "not clicked")
+	dock.open_review(0)
+	hl.show_link("scene_dock.add_node_button")
+	runner.polling = false
+	hl.finished()
+	dock.close_review()
+	assert_eq(runner.starts.back(), 1)
+	dock.open_review(0)
+	hl.show_link("create_dialog.search")
+	runner.polling = false
+	hl.finished()
+	var runs := runner.runs.size()
+	dock.close_review()
+	assert_eq(runner.runs.size(), runs, "that was the last one")

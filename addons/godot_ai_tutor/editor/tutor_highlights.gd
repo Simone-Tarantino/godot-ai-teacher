@@ -41,6 +41,7 @@ var _before_show := Callable()
 var _highlights: Array = []
 # Fermate da "Cos'è questo?": si riprendono quando si spegne.
 var _paused := false
+var _paused_at := 0
 # Il riferimento mostrato al posto del passo ([] se nessuno); se, finito, quella del
 # passo riparte e da quale posizione.
 var _link: Array = []
@@ -102,7 +103,7 @@ func set_reviewing(on: bool) -> void:
 			_restore = false
 			return
 		_held = _runner.is_polling() or _paused
-		_held_at = _runner.position() if _runner.is_polling() else 0
+		_held_at = _position()
 		_paused = false
 		_runner.stop()
 		return
@@ -173,13 +174,14 @@ func stop() -> void:
 
 func pause() -> void:
 	_paused = _runner.is_polling()
+	_paused_at = _runner.position() if _paused else 0
 	_runner.stop()
 
 
 func resume() -> void:
 	if _paused:
 		_paused = false
-		_run()
+		_run(_paused_at)
 
 
 ## *Crea tutorial* è fallito prima della scaletta: il tutorial di prima resta,
@@ -202,7 +204,7 @@ func show_link(id: String) -> String:
 			return LINK_NOT_VISIBLE
 	if _link.is_empty():
 		_restore = (_runner.is_polling() or _paused) and not _highlights.is_empty()
-		_resume_at = _runner.position() if _runner.is_polling() else 0
+		_resume_at = _position()
 	_link = [{"target": id, "arg": "", "text": TutorIds.TARGETS[id]["desc"]}]
 	_dock.show_link_highlight()
 	_run()
@@ -230,9 +232,11 @@ func _end_link(clicked: bool) -> void:
 	var target := str(_link[0].get("target", ""))
 	_link = []
 	var start := _resume_at
-	if clicked and start < _highlights.size() and _highlights[start] is Dictionary \
-			and str(_highlights[start].get("target", "")) == target and str(_highlights[start].get("arg", "")) == "":
+	if clicked and _is_target(start, target):
 		start += 1
+	if clicked and _held and _is_target(_held_at, target):
+		_held_at += 1  # Durante una revisione: conta per quando si torna al passo.
+		_held = _held_at < _highlights.size()
 	var back := _restore and start < _highlights.size()
 	_dock.end_link_highlight(back)
 	if back:
@@ -242,11 +246,25 @@ func _end_link(clicked: bool) -> void:
 		_runner.stop()
 
 
+## L'evidenziazione `index` del passo è proprio l'elemento `target`.
+func _is_target(index: int, target: String) -> bool:
+	return index < _highlights.size() and _highlights[index] is Dictionary \
+		and str(_highlights[index].get("target", "")) == target and str(_highlights[index].get("arg", "")) == ""
+
+
+## Dov'è arrivata la sequenza, anche se "Cos'è questo?" la tiene ferma.
+func _position() -> int:
+	if _runner.is_polling():
+		return _runner.position()
+	return _paused_at if _paused else 0
+
+
 func _run(start := 0) -> void:
 	if _before_show.is_valid():
 		_before_show.call()
 	var list := _link if not _link.is_empty() else _highlights
 	if _explore_on.is_valid() and _explore_on.call():
 		_paused = not list.is_empty()
+		_paused_at = start
 		return
 	_runner.run(list, start)
