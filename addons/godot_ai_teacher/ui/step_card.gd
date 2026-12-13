@@ -32,6 +32,10 @@ const REVIEW := "Stai rivedendo un passo passato. Stato: %s."
 const BACK := "Torna al passo corrente"
 ## A tutorial finito non c'è un passo corrente a cui tornare.
 const BACK_FINISHED := "Chiudi il passo"
+## Il testo dei pulsanti (*reword* ha quello di TutorStyle.regen_button).
+const BUTTON_TEXTS := {"verify": "Verifica", "observed": "Ho visto", "different": "L'ho fatto diversamente",
+	"hint": "Suggerimento", "solution": "Mostra soluzione", "skip": "Salta passo", "detail_retry": "Riprova",
+	"reword_send": "Rigenera"}
 const PASSED := "Fatto:"
 const NOT_YET := "Non ancora:"
 
@@ -77,6 +81,11 @@ var _p: Dictionary
 var _passed := false
 var _reviewing := false
 var _actions := HFlowContainer.new()
+# Ciò che è mostrato, per riscriverlo quando cambia la lingua.
+var _header: Array = []
+var _detail := {}
+var _feedback := ""
+var _hint: Array = []
 
 
 ## `p`: la tavolozza di TutorStyle.palette() (calcolata qui se manca).
@@ -90,42 +99,31 @@ func _init(p := {}) -> void:
 	for r in [explanation, feedback_label, hint_label]:
 		TutorStyle.rich_block(r)
 	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	prev_button.text = "Precedente"
-	next_button.text = "Successivo"
-	export_button.text = TutorStyle.EXPORT_TEXT
 	for w in [caption, prev_button, next_button, export_button]:
 		nav_row.add_child(w)
-	back_button.text = BACK
 	back_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	for w in [review_label, review_note, back_button]:
 		review_box.add_child(w)
-	why_heading.text = WHY
-	todo_heading.text = TODO
-	code_heading.text = CODE
-	where_heading.text = WHERE
 	why_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	why_row.add_child(why_heading)
-	why_row.add_child(_make("reword", ""))
-	reword_field.placeholder_text = TutorStyle.COMMENT_PLACEHOLDER
+	why_row.add_child(_make("reword"))
 	reword_field.max_length = TutorPrompts.COMMENT_MAX
 	reword_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reword_box.add_child(reword_field)
-	reword_box.add_child(_make("reword_send", "Rigenera"))
+	reword_box.add_child(_make("reword_send"))
 	for w in [nav_row, review_box, title, learn, why_row, reword_box, explanation, todo_heading, instructions, code_heading,
 			code_info]:
 		col.add_child(w)
 	for w in [where_heading, where_reason, where_list]:
 		where_box.add_child(w)
 	col.add_child(where_box)
-	var retry := _make("detail_retry", "Riprova")
+	var retry := _make("detail_retry")
 	retry.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	col.add_child(retry)
 	feedback_box.add_child(feedback_label)
 	col.add_child(feedback_box)
 	for id in ["verify", "observed", "different", "hint", "solution", "skip"]:
-		_actions.add_child(_make(id, {"verify": "Verifica", "observed": "Ho visto",
-			"different": "L'ho fatto diversamente", "hint": "Suggerimento", "solution": "Mostra soluzione",
-			"skip": "Salta passo"}[id]))
+		_actions.add_child(_make(id))
 		buttons[id].set_meta("tutor_role", ROLES[id])
 	buttons.skip.flat = true
 	col.add_child(_actions)
@@ -137,15 +135,47 @@ func _init(p := {}) -> void:
 	solution_view.context_menu_enabled = false
 	solution_view.custom_minimum_size = Vector2(0, 240)
 	col.add_child(solution_view)
+	_set_texts()
 	apply_style(p if not p.is_empty() else TutorStyle.palette())
 	clear()
 
 
-func _make(id: String, text: String) -> Button:
+func _make(id: String) -> Button:
 	var b := Button.new()
-	b.text = text
 	buttons[id] = b
 	return b
+
+
+## I testi fissi, nella lingua in uso. «Perché» e il ritorno dipendono dal passo: li riscrive chi li mostra.
+func _set_texts() -> void:
+	TutorStyle.set_text(prev_button, TutorLang.t("Precedente"))
+	TutorStyle.set_text(next_button, TutorLang.t("Successivo"))
+	TutorStyle.set_text(export_button, TutorLang.t(TutorStyle.EXPORT_TEXT))
+	back_button.text = TutorLang.t(BACK)
+	why_heading.text = TutorLang.t(WHY)
+	todo_heading.text = TutorLang.t(TODO)
+	code_heading.text = TutorLang.t(CODE)
+	where_heading.text = TutorLang.t(WHERE)
+	reword_field.placeholder_text = TutorLang.t(TutorStyle.COMMENT_PLACEHOLDER)
+	for id in BUTTON_TEXTS:
+		TutorStyle.set_text(buttons[id], TutorLang.t(BUTTON_TEXTS[id]))
+
+
+## La lingua è cambiata: titoli, pulsanti, didascalie e messaggi del plugin. I testi del
+## passo restano nella lingua in cui il modello li ha scritti.
+func retranslate() -> void:
+	_set_texts()
+	apply_style(_p)
+	if not _header.is_empty():
+		show_header.callv(_header)
+	if why_heading.visible:
+		_set_why_heading()
+	_set_code_info()
+	where_reason.text = TutorLang.again(where_reason.text)
+	if feedback_box.visible:
+		show_feedback(TutorLang.again(_feedback), _passed)
+	if hint_box.visible:
+		show_hint(TutorLang.again(_hint[0]), _hint[1])
 
 
 func apply_style(p: Dictionary) -> void:
@@ -153,9 +183,9 @@ func apply_style(p: Dictionary) -> void:
 	_style_panel()
 	TutorStyle.label(review_label, p, "heading")
 	TutorStyle.label(review_note, p, "body")
-	TutorStyle.icon_button(prev_button, ["Back"], "Passo precedente")
-	TutorStyle.icon_button(next_button, ["Forward"], "Passo successivo")
-	TutorStyle.icon_button(export_button, TutorStyle.EXPORT_ICONS, "Esporta questo passo in un file")
+	TutorStyle.icon_button(prev_button, ["Back"], TutorLang.t("Passo precedente"))
+	TutorStyle.icon_button(next_button, ["Forward"], TutorLang.t("Passo successivo"))
+	TutorStyle.icon_button(export_button, TutorStyle.EXPORT_ICONS, TutorLang.t("Esporta questo passo in un file"))
 	TutorStyle.label(caption, p, "caption")
 	TutorStyle.label(title, p, "title")
 	TutorStyle.label(learn, p, "caption")
@@ -187,6 +217,8 @@ func apply_style(p: Dictionary) -> void:
 ## Tutto nascosto e vuoto: la scheda torna pronta per un passo nuovo.
 func clear() -> void:
 	_reviewing = false
+	_header = []
+	_detail = {}
 	_style_panel()
 	for w in [nav_row, review_box, learn, why_row, why_heading, explanation, todo_heading, instructions, code_heading, code_info,
 			where_box, feedback_box, hint_box, solution_view]:
@@ -204,12 +236,13 @@ func clear() -> void:
 
 ## `index` parte da 0; con `total` 0 la didascalia «PASSO n DI m» non compare.
 func show_header(index: int, total: int, title_text: String, learn_text: String) -> void:
-	caption.text = CAPTION % [index + 1, total]
+	_header = [index, total, title_text, learn_text]
+	caption.text = TutorLang.t(CAPTION) % [index + 1, total]
 	for w in [caption, prev_button, next_button]:
 		w.visible = total > 0
 	nav_row.visible = total > 0
 	title.text = title_text
-	learn.text = LEARN % learn_text
+	learn.text = TutorLang.t(LEARN) % learn_text
 	learn.visible = learn_text.strip_edges() != ""
 
 
@@ -226,7 +259,7 @@ func show_review(step: Dictionary, index: int, total: int) -> void:
 	_reviewing = true
 	_style_panel()
 	show_header(index, total, str(step.get("title", "")), str(step.get("learn", "")))
-	review_label.text = REVIEW % str(TutorialState.STATUS_LABELS.get(step.get("status", ""), "")).to_lower()
+	review_label.text = TutorLang.t(REVIEW) % TutorialState.status_label(str(step.get("status", ""))).to_lower()
 	review_box.visible = true
 	if not TutorialState.has_detail(step):
 		return
@@ -242,7 +275,7 @@ func show_review(step: Dictionary, index: int, total: int) -> void:
 func set_review_note(text: String, finished: bool) -> void:
 	review_note.text = text
 	review_note.visible = text != ""
-	back_button.text = BACK_FINISHED if finished else BACK
+	back_button.text = TutorLang.t(BACK_FINISHED if finished else BACK)
 
 
 ## Passo non ancora dettagliato: solo una riga di stato.
@@ -264,10 +297,15 @@ func show_detail(detail: Dictionary) -> void:
 
 
 func _show_code(detail: Dictionary) -> void:
-	var code: Variant = detail.get("code", {})
-	if str(detail.get("kind", "")) == "code" and code is Dictionary:
+	_detail = detail
+	_set_code_info()
+
+
+func _set_code_info() -> void:
+	var code: Variant = _detail.get("code", {})
+	if str(_detail.get("kind", "")) == "code" and code is Dictionary:
 		var concepts: Variant = code.get("concepts", [])
-		code_info.text = "Script: %s\nScopo: %s\nConcetti: %s" % [str(code.get("script_path", "")),
+		code_info.text = TutorLang.t("Script: %s\nScopo: %s\nConcetti: %s") % [str(code.get("script_path", "")),
 			str(code.get("goal", "")), ", ".join(PackedStringArray(concepts)) if concepts is Array else ""]
 		code_info.visible = true
 		code_heading.visible = true
@@ -301,7 +339,6 @@ func _show_wording(detail: Dictionary) -> void:
 			actions.append(str(a).strip_edges())
 	explanation.text = TutorText.to_bbcode(str(detail.get("explanation", "")))
 	explanation.visible = explanation.text != ""
-	why_heading.text = WHY if not actions.is_empty() else OLD_SECTION
 	why_heading.visible = explanation.visible
 	why_row.visible = why_heading.visible
 	for c in instructions.get_children():
@@ -314,6 +351,12 @@ func _show_wording(detail: Dictionary) -> void:
 	TutorStyle.number_rows(instructions, _p)
 	todo_heading.visible = not actions.is_empty()
 	instructions.visible = todo_heading.visible
+	_set_why_heading()
+
+
+## Un dettaglio vecchio, senza azioni, ha un'unica sezione.
+func _set_why_heading() -> void:
+	why_heading.text = TutorLang.t(WHY if instructions.get_child_count() > 0 else OLD_SECTION)
 
 
 ## «Dove guardare»: il motivo in piccolo, poi i testi delle evidenziazioni come elenco.
@@ -334,7 +377,8 @@ func hide_where() -> void:
 
 func show_feedback(text: String, passed: bool) -> void:
 	_passed = passed
-	feedback_label.text = TutorText.lead(PASSED if passed else NOT_YET, text)
+	_feedback = text
+	feedback_label.text = TutorText.lead(TutorLang.t(PASSED if passed else NOT_YET), text)
 	_style_feedback()
 	feedback_box.visible = text != ""
 
@@ -346,6 +390,7 @@ func clear_feedback() -> void:
 
 ## `lead` («Suggerimento 1 di 3:») in grassetto, poi il testo di Claude.
 func show_hint(lead: String, text: String) -> void:
+	_hint = [lead, text]
 	hint_label.text = TutorText.lead(lead, text) if text != "" else ""
 	hint_box.visible = text != ""
 

@@ -196,6 +196,13 @@ static func icon_button(b: Button, names: Array, tooltip := "") -> void:
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 
+## Il testo di un pulsante, anche se adesso è ridotto a un'icona: dopo serve `icon_button`.
+static func set_text(b: Button, text: String) -> void:
+	if b.has_meta(ICON_META):
+		b.set_meta(ICON_META, text)
+	b.text = text
+
+
 ## Un'immagine cliccabile (la miniatura di un allegato): nessun riquadro a riposo, un
 ## bordo sottile sotto il mouse e con il focus; l'immagine mantiene i suoi colori.
 static func picture_button(b: Button, p: Dictionary) -> void:
@@ -247,8 +254,8 @@ static func icon_with_text(b: Button, names: Array) -> void:
 
 ## Piccolo pulsante «Rigenera con un commento»: la matita, altrimenti il testo REGEN_FALLBACK.
 static func regen_button(b: Button) -> void:
-	b.set_meta(ICON_META, REGEN_FALLBACK)
-	icon_button(b, REGEN_ICONS, REGEN_TOOLTIP)
+	b.set_meta(ICON_META, TutorLang.t(REGEN_FALLBACK))
+	icon_button(b, REGEN_ICONS, TutorLang.t(REGEN_TOOLTIP))
 
 
 static func _scale() -> float:

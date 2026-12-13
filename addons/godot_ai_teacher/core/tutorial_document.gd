@@ -24,6 +24,8 @@ const INDEX := "Indice"
 const STEP := "Passo %d"
 const CURRENT := "Da fare (passo corrente)"
 const NOT_PREPARED := "Passo non ancora preparato"
+## L'ancora di un passo nella pagina HTML.
+const ANCHOR := "passo-%d"
 const UNTITLED := "Tutorial"
 const MAX_NAME_CHARS := 80
 ## Un nome di file può occupare 255 byte: ne restano per l'estensione.
@@ -61,9 +63,9 @@ static func build(state: TutorialState, index: int, format: String) -> String:
 static func heading(state: TutorialState, index: int) -> String:
 	if index < 0:
 		var title := _line(state.title)
-		return title if title != "" else UNTITLED
+		return title if title != "" else TutorLang.t(UNTITLED)
 	var step_title := _line(state.steps[index].title)
-	return STEP % (index + 1) + (": " + step_title if step_title != "" else "")
+	return TutorLang.t(STEP) % (index + 1) + (": " + step_title if step_title != "" else "")
 
 
 ## Il nome di file proposto, dal titolo, senza estensione: mai vuoto, valido ovunque.
@@ -77,9 +79,9 @@ static func file_name(state: TutorialState, index: int) -> String:
 	while text.to_utf8_buffer().size() > MAX_NAME_BYTES:
 		text = _trim_name(text.left(-1))
 	if text == "":
-		return UNTITLED
+		return TutorLang.t(UNTITLED)
 	if RegEx.create_from_string(_RESERVED).search(text) != null:
-		return UNTITLED + " " + text
+		return TutorLang.t(UNTITLED) + " " + text
 	return text
 
 
@@ -99,15 +101,15 @@ static func format_of(path: String) -> String:
 static func _tutorial(out: Array[String], state: TutorialState, html: bool) -> void:
 	out.append(_heading(1, heading(state, -1), html))
 	if state.request.strip_edges() != "":
-		out.append(_heading(2, REQUEST, html))
+		out.append(_heading(2, TutorLang.t(REQUEST), html))
 		_plain(out, state.request, html)
-	out.append(_heading(2, INDEX, html))
+	out.append(_heading(2, TutorLang.t(INDEX), html))
 	var items: Array[String] = []
 	for i in state.steps.size():
 		var title := _line(state.steps[i].title)
-		var text := _esc(title if title != "" else STEP % (i + 1), html)
+		var text := _esc(title if title != "" else TutorLang.t(STEP) % (i + 1), html)
 		if html:
-			text = "<a href=\"#passo-%d\">%s</a>" % [i + 1, text]
+			text = "<a href=\"#%s\">%s</a>" % [TutorLang.t(ANCHOR) % (i + 1), text]
 		items.append(text + " — " + _status(state, i).to_lower())
 	if not items.is_empty():
 		out.append(_list(items, true, html))
@@ -117,19 +119,19 @@ static func _tutorial(out: Array[String], state: TutorialState, html: bool) -> v
 
 static func _step(out: Array[String], state: TutorialState, index: int, level: int, html: bool) -> void:
 	var step: Dictionary = state.steps[index]
-	out.append(_heading(level, heading(state, index), html, "passo-%d" % (index + 1)))
+	out.append(_heading(level, heading(state, index), html, TutorLang.t(ANCHOR) % (index + 1)))
 	var info: Array[String] = []
 	if level == 1:
-		info.append(_field("Tutorial", heading(state, -1), html))
-	info.append(_field(STATUS, _status(state, index), html))
+		info.append(_field(TutorLang.t("Tutorial"), heading(state, -1), html))
+	info.append(_field(TutorLang.t(STATUS), _status(state, index), html))
 	if _line(step.learn) != "":
-		info.append(_field(LEARN, _line(step.learn), html))
+		info.append(_field(TutorLang.t(LEARN), _line(step.learn), html))
 	for line in info:
 		out.append("<p class=\"info\">%s</p>" % line if html else line)
 	if not TutorialState.has_detail(step):
 		# Un passo chiuso (saltato) prima di essere preparato non aspetta più nulla.
 		if not state.is_closed(index):
-			out.append("<p><em>%s</em></p>" % _esc(NOT_PREPARED, true) if html else "*%s*" % NOT_PREPARED)
+			out.append("<p><em>%s</em></p>" % _esc(TutorLang.t(NOT_PREPARED), true) if html else "*%s*" % TutorLang.t(NOT_PREPARED))
 		return
 	var detail: Dictionary = step.detail
 	var actions: Array[String] = []
@@ -139,10 +141,10 @@ static func _step(out: Array[String], state: TutorialState, index: int, level: i
 			actions.append(_str(a))
 	var sub := level + 1
 	if _str(detail.get("explanation")) != "":
-		out.append(_heading(sub, WHY if not actions.is_empty() else OLD_SECTION, html))
+		out.append(_heading(sub, TutorLang.t(WHY if not actions.is_empty() else OLD_SECTION), html))
 		out.append(_rich(_str(detail.get("explanation")), html))
 	if not actions.is_empty():
-		out.append(_heading(sub, TODO, html))
+		out.append(_heading(sub, TutorLang.t(TODO), html))
 		var items: Array[String] = []
 		for a in actions:
 			items.append(_rich(a, html))
@@ -152,7 +154,7 @@ static func _step(out: Array[String], state: TutorialState, index: int, level: i
 	for t in TutorialState.highlight_texts(step):
 		where.append(_esc(_line(t), html))
 	if not where.is_empty():
-		out.append(_heading(sub, WHERE, html))
+		out.append(_heading(sub, TutorLang.t(WHERE), html))
 		out.append(_list(where, false, html))
 
 
@@ -161,27 +163,27 @@ static func _code(out: Array[String], detail: Dictionary, level: int, html: bool
 	var code: Variant = detail.get("code", {})
 	if str(detail.get("kind", "")) != "code" or not code is Dictionary:
 		return
-	out.append(_heading(level, CODE, html))
+	out.append(_heading(level, TutorLang.t(CODE), html))
 	var items: Array[String] = []
 	if _str(code.get("script_path")) != "":
-		items.append(_field("Script", _line(_str(code.get("script_path"))), html))
+		items.append(_field(TutorLang.t("Script"), _line(_str(code.get("script_path"))), html))
 	if _str(code.get("goal")) != "":
-		items.append(_label("Scopo", html) + " " + _lines(_str(code.get("goal")), html))
+		items.append(_label(TutorLang.t("Scopo"), html) + " " + _lines(_str(code.get("goal")), html))
 	var concepts: Array[String] = []
 	var raw: Variant = code.get("concepts", [])
 	for c in (raw if raw is Array else []):
 		if _str(c) != "":
 			concepts.append(_line(_str(c)))
 	if not concepts.is_empty():
-		items.append(_field("Concetti", ", ".join(concepts), html))
+		items.append(_field(TutorLang.t("Concetti"), ", ".join(concepts), html))
 	if not items.is_empty():
 		out.append(_list(items, false, html))
 
 
 static func _status(state: TutorialState, index: int) -> String:
 	if index == state.current and not state.is_finished():
-		return CURRENT
-	return TutorialState.STATUS_LABELS.get(state.steps[index].status, "")
+		return TutorLang.t(CURRENT)
+	return TutorialState.status_label(state.steps[index].status)
 
 
 static func _heading(level: int, text: String, html: bool, id := "") -> String:
@@ -380,7 +382,7 @@ static func _guard_start(line: String) -> String:
 
 
 static func _page(title: String, body: String) -> String:
-	return "\n".join(PackedStringArray(["<!DOCTYPE html>", "<html lang=\"it\">", "<head>", "<meta charset=\"utf-8\">",
+	return "\n".join(PackedStringArray(["<!DOCTYPE html>", "<html lang=\"%s\">" % TutorLang.current, "<head>", "<meta charset=\"utf-8\">",
 		"<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">",
 		"<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
 		"<title>%s</title>" % _esc(title, true), "<style>%s</style>" % _STYLE, "</head>", "<body>", body + "</body>",

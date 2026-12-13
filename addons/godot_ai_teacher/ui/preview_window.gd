@@ -38,6 +38,7 @@ var _timer := Timer.new()
 
 func _init(p := {}) -> void:
 	name = "TutorPreviewWindow"
+	auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED  # Testi già nella lingua scelta.
 	visible = false
 	transient = true
 	exclusive = false
@@ -51,7 +52,6 @@ func _init(p := {}) -> void:
 	picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_col.add_child(picture)
 	var row := HBoxContainer.new()
-	play_button.text = PLAY
 	play_button.pressed.connect(func() -> void: set_playing(not is_playing()))
 	row.add_child(play_button)
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -61,7 +61,6 @@ func _init(p := {}) -> void:
 	row.add_child(slider)
 	counter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(counter)
-	remove_button.text = REMOVE
 	remove_button.size_flags_horizontal = Control.SIZE_SHRINK_END | Control.SIZE_EXPAND
 	remove_button.pressed.connect(func() -> void: remove_requested.emit(_attachment))
 	row.add_child(remove_button)
@@ -70,6 +69,7 @@ func _init(p := {}) -> void:
 	_timer.timeout.connect(_next_frame)
 	add_child(_timer)
 	close_requested.connect(close)
+	remove_button.text = TutorLang.t(REMOVE)
 	apply_style(palette)
 
 
@@ -81,6 +81,12 @@ func apply_style(p: Dictionary) -> void:
 	_background.add_theme_stylebox_override("panel", bg)
 	_col.add_theme_constant_override("separation", TutorStyle.px(p, TutorStyle.CARD_GAP))
 	TutorStyle.label(counter, p, "caption")
+	_refresh_play()
+
+
+func retranslate() -> void:
+	title = TutorLang.again(title)
+	remove_button.text = TutorLang.t(REMOVE)
 	_refresh_play()
 
 
@@ -97,7 +103,7 @@ func open(a: Dictionary, what := "") -> bool:
 		return false
 	_attachment = a
 	_frames = frames
-	title = TITLE % what
+	title = TutorLang.message(TITLE, [what])
 	var video := frames.size() > 1
 	for c in [play_button, slider, counter]:
 		c.visible = video
@@ -171,7 +177,7 @@ func _on_slider(value: float) -> void:
 
 
 func _refresh_play() -> void:
-	var label := PAUSE if is_playing() else PLAY
+	var label := TutorLang.t(PAUSE if is_playing() else PLAY)
 	play_button.set_meta(TutorStyle.ICON_META, label)
 	TutorStyle.icon_button(play_button, PAUSE_ICONS if is_playing() else PLAY_ICONS, label)
 

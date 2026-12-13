@@ -48,6 +48,7 @@ var _label := Label.new()
 
 func _init() -> void:
 	name = "TutorOverlay"
+	auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED  # Testi già nella lingua scelta.
 	mouse_filter = MOUSE_FILTER_IGNORE
 	z_index = 1024
 	# AcceptDialog ridimensiona tutti i figli Control (anche interni) all'area

@@ -81,7 +81,7 @@ static func explain(data: Dictionary, links := {}) -> String:
 		parts.append(body)
 	var out := "\n".join(parts)
 	if _str(data.get("try_it")) != "":
-		out += ("\n\n" if out != "" else "") + lead(TRY_IT, _str(data.get("try_it")), links)
+		out += ("\n\n" if out != "" else "") + lead(TutorLang.t(TRY_IT), _str(data.get("try_it")), links)
 	return out
 
 
@@ -100,7 +100,7 @@ static func explain_parts(data: Dictionary, links := {}) -> Dictionary:
 		parts.append(to_bbcode("- " + "\n- ".join(points), links))
 	var try_it := _str(data.get("try_it"))
 	return {"title": strip_links(_str(data.get("title"))).replace("**", ""), "body": "\n".join(parts),
-		"try_it": lead(TRY_IT, try_it, links) if try_it != "" else ""}
+		"try_it": lead(TutorLang.t(TRY_IT), try_it, links) if try_it != "" else ""}
 
 
 ## Il testo grezzo con ogni marcatore `[[id|testo]]` ridotto al testo visibile
@@ -121,7 +121,7 @@ static func explain_plain(data: Dictionary) -> String:
 	for p in _points(data):
 		lines.append("- " + p)
 	if _str(data.get("try_it")) != "":
-		lines.append("%s %s" % [TRY_IT, _str(data.get("try_it"))])
+		lines.append("%s %s" % [TutorLang.t(TRY_IT), _str(data.get("try_it"))])
 	return "\n".join(lines)
 
 
@@ -206,7 +206,7 @@ static func _links(safe: String, links: Dictionary) -> String:
 		if visible == "":
 			continue
 		if id_re.search(id) != null and ids is Array and (ids as Array).has(id):
-			out += "[url=%s][hint=\"%s\"][color=#%s][u]%s[/u][/color][/hint][/url]" % [id, LINK_HINT,
+			out += "[url=%s][hint=\"%s\"][color=#%s][u]%s[/u][/color][/hint][/url]" % [id, TutorLang.t(LINK_HINT),
 				color.to_html(false), visible]
 		else:
 			out += visible

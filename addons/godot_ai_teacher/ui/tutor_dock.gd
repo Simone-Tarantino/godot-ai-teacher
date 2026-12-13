@@ -34,6 +34,8 @@ signal review_changed(on: bool)
 ## Salvare in un file il passo `index` di `state` (solo letto), o tutto il tutorial (-1).
 signal export_requested(state: TutorialState, index: int)
 
+## Il nome del pannello: è anche il titolo della sua scheda nell'editor.
+const TITLE := "Tutor"
 const VERSION_WARNING := "Plugin provato con Godot 4.5: alcune evidenziazioni potrebbero mancare."
 const LANGUAGE_WARNING := "L'editor non è in inglese: alcune evidenziazioni potrebbero mancare e le spiegazioni usano i nomi inglesi dell'interfaccia."
 const PADDING := 10.0
@@ -53,6 +55,11 @@ const EXPORTED := "Esportato «%s» in %s"
 ## Quanto resta a schermo un'esportazione riuscita; un errore resta.
 const EXPORTED_SECONDS := 12.0
 const BUSY := "Attendi la risposta…"
+const EXPLORE_TEXT := "Cos'è questo?"
+const RECORD_STOP_TEXT := "Ferma la registrazione"
+## Pulsanti creati qui, per id.
+const BUTTON_TEXTS := {"settings": "Impostazioni", "create": "Crea tutorial", "retry": "Riprova"}
+const HINT_LEAD := "Suggerimento %d di 3:"
 const REQUEST_PLACEHOLDER := "Cosa vuoi imparare a fare? Es.: un personaggio 2D che muovo con le frecce"
 const KIND_BUTTONS := TutorStepCard.KIND_BUTTONS
 const FILE_ACTIONS := {"create": "da creare", "modify": "da modificare"}
@@ -117,6 +124,7 @@ var replace_dialog := ConfirmationDialog.new()
 var solution_dialog := ConfirmationDialog.new()
 var different_dialog := ConfirmationDialog.new()
 var different_field := TextEdit.new()
+var different_prompt := Label.new()
 
 var _buttons := {}
 var _scroll := ScrollContainer.new()
@@ -147,33 +155,33 @@ var _card_wanted := false
 var _review := -1
 var _review_from := 0
 var _ask_news := false
+var _record_seconds := 0.0
+# La soluzione mostrata ({} nessuna): se cambia la lingua si riscrive ciò che non è del modello.
+var _solution := {}
 
 
 func _init() -> void:
-	name = "Tutor"
+	name = TutorLang.t(TITLE)
+	auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED  # Testi già nella lingua scelta.
 	custom_minimum_size = Vector2(220, 0)
 	palette = TutorStyle.palette()
-	explore_switch.text = "Cos'è questo?"
 	explore_switch.toggle_mode = true
 	explore_switch.toggled.connect(func(on: bool) -> void: explore_toggled.emit(on))
 	toolbar.add_child(explore_switch)
-	ask_button.text = ASK_TOOLTIP
 	ask_button.pressed.connect(ask_window_requested.emit)
 	_buttons["ask"] = ask_button
 	toolbar.add_child(ask_button)
-	record_stop_button.text = "Ferma la registrazione"
 	record_stop_button.visible = false
 	record_stop_button.pressed.connect(stop_recording_requested.emit)
 	_buttons["record_stop"] = record_stop_button
 	toolbar.add_child(record_stop_button)
 	toolbar.add_child(VSeparator.new())
-	highlight_switch.text = HIGHLIGHT_ON_TIP
 	highlight_switch.toggle_mode = true
 	highlight_switch.toggled.connect(_on_highlight_toggled)
 	_buttons["highlight_toggle"] = highlight_switch
 	toolbar.add_child(highlight_switch)
 	toolbar.add_child(VSeparator.new())
-	toolbar.add_child(_button("settings", "Impostazioni", settings_requested.emit))
+	toolbar.add_child(_button("settings", settings_requested.emit))
 	add_child(_pad(toolbar))
 	# Tutto il resto scorre: il pannello non impone la sua altezza all'editor.
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -196,16 +204,12 @@ func _init() -> void:
 		_wrap(w)
 		w.visible = false
 		_content.add_child(w)
-	version_warning.text = VERSION_WARNING
-	language_warning.text = LANGUAGE_WARNING
 
 	# Come «Chiedi al tutor»: titolo di sezione, poi campo e pulsante sulla stessa riga.
-	create_heading.text = CREATE_HEADING
 	var create_box := VBoxContainer.new()
 	create_box.add_child(create_heading)
-	request_field.placeholder_text = REQUEST_PLACEHOLDER
 	request_field.text_submitted.connect(func(_t: String) -> void: _on_create_pressed())
-	create_box.add_child(TutorStyle.field_row(request_field, [_button("create", "Crea tutorial", _on_create_pressed)]))
+	create_box.add_child(TutorStyle.field_row(request_field, [_button("create", _on_create_pressed)]))
 	_content.add_child(create_box)
 	_content.add_child(HSeparator.new())
 
@@ -225,11 +229,58 @@ func _init() -> void:
 	for w in [message_label, error_label, busy_label]:
 		_wrap(w)
 		_content.add_child(w)
-	busy_label.text = BUSY
-	_content.add_child(_button("retry", "Riprova", retry_requested.emit))
+	_content.add_child(_button("retry", retry_requested.emit))
 	_build_dialogs()
+	_set_texts()
 	_apply_style()
 	_reset_view()
+
+
+## I testi fissi, nella lingua in uso.
+func _set_texts() -> void:
+	TutorStyle.set_text(explore_switch, TutorLang.t(EXPLORE_TEXT))
+	TutorStyle.set_text(ask_button, TutorLang.t(ASK_TOOLTIP))
+	TutorStyle.set_text(record_stop_button, TutorLang.t(RECORD_STOP_TEXT))
+	TutorStyle.set_text(highlight_switch, TutorLang.t(HIGHLIGHT_ON_TIP))
+	for id in BUTTON_TEXTS:
+		TutorStyle.set_text(_buttons[id], TutorLang.t(BUTTON_TEXTS[id]))
+	version_warning.text = TutorLang.t(VERSION_WARNING)
+	language_warning.text = TutorLang.t(LANGUAGE_WARNING)
+	create_heading.text = TutorLang.t(CREATE_HEADING)
+	request_field.placeholder_text = TutorLang.t(REQUEST_PLACEHOLDER)
+	busy_label.text = TutorLang.t(BUSY)
+	replace_dialog.title = TutorLang.t("Nuovo tutorial")
+	replace_dialog.dialog_text = TutorLang.t(REPLACE_CONFIRM)
+	solution_dialog.title = TutorLang.t("Mostra soluzione")
+	solution_dialog.dialog_text = TutorLang.t(SOLUTION_CONFIRM)
+	different_dialog.title = TutorLang.t("L'ho fatto diversamente")
+	different_prompt.text = TutorLang.t(DIFFERENT_PROMPT)
+	for d in [replace_dialog, solution_dialog, different_dialog]:
+		d.ok_button_text = TutorLang.t("OK")
+		d.cancel_button_text = TutorLang.t("Annulla")
+
+
+## La lingua è cambiata con il pannello aperto: si riscrive tutto ciò che è del plugin,
+## compresi i messaggi già a schermo. Il tutorial, la revisione e ciò che la persona ha
+## scritto restano come sono.
+func retranslate() -> void:
+	name = TutorLang.t(TITLE)
+	var tabs := get_parent() as TabContainer
+	if tabs != null:
+		tabs.set_tab_title(tabs.get_tab_idx_from_control(self), name)
+	_set_texts()
+	for l in [message_label, error_label, export_label]:
+		l.text = TutorLang.again(l.text)
+	export_label.tooltip_text = export_label.text
+	_apply_style()
+	outline_box.retranslate()
+	card.retranslate()
+	review_card.retranslate()
+	_refresh_undetailed()
+	if not _solution.is_empty():
+		show_solution(_solution)
+	if _review >= 0:
+		_render_review()
 
 
 func _build_card() -> void:
@@ -265,8 +316,10 @@ func _apply_style() -> void:
 	TutorStyle.label(busy_label, palette, "dim")
 	for id in TOOLBAR_ICONS:
 		TutorStyle.icon_button(_buttons[id], TOOLBAR_ICONS[id])
-	TutorStyle.icon_button(explore_switch, ["Help"], EXPLORE_TOOLTIP)
-	TutorStyle.icon_button(record_stop_button, ["Stop"], record_stop_button.tooltip_text)
+	TutorStyle.icon_button(explore_switch, ["Help"], TutorLang.t(EXPLORE_TOOLTIP))
+	TutorStyle.icon_button(record_stop_button, ["Stop"])
+	if record_stop_button.visible:
+		_refresh_record_stop()
 	_refresh_ask_button()
 	TutorStyle.icon_with_text(_buttons.create, ["Add"])
 	TutorStyle.label(create_heading, palette, "section")
@@ -285,21 +338,14 @@ func _notification(what: int) -> void:
 
 
 func _build_dialogs() -> void:
-	replace_dialog.title = "Nuovo tutorial"
-	replace_dialog.dialog_text = REPLACE_CONFIRM
 	replace_dialog.dialog_autowrap = true
 	replace_dialog.confirmed.connect(_emit_create)
-	solution_dialog.title = "Mostra soluzione"
-	solution_dialog.dialog_text = SOLUTION_CONFIRM
 	solution_dialog.dialog_autowrap = true
 	solution_dialog.confirmed.connect(func() -> void:
 		if _dialog_serial == _step_serial:
 			solution_requested.emit())
-	different_dialog.title = "L'ho fatto diversamente"
 	var box := VBoxContainer.new()
-	var prompt := Label.new()
-	prompt.text = DIFFERENT_PROMPT
-	box.add_child(prompt)
+	box.add_child(different_prompt)
 	different_field.custom_minimum_size = Vector2(320, 90)
 	different_field.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	box.add_child(different_field)
@@ -312,9 +358,8 @@ func _build_dialogs() -> void:
 		add_child(d)
 
 
-func _button(id: String, text: String, on_pressed: Callable) -> Button:
+func _button(id: String, on_pressed: Callable) -> Button:
 	var b := Button.new()
-	b.text = text
 	b.pressed.connect(on_pressed)
 	_buttons[id] = b
 	return b
@@ -356,7 +401,12 @@ func has_ask_news() -> bool:
 ## nascosta: il suo stop compare qui, con i secondi registrati. Per il gioco no.
 func set_recording(kind: String, seconds: float) -> void:
 	record_stop_button.visible = kind == "editor"
-	var tip := RECORD_STOP_TOOLTIP % ("%.1f" % seconds).replace(".", ",")
+	_record_seconds = seconds
+	_refresh_record_stop()
+
+
+func _refresh_record_stop() -> void:
+	var tip := TutorLang.t(RECORD_STOP_TOOLTIP) % TutorLang.decimal(_record_seconds)
 	record_stop_button.tooltip_text = tip
 	record_stop_button.accessibility_name = tip
 
@@ -455,7 +505,7 @@ func show_error(message: String) -> void:
 ## Esito di un'esportazione: il percorso del file scritto. Sparisce da solo.
 func show_exported(path: String) -> void:
 	TutorStyle.label(export_label, palette, "dim")
-	_set_export_message(EXPORTED % [path.get_file(), path.get_base_dir()])
+	_set_export_message(TutorLang.message(EXPORTED, [path.get_file(), path.get_base_dir()]))
 	if is_inside_tree():
 		_export_timer.start()
 
@@ -466,30 +516,31 @@ func show_export_error(message: String) -> void:
 
 
 func show_hint(level: int, text: String) -> void:
-	card.show_hint("Suggerimento %d di 3:" % level, text)
+	card.show_hint(TutorLang.message(HINT_LEAD, [level]), text)
 
 
 ## BBCode: le spiegazioni passano da TutorText, il codice resta codice
 ## (monospazio, ogni `[` reso innocuo).
 func show_solution(data: Dictionary) -> void:
-	var parts := PackedStringArray(["[b]Soluzione da ricopiare a mano.[/b]"])
+	_solution = data
+	var parts := PackedStringArray(["[b]%s[/b]" % TutorLang.t("Soluzione da ricopiare a mano.")])
 	var files: Variant = data.get("files", [])
 	for f in (files if files is Array else []):
 		if not f is Dictionary:
 			continue
 		parts.append("[b]— %s (%s)[/b]\n%s\n\n[code]%s[/code]" % [TutorText.escape(str(f.get("path", ""))),
-			TutorText.escape(FILE_ACTIONS.get(str(f.get("action", "")), str(f.get("action", "")))),
-			TutorText.lead("Perché:", str(f.get("why", ""))), TutorText.escape(str(f.get("content", "")))])
+			TutorText.escape(TutorLang.t(FILE_ACTIONS.get(str(f.get("action", "")), str(f.get("action", ""))))),
+			TutorText.lead(TutorLang.t("Perché:"), str(f.get("why", ""))), TutorText.escape(str(f.get("content", "")))])
 	var notes := str(data.get("notes", ""))
 	if notes != "":
-		parts.append(TutorText.lead("Note:", notes))
+		parts.append(TutorText.lead(TutorLang.t("Note:"), notes))
 	card.show_solution("\n\n".join(parts))
 
 
 ## L'evidenziazione non si può mostrare; `text` è il testo dell'evidenziazione.
 ## La sezione «Dove guardare» elenca a parole le evidenziazioni del passo.
 func show_text_only(text := "") -> void:
-	_show_where(TEXT_ONLY, text)
+	_show_where(TutorLang.t(TEXT_ONLY), text)
 
 
 ## L'evidenziazione è stata tolta (pulsante o Esc): lo si dice e l'interruttore
@@ -497,7 +548,7 @@ func show_text_only(text := "") -> void:
 func show_highlight_hidden(text := "") -> void:
 	_link_shown = false
 	_set_highlight_state(false, _has_highlights)
-	_show_where(HIGHLIGHT_HIDDEN, text)
+	_show_where(TutorLang.t(HIGHLIGHT_HIDDEN), text)
 
 
 ## Un riferimento di «Chiedi al tutor» è evidenziato (al posto di quella del
@@ -530,7 +581,7 @@ func show_finished() -> void:
 	_clear_step()
 	_card_wanted = false
 	_refresh_cards()
-	_set_message(message_label, FINISHED)
+	_set_message(message_label, TutorLang.t(FINISHED))
 
 
 ## Rivede il passo chiuso `index` in sola lettura, al posto della scheda corrente; gli
@@ -592,8 +643,8 @@ func _meanwhile() -> String:
 	if _state.current <= _review_from:
 		return ""
 	var last: Dictionary = _state.steps[_state.current - 1]
-	var text: String = CLOSED_MEANWHILE % [last.title, TutorialState.STATUS_LABELS[last.status].to_lower()]
-	return text + (FINISHED_MEANWHILE if _state.is_finished() else NEXT_MEANWHILE % (_state.current + 1))
+	var text := TutorLang.t(CLOSED_MEANWHILE) % [last.title, TutorialState.status_label(last.status).to_lower()]
+	return text + (TutorLang.t(FINISHED_MEANWHILE) if _state.is_finished() else TutorLang.t(NEXT_MEANWHILE) % (_state.current + 1))
 
 
 ## Lo stato nuovo è lo stesso tutorial (anche riletto dal disco) e il passo rivisto c'è ancora.
@@ -690,7 +741,7 @@ func _sync_highlight_switch() -> void:
 
 
 func _refresh_ask_button() -> void:
-	TutorStyle.icon_button(ask_button, ASK_ICONS, ASK_NEWS_TOOLTIP if _ask_news else ASK_TOOLTIP)
+	TutorStyle.icon_button(ask_button, ASK_ICONS, TutorLang.t(ASK_NEWS_TOOLTIP if _ask_news else ASK_TOOLTIP))
 	for c in NEWS_COLORS:
 		if _ask_news:
 			ask_button.add_theme_color_override(c, palette.accent)
@@ -701,7 +752,7 @@ func _refresh_ask_button() -> void:
 func _refresh_highlight_switch() -> void:
 	var on := highlight_switch.button_pressed
 	TutorStyle.icon_button(highlight_switch, HIGHLIGHT_ON if on else HIGHLIGHT_OFF,
-		HIGHLIGHT_ON_TIP if on else HIGHLIGHT_OFF_TIP)
+		TutorLang.t(HIGHLIGHT_ON_TIP if on else HIGHLIGHT_OFF_TIP))
 
 
 func _show_where(reason: String, text: String) -> void:
@@ -726,7 +777,7 @@ func _index_of(step: Dictionary) -> int:
 func _refresh_undetailed() -> void:
 	if not _undetailed:
 		return
-	card.show_pending(PREPARING if _busy else NOT_DETAILED)
+	card.show_pending(TutorLang.t(PREPARING if _busy else NOT_DETAILED))
 	_buttons.detail_retry.visible = not _busy
 	_buttons.skip.visible = not _busy
 
@@ -763,6 +814,7 @@ func _clear_step() -> void:
 	_keep_feedback = false
 	_has_highlights = false
 	_highlight_texts = []
+	_solution = {}
 	_set_highlight_state(false, false)
 	for d in [different_dialog, solution_dialog]:
 		d.hide()

@@ -12,20 +12,30 @@ const TEXT := "Per generare i tutorial e rispondere alle tue domande, il contenu
 const TITLE := "Invio del progetto %s"
 
 
+var _provider := TutorProviders.DEFAULT
+
+
 func _init() -> void:
 	# Aperta dalla finestra di «Chiedi al tutor» (cancello di TutorFlow) le va sopra, non dietro.
 	transient_to_focused = true
+	auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED  # Testi già nella lingua scelta.
 	set_provider(TutorProviders.DEFAULT)
 	dialog_autowrap = true
 	min_size = Vector2i(420, 0)
-	ok_button_text = "Continua"
-	cancel_button_text = "No, non inviare"
 	confirmed.connect(func() -> void: answered.emit(true))
 	canceled.connect(func() -> void: answered.emit(false))
 
 
 ## Nomina l'azienda del fornitore `id` (TutorProviders) nel titolo e nel testo.
 func set_provider(id: String) -> void:
-	var to_company := str(TutorProviders.entry(id).to_company)
-	title = TITLE % to_company
-	dialog_text = TEXT % to_company
+	_provider = id
+	retranslate()
+
+
+## I testi nella lingua in uso.
+func retranslate() -> void:
+	var to_company := TutorLang.t(str(TutorProviders.entry(_provider).to_company))
+	title = TutorLang.t(TITLE) % to_company
+	dialog_text = TutorLang.t(TEXT) % to_company
+	ok_button_text = TutorLang.t("Continua")
+	cancel_button_text = TutorLang.t("No, non inviare")

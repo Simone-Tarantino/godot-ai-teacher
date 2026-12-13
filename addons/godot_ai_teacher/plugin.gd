@@ -44,6 +44,7 @@ var _exporter: TutorExporter
 
 
 func _enter_tree() -> void:
+	TutorLang.use(TutorSettings.language())  # Prima di creare qualunque vista.
 	_dev_tools = TutorDevTools.new()
 	add_child(_dev_tools)
 	_dev_tools.setup(self, _catalog)
@@ -54,7 +55,7 @@ func _enter_tree() -> void:
 		_seed_main_screen.call_deferred()
 		_flow.resume.call_deferred()
 		if TutorProbeSetup.ensure(self) == TutorProbeSetup.TAKEN:
-			_ask_window.ask_box.set_game_unavailable(TutorProbeSetup.MSG_TAKEN)
+			_ask_window.ask_box.set_game_unavailable(TutorLang.t(TutorProbeSetup.MSG_TAKEN))
 
 
 func _disable_plugin() -> void:
@@ -105,6 +106,7 @@ func _build_tutor() -> void:
 		_highlights.resume)
 	_build_question()
 	_build_export()
+	_set_dialog_texts()
 
 	_engine.busy_changed.connect(_dock.set_busy)
 	_engine.outline_changed.connect(_on_outline_changed)
@@ -193,9 +195,7 @@ func _build_question() -> void:
 	_file_dialog = EditorFileDialog.new()
 	_file_dialog.file_mode = EditorFileDialog.FILE_MODE_OPEN_FILE
 	_file_dialog.access = EditorFileDialog.ACCESS_FILESYSTEM
-	_file_dialog.title = "Allega un'immagine"
 	_file_dialog.transient_to_focused = true  # Sopra la finestra di «Chiedi al tutor», da cui parte.
-	_file_dialog.filters = PackedStringArray(["*.png, *.jpg, *.jpeg ; Immagini PNG o JPG"])
 	_file_dialog.file_selected.connect(_capture.add_file)
 	EditorInterface.get_base_control().add_child(_file_dialog)
 	box.ask_requested.connect(func(text: String, attachments: Array) -> void: _question.send(text, attachments))
@@ -275,7 +275,7 @@ static func _active_model() -> String:
 static func _image_refusal() -> String:
 	var model := _active_model()
 	if TutorProviders.reads_images(TutorSettings.provider(), model) == TutorProviders.VISION_NO:
-		return TutorAskBox.NO_VISION_SEND % model
+		return TutorLang.message(TutorAskBox.NO_VISION_SEND, [model])
 	return ""
 
 
@@ -397,7 +397,7 @@ func _open_settings() -> void:
 		providers[id] = {"api_key": TutorSettings.api_key_of(id), "model": TutorSettings.model_of(id),
 			"consent": TutorSettings.consent_of(id)}
 	_settings_dialog.open_with({"provider": TutorSettings.provider(), "providers": providers,
-		"level": TutorSettings.level(), "cache_size": _cache.size()})
+		"level": TutorSettings.level(), "language": TutorSettings.language(), "cache_size": _cache.size()})
 
 
 func _on_settings_saved(values: Dictionary) -> void:
@@ -407,8 +407,27 @@ func _on_settings_saved(values: Dictionary) -> void:
 		if TutorProviders.has(id):
 			TutorSettings.save_provider(id, values.providers[id])
 	TutorSettings.set_level(values.level)
+	TutorSettings.set_language(values.language)
+	if TutorLang.use(TutorSettings.language()):
+		_retranslate()
 	_refresh_vision()
 	_flow.settings_saved()
+
+
+## La lingua è cambiata: ogni vista riscrive ciò che mostra. Il motore, la chat e il tutorial in
+## corso non si toccano; le prossime risposte del modello arrivano nella lingua nuova.
+func _retranslate() -> void:
+	for view in [_dev_tools, _dock, _ask_window, _settings_dialog, _consent_dialog, _crop_window, _explore, _highlights]:
+		view.retranslate()
+	_set_dialog_texts()
+	queue_save_layout()  # L'editor ricorda il posto del pannello per nome, e il nome è cambiato.
+
+
+## Le finestre dei file sono dell'editor (e nella sua lingua): nostri solo titolo e filtro.
+func _set_dialog_texts() -> void:
+	_file_dialog.title = TutorLang.t("Allega un'immagine")
+	_file_dialog.filters = PackedStringArray(["*.png, *.jpg, *.jpeg ; " + TutorLang.t("Immagini PNG o JPG")])
+	_export_dialog.title = TutorLang.again(_export_dialog.title)
 
 
 ## Il pannello nascosto (altra scheda, chiuso) spegne "Cos'è questo?": il suo

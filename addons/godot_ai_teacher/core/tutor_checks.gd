@@ -20,12 +20,12 @@ static func run(check: Dictionary, snap: Dictionary, read_property: Callable) ->
 			return _scene_saved(snap)
 		"game_ran":
 			if snap.get("game_ran", false) == true:
-				return _ok("Il gioco è stato avviato.")
-			return _fail("Non hai ancora avviato il gioco: premi il pulsante Play.")
+				return _ok(TutorLang.t("Il gioco è stato avviato."))
+			return _fail(TutorLang.t("Non hai ancora avviato il gioco: premi il pulsante Play."))
 		"ai_code", "manual_seen":
-			return _fail("Questo passo non si può verificare automaticamente.")
+			return _fail(TutorLang.t("Questo passo non si può verificare automaticamente."))
 		_:
-			return _fail("Tipo di verifica sconosciuto.")
+			return _fail(TutorLang.t("Tipo di verifica sconosciuto."))
 
 
 const MSG_INVALID_CHECK := "Questa verifica non è valida: usa «L'ho fatto diversamente» o «Salta passo»."
@@ -89,7 +89,7 @@ static func _type_matches(node_type: String, wanted: String) -> bool:
 static func _node_exists(check: Dictionary, snap: Dictionary) -> Dictionary:
 	var root: Variant = _root(snap)
 	if root == null:
-		return _fail("Non c'è nessuna scena aperta: creane o aprine una.")
+		return _fail(TutorLang.t("Non c'è nessuna scena aperta: creane o aprine una."))
 	var node_type := str(check.get("node_type", ""))
 	var node_name := str(check.get("node_name", ""))
 	var parent_type := str(check.get("parent_type", ""))
@@ -103,56 +103,56 @@ static func _node_exists(check: Dictionary, snap: Dictionary) -> Dictionary:
 				return false
 		return true
 	if _find(root, pred) != null:
-		return _ok("Il nodo c'è.")
-	var what := "un nodo %s" % node_type if node_type != "" else "un nodo"
+		return _ok(TutorLang.t("Il nodo c'è."))
+	var what := TutorLang.message("un nodo %s", [node_type]) if node_type != "" else TutorLang.t("un nodo")
 	if node_name != "":
-		what += " chiamato «%s»" % node_name
+		what = TutorLang.message("%s chiamato «%s»", [what, node_name])
 	if parent_type != "":
-		what += " dentro un nodo %s" % parent_type
-	return _fail("Nella scena manca %s." % what)
+		what = TutorLang.message("%s dentro un nodo %s", [what, parent_type])
+	return _fail(TutorLang.message("Nella scena manca %s.", [what]))
 
 
 static func _script_attached(check: Dictionary, snap: Dictionary) -> Dictionary:
 	var root: Variant = _root(snap)
 	if root == null:
-		return _fail("Non c'è nessuna scena aperta: creane o aprine una.")
+		return _fail(TutorLang.t("Non c'è nessuna scena aperta: creane o aprine una."))
 	var node_name := str(check.get("node_name", ""))
 	var node: Variant = _find(root, func(n: Dictionary, _p) -> bool: return str(n.get("name", "")) == node_name)
 	if node == null:
-		return _fail("Nella scena non c'è nessun nodo chiamato «%s»." % node_name)
+		return _fail(TutorLang.message("Nella scena non c'è nessun nodo chiamato «%s».", [node_name]))
 	if str(node.get("script", "")) == "":
-		return _fail("Il nodo «%s» non ha ancora uno script allegato." % node_name)
-	return _ok("Lo script è allegato.")
+		return _fail(TutorLang.message("Il nodo «%s» non ha ancora uno script allegato.", [node_name]))
+	return _ok(TutorLang.t("Lo script è allegato."))
 
 
 static func _input_action_exists(check: Dictionary, snap: Dictionary) -> Dictionary:
 	var action := str(check.get("action", ""))
 	var actions: Variant = snap.get("input_actions", {})
 	if not (actions is Dictionary) or not actions.has(action):
-		return _fail("Nella Input Map non c'è ancora l'azione «%s»." % action)
+		return _fail(TutorLang.message("Nella Input Map non c'è ancora l'azione «%s».", [action]))
 	if int(actions[action]) < 1:
-		return _fail("L'azione «%s» esiste ma non ha ancora nessun tasto assegnato." % action)
-	return _ok("L'azione c'è.")
+		return _fail(TutorLang.message("L'azione «%s» esiste ma non ha ancora nessun tasto assegnato.", [action]))
+	return _ok(TutorLang.t("L'azione c'è."))
 
 
 static func _property_equals(check: Dictionary, snap: Dictionary, read_property: Callable) -> Dictionary:
 	var node_name := str(check.get("node_name", ""))
 	var property := str(check.get("property", ""))
 	if _root(snap) == null:
-		return _fail("Non c'è nessuna scena aperta: creane o aprine una.")
+		return _fail(TutorLang.t("Non c'è nessuna scena aperta: creane o aprine una."))
 	if not read_property.is_valid():
-		return _fail("Non riesco a leggere le proprietà dei nodi in questo momento.")
+		return _fail(TutorLang.t("Non riesco a leggere le proprietà dei nodi in questo momento."))
 	var parsed := parse_value(str(check.get("value", "")))
 	if not parsed.ok:
 		# Difetto del passo prodotto dal tutor, non della persona.
-		return _fail(MSG_INVALID_CHECK)
+		return _fail(TutorLang.t(MSG_INVALID_CHECK))
 	var expected: Variant = parsed.value
 	var actual: Variant = read_property.call(node_name, property)
 	if actual == null:
-		return _fail("Non trovo la proprietà «%s» sul nodo «%s»." % [property, node_name])
+		return _fail(TutorLang.message("Non trovo la proprietà «%s» sul nodo «%s».", [property, node_name]))
 	if not _values_match(actual, expected):
-		return _fail("La proprietà «%s» di «%s» non ha ancora il valore richiesto." % [property, node_name])
-	return _ok("La proprietà ha il valore giusto.")
+		return _fail(TutorLang.message("La proprietà «%s» di «%s» non ha ancora il valore richiesto.", [property, node_name]))
+	return _ok(TutorLang.t("La proprietà ha il valore giusto."))
 
 
 ## Tolerant comparison: int/float interchangeable, approx for floats and vectors, String ~ StringName.
@@ -183,8 +183,8 @@ static func _file_exists(check: Dictionary, snap: Dictionary) -> Dictionary:
 	var path := str(check.get("path", ""))
 	var files: Variant = snap.get("files", [])
 	if files is Array and path in files:
-		return _ok("Il file c'è.")
-	return _fail("Il file %s non esiste ancora." % path)
+		return _ok(TutorLang.t("Il file c'è."))
+	return _fail(TutorLang.message("Il file %s non esiste ancora.", [path]))
 
 
 static func _scene_saved(snap: Dictionary) -> Dictionary:
@@ -192,5 +192,5 @@ static func _scene_saved(snap: Dictionary) -> Dictionary:
 	var path := str(scene.get("path", "")) if scene is Dictionary else ""
 	var files: Variant = snap.get("files", [])
 	if path != "" and files is Array and path in files:
-		return _ok("La scena è salvata.")
-	return _fail("La scena non è ancora salvata: premi Ctrl+S (Cmd+S su Mac).")
+		return _ok(TutorLang.t("La scena è salvata."))
+	return _fail(TutorLang.t("La scena non è ancora salvata: premi Ctrl+S (Cmd+S su Mac)."))

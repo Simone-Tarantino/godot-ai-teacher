@@ -46,12 +46,10 @@ var _shown_current := -1
 
 
 func _init(p := {}) -> void:
-	caption.text = CAPTION
 	for l in [caption, title, progress_label]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = 1
 	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	export_button.text = TutorStyle.EXPORT_TEXT
 	export_button.pressed.connect(export_requested.emit)
 	var head := HBoxContainer.new()
 	head.add_child(caption)
@@ -61,7 +59,6 @@ func _init(p := {}) -> void:
 	progress_bar.show_percentage = false
 	progress_bar.step = 1.0
 	add_child(progress_bar)
-	toggle.text = SHOW_STEPS
 	toggle.flat = true
 	toggle.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	toggle.pressed.connect(_on_toggle)
@@ -72,14 +69,27 @@ func _init(p := {}) -> void:
 	list.minimum_size_changed.connect(_fit_steps)
 	steps_scroll.add_child(list)
 	add_child(steps_scroll)
+	_set_texts()
 	apply_style(p if not p.is_empty() else TutorStyle.palette())
+
+
+func _set_texts() -> void:
+	caption.text = TutorLang.t(CAPTION)
+	TutorStyle.set_text(export_button, TutorLang.t(TutorStyle.EXPORT_TEXT))
+	toggle.text = TutorLang.t(SHOW_STEPS)  # Con un tutorial aperto lo decide _refresh_fold().
+
+
+## La lingua è cambiata: intestazione, avanzamento e note dei passi.
+func retranslate() -> void:
+	_set_texts()
+	apply_style(_p)
 
 
 func apply_style(p: Dictionary) -> void:
 	_p = p
 	TutorStyle.label(caption, p, "caption")
 	TutorStyle.label(title, p, "title")
-	TutorStyle.icon_button(export_button, TutorStyle.EXPORT_ICONS, "Esporta tutto il tutorial in un file")
+	TutorStyle.icon_button(export_button, TutorStyle.EXPORT_ICONS, TutorLang.t("Esporta tutto il tutorial in un file"))
 	TutorStyle.label(progress_label, p, "dim")
 	_fit_steps()
 	if _state != null:
@@ -95,8 +105,8 @@ func show_state(state) -> void:
 	for s in state.steps:
 		if s.status in TutorialState.CLOSED_STATUSES:
 			closed += 1
-	progress_label.text = PROGRESS % [state.current + 1, total] if not state.is_finished() \
-		else PROGRESS_DONE % [closed, total]
+	progress_label.text = TutorLang.t(PROGRESS) % [state.current + 1, total] if not state.is_finished() \
+		else TutorLang.t(PROGRESS_DONE) % [closed, total]
 	progress_bar.max_value = maxi(total, 1)
 	progress_bar.value = closed
 	_clear_rows()
@@ -125,9 +135,9 @@ func _on_toggle() -> void:
 func _refresh_fold() -> void:
 	var active: bool = _state != null and not _state.is_finished()
 	steps_scroll.visible = _open or not active
-	var label := HIDE_STEPS if steps_scroll.visible else SHOW_STEPS
+	var label := TutorLang.t(HIDE_STEPS if steps_scroll.visible else SHOW_STEPS)
 	toggle.icon = TutorStyle.editor_icon(["GuiTreeArrowDown"] if steps_scroll.visible else ["GuiTreeArrowRight"])
-	toggle.text = STEPS_SHORT if toggle.icon != null else label
+	toggle.text = TutorLang.t(STEPS_SHORT) if toggle.icon != null else label
 	toggle.tooltip_text = label
 	toggle.accessibility_name = label
 	toggle.visible = active
@@ -172,7 +182,7 @@ func _row(i: int, s: Dictionary, current: bool) -> Control:
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.custom_minimum_size.x = 1
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	text.text = str(s.title) + STATUS_NOTES.get(kind, "")
+	text.text = str(s.title) + TutorLang.t(STATUS_NOTES.get(kind, ""))
 	line.add_child(mark)
 	line.add_child(text)
 	TutorStyle.label(mark, _p, "dim")
@@ -201,8 +211,8 @@ func _row(i: int, s: Dictionary, current: bool) -> Control:
 func _open_button(i: int, title_text: String) -> Button:
 	var b := Button.new()
 	b.name = "Open"
-	b.tooltip_text = REVIEW_TOOLTIP
-	b.accessibility_name = "%s: %s" % [REVIEW_TOOLTIP, title_text]
+	b.tooltip_text = TutorLang.t(REVIEW_TOOLTIP)
+	b.accessibility_name = "%s: %s" % [b.tooltip_text, title_text]
 	TutorStyle.row_button(b, _p)
 	b.pressed.connect(step_selected.emit.bind(i))
 	return b

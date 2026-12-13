@@ -46,6 +46,10 @@ var _info := {}
 # vecchio {"text"}), quella da rigenerare; {} nessuna.
 var _shown := {}
 var _shown_deep := false
+# La spiegazione mostrata è quella del catalogo (o il suo testo rigenerato), non una appena chiesta.
+var _from_catalog := false
+# L'avviso o l'errore mostrato al posto della spiegazione; "" se c'è quella.
+var _message := ""
 # Cresce a ogni click, chiusura e richiesta: una risposta vecchia si ignora.
 var _serial := 0
 var _quiet := false
@@ -128,6 +132,21 @@ func get_deep_button() -> Button:
 	return _bubble.deep_button if is_instance_valid(_bubble) else null
 
 
+## La lingua è cambiata: pulsanti, avvisi e descrizione del catalogo si riscrivono; una
+## spiegazione del modello resta nella lingua in cui è nata.
+func retranslate() -> void:
+	if not is_instance_valid(_bubble):
+		return
+	_bubble.retranslate()
+	if _from_catalog:
+		_shown = _catalog_explanation()
+	if _message != "":
+		_set_text(TutorLang.again(_message))
+	elif not _shown.is_empty():
+		_bubble.set_rich(TutorText.explain(_shown))
+		_update()
+
+
 ## Click in `global_pos` (coordinate globali dei Control): cosa c'è lì sotto.
 func click_at(global_pos: Vector2) -> void:
 	if not active:
@@ -141,20 +160,20 @@ func click_at(global_pos: Vector2) -> void:
 	_info = describe_control(c)
 	_id = str(_catalog.identify_exact(c)) if _catalog != null else ""
 	_shown = {}
+	_from_catalog = false
 	_bubble.reset()
 	_bubble.visible = true
 	if TutorIds.TARGETS.has(_id):
-		# Una descrizione rigenerata dalla persona prende il posto di quella del catalogo.
-		var data: Dictionary = _ai.explanation_override(_id) if _ai != null and _ai.has_method("explanation_override") else {}
-		_show_explanation(data if not data.is_empty() else {"summary": TutorIds.TARGETS[_id].desc}, false)
+		_show_explanation(_catalog_explanation(), false)
+		_from_catalog = true
 		return
 	# Non è un controllo del catalogo: Claude riceve anche il pannello del
 	# catalogo che lo contiene, se c'è (il più interno).
 	_id = ""
 	var panel := str(_catalog.identify(c)) if _catalog != null else ""
 	if TutorIds.TARGETS.has(panel):
-		_info["panel"] = {"id": panel, "desc": TutorIds.TARGETS[panel].desc}
-	_set_text(MSG_NEEDS_CLAUDE)
+		_info["panel"] = {"id": panel, "desc": TutorLang.t(TutorIds.TARGETS[panel].desc)}
+	_set_text(TutorLang.t(MSG_NEEDS_CLAUDE))
 	_request(false)
 	_update()
 
@@ -273,7 +292,7 @@ func _through_gate(ask: Callable, on_refused: Callable) -> void:
 func _ask(info: Dictionary, deep: bool, serial: int, previous := "", comment := "") -> void:
 	if serial != _serial or not active or _ai == null:
 		return
-	_set_text(MSG_ASKING)
+	_set_text(TutorLang.t(MSG_ASKING))
 	_bubble.show_status("")
 	_bubble.set_waiting(true)
 	var r: Variant
@@ -287,13 +306,14 @@ func _ask(info: Dictionary, deep: bool, serial: int, previous := "", comment := 
 	var ok: bool = r is Dictionary and r.get("ok") == true and r.get("data") is Dictionary \
 		and TutorText.explain_plain(r.data) != ""
 	var error: String = r.error if r is Dictionary and r.get("error") is String and r.error != "" \
-		else ClaudeClient.ERR_UNREADABLE
+		else TutorLang.t(ClaudeClient.ERR_UNREADABLE)
 	if ok:
 		_bubble.close_comment()
 		_show_explanation(r.data, deep)
 		# Dopo la spiegazione ampia non serve più; dopo un errore resta per riprovare.
 		_bubble.deep_button.visible = not deep
 	elif previous != "":
+		_message = ""
 		_bubble.set_rich(TutorText.explain(_shown))
 		_update()
 		_bubble.show_status(error)
@@ -301,9 +321,17 @@ func _ask(info: Dictionary, deep: bool, serial: int, previous := "", comment := 
 		_set_text(error)
 
 
+## La descrizione di serie del controllo `_id`, o quella che la persona ha fatto rigenerare al suo posto.
+func _catalog_explanation() -> Dictionary:
+	var data: Dictionary = _ai.explanation_override(_id) if _ai != null and _ai.has_method("explanation_override") else {}
+	return data if not data.is_empty() else {"summary": TutorLang.t(TutorIds.TARGETS[_id].desc)}
+
+
 func _show_explanation(data: Dictionary, deep: bool) -> void:
 	_shown = data
 	_shown_deep = deep
+	_from_catalog = false
+	_message = ""
 	_bubble.regen_button.visible = true
 	_bubble.set_rich(TutorText.explain(data))
 	_update()
@@ -320,6 +348,7 @@ func _root_ok() -> bool:
 
 ## Un messaggio nostro o un errore, come blocco di testo semplice.
 func _set_text(text: String) -> void:
+	_message = text
 	_bubble.set_rich(TutorText.to_bbcode(text))
 	_update()
 

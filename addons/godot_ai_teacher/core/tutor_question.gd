@@ -79,7 +79,7 @@ func compact_now() -> bool:
 	if busy or _ai == null:
 		return false
 	if not chat.can_compact(TutorChat.KEEP_MANUAL):
-		notice.emit(NOTHING_TO_COMPACT)
+		notice.emit(TutorLang.t(NOTHING_TO_COMPACT))
 		return false
 	_through_gate(_compact.bind(TutorChat.KEEP_MANUAL))
 	return true
@@ -100,7 +100,7 @@ func open_chat(id: String) -> bool:
 		return false
 	var c := ChatStore.load_chat(id, store_dir) if store_dir != "" else null
 	if c == null:
-		failed.emit(CHAT_MISSING)
+		failed.emit(TutorLang.t(CHAT_MISSING))
 		return false
 	chat = c
 	chat_changed.emit(chat)
@@ -167,7 +167,7 @@ func _run(q: String, attachments: Array) -> void:
 			await _compact(TutorChat.KEEP_EXCHANGES)
 	else:
 		var e: Variant = r.get("error") if r is Dictionary else null
-		failed.emit(e if e is String and e != "" else ClaudeClient.ERR_UNREADABLE)
+		failed.emit(e if e is String and e != "" else TutorLang.t(ClaudeClient.ERR_UNREADABLE))
 
 
 func _compact(keep: int) -> void:
@@ -176,7 +176,7 @@ func _compact(keep: int) -> void:
 	var c := chat
 	var until := c.compactable_until(keep)
 	if until <= c.compacted:
-		notice.emit(NOTHING_TO_COMPACT)
+		notice.emit(TutorLang.t(NOTHING_TO_COMPACT))
 		return
 	compacting_changed.emit(true)
 	_set_busy(true)
@@ -191,12 +191,12 @@ func _compact(keep: int) -> void:
 		if c == chat:
 			compacted.emit()
 	else:
-		notice.emit(COMPACT_FAILED)
+		notice.emit(TutorLang.t(COMPACT_FAILED))
 
 
 func _save(c: TutorChat) -> void:
 	if store_dir != "" and ChatStore.save(c, store_dir) != OK:
-		notice.emit(SAVE_FAILED)
+		notice.emit(TutorLang.t(SAVE_FAILED))
 
 
 func _set_busy(value: bool) -> void:

@@ -115,7 +115,7 @@ var _delete_id := ""
 ## `p`: la tavolozza (TutorStyle.palette()); vuota = quella del tema dell'editor.
 func _init(p := {}) -> void:
 	name = "TutorAskWindow"
-	title = TITLE
+	auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED  # Testi già nella lingua scelta.
 	visible = false
 	transient = true
 	exclusive = false
@@ -139,7 +139,6 @@ func _build() -> void:
 	header_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	header_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(header_icon)
-	header_title.text = HEADER_TEXT
 	header_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(header_title)
 	chat_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -150,18 +149,14 @@ func _build() -> void:
 	for l in [chat_title, header_status]:
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		header.add_child(l)
-	chat_title.text = UNTITLED
-	for pair in [[compact_chat_button, COMPACT_CHAT], [new_chat_button, NEW_CHAT], [chats_button, CHATS],
-			[delete_button, DELETE]]:
-		pair[0].text = pair[1]
-		header.add_child(pair[0])
+	for b in [compact_chat_button, new_chat_button, chats_button, delete_button]:
+		header.add_child(b)
 	compact_chat_button.pressed.connect(compact_requested.emit)
 	new_chat_button.pressed.connect(new_chat_requested.emit)
 	delete_button.pressed.connect(_ask_delete)
 	chats_button.flat = false
 	chats_button.get_popup().about_to_popup.connect(_fill_chats_menu)
 	chats_button.get_popup().id_pressed.connect(_on_chat_chosen)
-	compact_button.text = COMPACT_TIP
 	compact_button.pressed.connect(func() -> void: set_compact(not _compact, true))
 	header.add_child(compact_button)
 	var header_pad := MarginContainer.new()
@@ -176,9 +171,6 @@ func _build() -> void:
 	ask_box.heading.visible = false
 	_pad.add_child(ask_box)
 	col.add_child(_pad)
-	delete_dialog.title = DELETE_TITLE
-	delete_dialog.ok_button_text = DELETE_OK
-	delete_dialog.cancel_button_text = "Annulla"
 	delete_dialog.dialog_autowrap = true
 	delete_dialog.transient = true
 	delete_dialog.confirmed.connect(_on_delete_confirmed)
@@ -188,7 +180,20 @@ func _build() -> void:
 	ask_box.preview_requested.connect(preview.open)
 	ask_box.attachments_changed.connect(_on_attachments_changed)
 	preview.remove_requested.connect(_remove_attachment)
+	_set_texts()
 	_apply_style()
+
+
+## I testi fissi, nella lingua in uso (titolo della chat, stato e tooltip: `_refresh_header`).
+func _set_texts() -> void:
+	title = TutorLang.t(TITLE)
+	header_title.text = TutorLang.t(HEADER_TEXT)
+	for pair in [[compact_chat_button, COMPACT_CHAT], [new_chat_button, NEW_CHAT], [chats_button, CHATS],
+			[delete_button, DELETE]]:
+		TutorStyle.set_text(pair[0], TutorLang.t(pair[1]))
+	delete_dialog.title = TutorLang.t(DELETE_TITLE)
+	delete_dialog.ok_button_text = TutorLang.t(DELETE_OK)
+	delete_dialog.cancel_button_text = TutorLang.t("Annulla")
 
 
 func _apply_style() -> void:
@@ -208,8 +213,8 @@ func _apply_style() -> void:
 	header_icon.custom_minimum_size = Vector2.ONE * TutorStyle.px(palette, 16)
 	for pair in [[new_chat_button, NEW_CHAT_ICONS, NEW_CHAT], [chats_button, CHATS_ICONS, CHATS],
 			[delete_button, DELETE_ICONS, DELETE]]:
-		TutorStyle.icon_button(pair[0], pair[1], pair[2])
-	compact_chat_button.tooltip_text = COMPACT_CHAT_TIP
+		TutorStyle.icon_button(pair[0], pair[1], TutorLang.t(pair[2]))
+	compact_chat_button.tooltip_text = TutorLang.t(COMPACT_CHAT_TIP)
 	compact_chat_button.flat = true
 	compact_chat_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_refresh_header()
@@ -236,6 +241,15 @@ func _scaled(v: Vector2) -> Vector2i:
 
 
 # --- Chiamati dal plugin ---
+
+
+## La lingua è cambiata: finestra, conversazione, anteprima e conferma aperta.
+func retranslate() -> void:
+	_set_texts()
+	delete_dialog.dialog_text = TutorLang.again(delete_dialog.dialog_text)
+	ask_box.retranslate()
+	preview.retranslate()
+	_apply_style()
 
 
 ## Rimette la geometria salvata (TutorSettings): `rect` vuoto = nessuna, la
@@ -440,11 +454,11 @@ static func _no_chats() -> Array:
 	return []
 
 
-## «11/12/2026 15:30», nell'ora locale.
+## Data e ora (TutorLang.date), nell'ora locale.
 static func date_text(unix: int) -> String:
 	var bias := int(Time.get_time_zone_from_system().get("bias", 0))
 	var t := Time.get_datetime_dict_from_unix_time(unix + bias * 60)
-	return "%02d/%02d/%04d %02d:%02d" % [t.day, t.month, t.year, t.hour, t.minute]
+	return TutorLang.date(t)
 
 
 func _fill_chats_menu() -> void:
@@ -453,7 +467,7 @@ func _fill_chats_menu() -> void:
 	_menu_ids.clear()
 	var all: Variant = list_chats.call() if list_chats.is_valid() else []
 	if not all is Array or all.is_empty():
-		popup.add_item(NO_CHATS, 0)
+		popup.add_item(TutorLang.t(NO_CHATS), 0)
 		popup.set_item_disabled(0, true)
 		return
 	for e in all:
@@ -461,7 +475,7 @@ func _fill_chats_menu() -> void:
 			continue
 		var i := _menu_ids.size()
 		var t := str(e.get("title", ""))
-		popup.add_radio_check_item("%s — %s" % [t if t != "" else UNTITLED, date_text(int(e.get("updated", 0)))], i)
+		popup.add_radio_check_item("%s — %s" % [t if t != "" else TutorLang.t(UNTITLED), date_text(int(e.get("updated", 0)))], i)
 		popup.set_item_checked(popup.get_item_index(i), _chat != null and str(e.get("id", "")) == _chat.id)
 		_menu_ids.append(str(e.get("id", "")))
 
@@ -475,7 +489,7 @@ func _ask_delete() -> void:
 	if _chat == null or _chat.is_empty():
 		return
 	_delete_id = _chat.id
-	delete_dialog.dialog_text = DELETE_TEXT % (_chat.title if _chat.title != "" else UNTITLED)
+	delete_dialog.dialog_text = TutorLang.message(DELETE_TEXT, [_chat.title if _chat.title != "" else TutorLang.t(UNTITLED)])
 	if is_inside_tree() and visible:
 		delete_dialog.popup_centered()
 
@@ -532,15 +546,15 @@ func _set_unseen(on: bool) -> void:
 
 
 func _refresh_header() -> void:
-	var tip := EXPAND_TIP if _compact else COMPACT_TIP
+	var tip := TutorLang.t(EXPAND_TIP if _compact else COMPACT_TIP)
 	compact_button.set_meta(TutorStyle.ICON_META, tip)
 	TutorStyle.icon_button(compact_button, EXPAND_ICONS if _compact else COMPACT_ICONS, tip)
 	if _compact:
 		# Dalla barra la via del ritorno si vede: un pulsante vero, con icona e scritta.
-		compact_button.text = EXPAND_TEXT
+		compact_button.text = TutorLang.t(EXPAND_TEXT)
 		compact_button.theme_type_variation = ""
 		compact_button.custom_minimum_size = Vector2.ZERO
-	chat_title.text = _chat.title if _chat != null and _chat.title != "" else UNTITLED
+	chat_title.text = _chat.title if _chat != null and _chat.title != "" else TutorLang.t(UNTITLED)
 	chat_title.tooltip_text = chat_title.text
 	for b in [compact_chat_button, new_chat_button, chats_button, delete_button]:
 		b.visible = not _compact
@@ -559,6 +573,6 @@ func _refresh_header() -> void:
 			status = STATUS_COMPACTING
 		elif ask_box.message_count() > 0:
 			status = STATUS_ANSWER
-	header_status.text = status
+	header_status.text = TutorLang.t(status)
 	header_status.visible = status != ""
 	header_status.add_theme_color_override("font_color", palette.accent if _unseen else palette.dim)

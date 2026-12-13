@@ -24,7 +24,7 @@ var _background := ColorRect.new()
 
 func _init(p := {}) -> void:
 	name = "TutorCropWindow"
-	title = TITLE
+	auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED  # Testi già nella lingua scelta.
 	visible = false
 	transient = true
 	exclusive = false
@@ -35,7 +35,6 @@ func _init(p := {}) -> void:
 	for c in [_background, view]:
 		c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		add_child(c)
-	hint.text = HINT
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -43,6 +42,7 @@ func _init(p := {}) -> void:
 	view.region_selected.connect(_on_region)
 	view.canceled.connect(cancel)
 	close_requested.connect(cancel)
+	retranslate()
 	apply_style(p if not p.is_empty() else TutorStyle.palette())
 
 
@@ -51,6 +51,12 @@ func apply_style(p: Dictionary) -> void:
 	TutorStyle.label(hint, p, "body")
 	hint.add_theme_stylebox_override("normal", TutorStyle.box(p, p["card"]))
 	hint.offset_top = TutorStyle.px(p, 12)
+
+
+## Titolo e istruzione nella lingua in uso.
+func retranslate() -> void:
+	title = TutorLang.t(TITLE)
+	hint.text = TutorLang.t(HINT)
 
 
 func open(image: Image) -> void:

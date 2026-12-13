@@ -69,7 +69,7 @@ func ask(intent: Callable, on_refused: Callable) -> void:
 	match _missing():
 		"key":
 			_hold(intent, false, on_refused)
-			_dock.show_notice(MSG_NO_KEY)
+			_dock.show_notice(TutorLang.t(MSG_NO_KEY))
 			_open_settings.call()
 		"consent":
 			_hold(intent, false, on_refused)
@@ -80,7 +80,7 @@ func ask(intent: Callable, on_refused: Callable) -> void:
 
 func retry() -> void:
 	if _engine.busy:
-		_dock.show_notice(MSG_BUSY)
+		_dock.show_notice(TutorLang.t(MSG_BUSY))
 		return
 	var state = _engine.state
 	var start_failed: bool = _last_was_start and state == _state_before_start
@@ -100,7 +100,7 @@ func resume() -> void:
 	_last_intent = _engine.resume
 	_last_was_start = false
 	_dock.show_outline(saved)
-	_dock.show_notice(MSG_RESUME_WAITING)
+	_dock.show_notice(TutorLang.t(MSG_RESUME_WAITING))
 
 
 ## Ogni secondo: il controllo può chiudere il passo e chiedere il successivo.
@@ -115,9 +115,9 @@ func consent_answered(accepted: bool) -> void:
 	var refused := _pending_refused
 	_hold(Callable(), false, Callable())
 	if not accepted:
-		_dock.show_notice(MSG_NO_CONSENT)
+		_dock.show_notice(TutorLang.t(MSG_NO_CONSENT))
 		if refused.is_valid():
-			refused.call(MSG_NO_CONSENT)
+			refused.call(TutorLang.t(MSG_NO_CONSENT))
 		return
 	_write_consent.call(true)
 	_resume_pending(intent, is_start, refused)
@@ -132,18 +132,18 @@ func settings_saved() -> void:
 		_resume_pending(intent, is_start, refused)
 	elif intent.is_valid():
 		# Salvato con la chiave vuota: l'intenzione in attesa cade, e lo si dice.
-		_dock.show_notice(MSG_KEY_CANCELED)
+		_dock.show_notice(TutorLang.t(MSG_KEY_CANCELED))
 		if refused.is_valid():
-			refused.call(MSG_KEY_CANCELED)
+			refused.call(TutorLang.t(MSG_KEY_CANCELED))
 
 
 func settings_canceled() -> void:
 	var refused := _pending_refused
 	if _pending.is_valid():
 		_hold(Callable(), false, Callable())
-		_dock.show_notice(MSG_KEY_CANCELED)
+		_dock.show_notice(TutorLang.t(MSG_KEY_CANCELED))
 		if refused.is_valid():
-			refused.call(MSG_KEY_CANCELED)
+			refused.call(TutorLang.t(MSG_KEY_CANCELED))
 
 
 # --- Internals ---
@@ -153,12 +153,12 @@ func settings_canceled() -> void:
 ## chi chiama non ha bisogno di aspettarla.
 func _gate(intent: Callable, is_start: bool) -> void:
 	if _engine.busy:
-		_dock.show_notice(MSG_BUSY)
+		_dock.show_notice(TutorLang.t(MSG_BUSY))
 		return
 	match _missing():
 		"key":
 			_hold(intent, is_start)
-			_dock.show_notice(MSG_NO_KEY)
+			_dock.show_notice(TutorLang.t(MSG_NO_KEY))
 			_open_settings.call()
 		"consent":
 			_hold(intent, is_start)

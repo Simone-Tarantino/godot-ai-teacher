@@ -47,7 +47,7 @@ static func _content(user: String, images: Array) -> Array:
 
 
 static func _fail(msg: String) -> Dictionary:
-	return {"ok": false, "data": {}, "error": msg}
+	return {"ok": false, "data": {}, "error": TutorLang.t(msg)}
 
 
 static func _json(text: String) -> Variant:
@@ -88,7 +88,7 @@ static func parse_response(http_code: int, body_text: String) -> Dictionary:
 			msg = m if m is String else ""
 		if msg.to_lower().contains("api key"):
 			return _fail(ClaudeClient.ERR_AUTH)  # Gemini answers 400, not 401, to a bad key.
-		return _fail("Richiesta rifiutata: " + msg.left(200))
+		return _fail(TutorLang.message(ClaudeClient.ERR_REJECTED, [msg.left(200)]))
 	if not (parsed is Dictionary and parsed.get("choices") is Array and not parsed.choices.is_empty() \
 			and parsed.choices[0] is Dictionary):
 		return _fail(ClaudeClient.ERR_UNREADABLE)

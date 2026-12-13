@@ -18,6 +18,8 @@ var _plugin: EditorPlugin
 var _catalog: TargetCatalog
 var _overlay: TutorOverlay
 var _probe_step := 0
+## Le voci di menu aggiunte, come si chiamavano: si tolgono per nome.
+var _menus: Array[String] = []
 
 
 static func doctor_requested() -> bool:
@@ -27,21 +29,39 @@ static func doctor_requested() -> bool:
 func setup(plugin: EditorPlugin, catalog: TargetCatalog) -> void:
 	_plugin = plugin
 	_catalog = catalog
-	_plugin.add_tool_menu_item(PROBE_MENU, _start_probe)
-	_plugin.add_tool_menu_item(DOCTOR_MENU, print_doctor)
+	_add_menus()
 
 
 ## Toglie le voci di menu e la maschera di prova; poi il nodo si può liberare.
 func teardown() -> void:
-	if _plugin != null:
-		_plugin.remove_tool_menu_item(PROBE_MENU)
-		_plugin.remove_tool_menu_item(DOCTOR_MENU)
+	_remove_menus()
 	_plugin = null
 	_probe_step = 0
 	if is_instance_valid(_overlay):
 		_overlay.clear()
 		_overlay.free()
 	_overlay = null
+
+
+## Le voci di menu nella lingua in uso.
+func retranslate() -> void:
+	_remove_menus()
+	_add_menus()
+
+
+func _add_menus() -> void:
+	if _plugin == null:
+		return
+	_menus = [TutorLang.t(PROBE_MENU), TutorLang.t(DOCTOR_MENU)]
+	_plugin.add_tool_menu_item(_menus[0], _start_probe)
+	_plugin.add_tool_menu_item(_menus[1], print_doctor)
+
+
+func _remove_menus() -> void:
+	if _plugin != null:
+		for m in _menus:
+			_plugin.remove_tool_menu_item(m)
+	_menus = []
 
 
 func print_doctor() -> void:
@@ -79,19 +99,19 @@ func _get_overlay() -> TutorOverlay:
 func _start_probe() -> void:
 	var add := _catalog.resolve("scene_dock.add_node_button", "")
 	if add.is_empty():
-		push_warning("Tutor: pulsante + del pannello Scene non trovato.")
+		push_warning(TutorLang.t("Tutor: pulsante + del pannello Scene non trovato."))
 		return
 	_probe_step = 1
-	_get_overlay().show_target(add.control, add.rect, PROBE_TEXT_ADD, [])
+	_get_overlay().show_target(add.control, add.rect, TutorLang.t(PROBE_TEXT_ADD), [])
 
 
 func _on_probe_target_clicked() -> void:
 	# Le righe [tutor-probe] nell'Output servono alla verifica manuale.
 	if _probe_step == 3:
-		print("[tutor-probe] click rilevato sul campo di ricerca")
+		print("[tutor-probe] " + TutorLang.t("click rilevato sul campo di ricerca"))
 	if _probe_step != 1:
 		return
-	print("[tutor-probe] click rilevato sul pulsante +")
+	print("[tutor-probe] " + TutorLang.t("click rilevato sul pulsante +"))
 	_probe_step = 2
 	_overlay.clear()
 	var field := {}
@@ -103,7 +123,7 @@ func _on_probe_target_clicked() -> void:
 			break
 		await get_tree().process_frame
 	if _probe_step != 2 or field.is_empty():
-		push_warning("Tutor: campo di ricerca della finestra Create New Node non trovato.")
+		push_warning(TutorLang.t("Tutor: campo di ricerca della finestra Create New Node non trovato."))
 		_probe_step = 0
 		return
 	# Un frame in più perché la finestra abbia dimensioni e layout definitivi.
@@ -112,15 +132,15 @@ func _on_probe_target_clicked() -> void:
 		_probe_step = 0
 		return
 	_probe_step = 3
-	_get_overlay().show_target(field.control, field.rect, PROBE_TEXT_SEARCH, [])
+	_get_overlay().show_target(field.control, field.rect, TutorLang.t(PROBE_TEXT_SEARCH), [])
 
 
 func _on_probe_target_lost() -> void:
 	if _probe_step != 0:
-		print("[tutor-probe] bersaglio perso")
+		print("[tutor-probe] " + TutorLang.t("bersaglio perso"))
 	_probe_step = 0
 
 
 func _on_probe_dismissed() -> void:
-	print("[tutor-probe] evidenziazione tolta con Esc")
+	print("[tutor-probe] " + TutorLang.t("evidenziazione tolta con Esc"))
 	_probe_step = 0

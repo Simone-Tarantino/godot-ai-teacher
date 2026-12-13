@@ -47,29 +47,36 @@ func _init() -> void:
 	label.add_theme_font_override("bold_font", TutorStyle.palette().bold)
 	status.add_theme_color_override("font_color", TutorStyle.FALLBACK.warning)
 	var buttons := HBoxContainer.new()
-	deep_button.text = "Approfondisci"
 	deep_button.pressed.connect(deep_pressed.emit)
-	TutorStyle.regen_button(regen_button)
 	regen_button.pressed.connect(toggle_comment)
-	close_button.text = "Chiudi"
 	close_button.pressed.connect(close_pressed.emit)
-	TutorStyle.icon_button(deep_button, ["Info"])
-	TutorStyle.icon_button(close_button, ["Close"])
 	for b in [deep_button, regen_button, close_button]:
 		buttons.add_child(b)
 	box.add_child(buttons)
-	comment_field.placeholder_text = TutorStyle.COMMENT_PLACEHOLDER
 	comment_field.max_length = TutorPrompts.COMMENT_MAX
 	comment_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	comment_field.text_submitted.connect(func(_t: String) -> void: _send())
-	send_button.text = "Rigenera"
 	TutorStyle.icon_with_text(send_button, ["Reload"])
 	send_button.pressed.connect(_send)
 	comment_row.add_child(comment_field)
 	comment_row.add_child(send_button)
 	box.add_child(comment_row)
 	add_child(box)
+	auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED  # Testi già nella lingua scelta.
+	retranslate()
 	reset()
+
+
+## I testi fissi nella lingua in uso; la spiegazione la ridisegna ExploreMode.
+func retranslate() -> void:
+	TutorStyle.set_text(deep_button, TutorLang.t("Approfondisci"))
+	TutorStyle.set_text(close_button, TutorLang.t("Chiudi"))
+	TutorStyle.icon_button(deep_button, ["Info"])
+	TutorStyle.icon_button(close_button, ["Close"])
+	TutorStyle.regen_button(regen_button)
+	send_button.text = TutorLang.t("Rigenera")
+	comment_field.placeholder_text = TutorLang.t(TutorStyle.COMMENT_PLACEHOLDER)
+	status.text = TutorLang.again(status.text)
 
 
 ## Un controllo nuovo: niente campo, niente errore, niente da rigenerare.

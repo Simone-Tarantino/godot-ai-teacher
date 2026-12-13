@@ -153,7 +153,7 @@ func text_only(text: String) -> void:
 		_dock.show_text_only(text)
 		return
 	_end_link(false)
-	link_note.emit(LINK_LOST)
+	link_note.emit(TutorLang.t(LINK_LOST))
 
 
 ## La risposta con il riferimento si è chiusa o è cambiata: il riferimento finisce.
@@ -195,20 +195,29 @@ func start_failed() -> void:
 ## che dice perché non si può (e non cambia nulla).
 func show_link(id: String) -> String:
 	if not TutorIds.TARGETS.has(id) or TutorIds.TARGETS[id]["arg"]:
-		return LINK_UNKNOWN
+		return TutorLang.t(LINK_UNKNOWN)
 	if native_menu and id.begins_with("menu."):
-		return LINK_SYSTEM_MENU
+		return TutorLang.t(LINK_SYSTEM_MENU)
 	if catalog != null:
 		var hit: Variant = catalog.resolve(id, "")
 		if not hit is Dictionary or hit.is_empty():
-			return LINK_NOT_VISIBLE
+			return TutorLang.t(LINK_NOT_VISIBLE)
 	if _link.is_empty():
 		_restore = (_runner.is_polling() or _paused) and not _highlights.is_empty()
 		_resume_at = _position()
-	_link = [{"target": id, "arg": "", "text": TutorIds.TARGETS[id]["desc"]}]
+	_link = [{"target": id, "arg": "", "text": TutorLang.t(TutorIds.TARGETS[id]["desc"])}]
 	_dock.show_link_highlight()
 	_run()
 	return ""
+
+
+## La lingua è cambiata: il testo di un riferimento viene dal catalogo, quelli del passo dal modello.
+func retranslate() -> void:
+	if _link.is_empty():
+		return
+	_link[0]["text"] = TutorLang.t(TutorIds.TARGETS[_link[0]["target"]]["desc"])
+	if link_shown():
+		_run()
 
 
 func link_active() -> bool:

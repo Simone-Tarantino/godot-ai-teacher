@@ -275,11 +275,11 @@ static func label_of(kinds: Array) -> String:
 		counts[k] += 1
 	var parts: Array[String] = []
 	for k in order:
-		parts.append("%d %s" % [counts[k], SHORT[k][0 if counts[k] == 1 else 1]])
+		parts.append("%d %s" % [counts[k], TutorLang.count(counts[k], SHORT[k][0], SHORT[k][1])])
 	return ", ".join(parts)
 
 
 ## La nota che prende il posto delle immagini che non viaggiano più ("" senza allegati).
 static func unavailable_note(kinds: Array) -> String:
 	var label := label_of(kinds)
-	return UNAVAILABLE % label if label != "" else ""
+	return TutorLang.t(UNAVAILABLE) % label if label != "" else ""

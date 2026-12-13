@@ -28,7 +28,7 @@ var data := {}
 
 
 func _init() -> void:
-	caption.text = CAPTION
+	caption.text = TutorLang.t(CAPTION)
 	for l in [caption, title, link_note]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = 1
@@ -69,6 +69,12 @@ func show_data(d: Dictionary, links: Dictionary) -> void:
 	body.visible = parts.body != ""
 	try_label.text = parts.try_it
 	try_box.visible = parts.try_it != ""
+
+
+## La lingua è cambiata; dopo serve `apply_style`, che ridisegna la risposta.
+func retranslate() -> void:
+	caption.text = TutorLang.t(CAPTION)
+	link_note.text = TutorLang.again(link_note.text)
 
 
 func show_link_note(text: String) -> void:

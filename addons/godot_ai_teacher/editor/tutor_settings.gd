@@ -110,6 +110,18 @@ static func set_level(v: String) -> void:
 	_write("level", v)
 
 
+## La lingua del plugin: TutorLang.AUTO o una di TutorLang.LANGUAGES.
+static func language() -> String:
+	var v := str(_read("language", TutorLang.AUTO))
+	return v if TutorLang.LANGUAGES.has(v) else TutorLang.AUTO
+
+
+## Scrive solo se cambia: chi non l'ha mai scelta non si ritrova una voce nelle impostazioni.
+static func set_language(v: String) -> void:
+	if v != language():
+		_write("language", v)
+
+
 ## La finestra di «Chiedi al tutor» (TutorAskWindow): posizione e dimensione da
 ## intera (Rect2i vuoto se mai salvata) e se era compatta.
 static func ask_window_rect() -> Rect2i:

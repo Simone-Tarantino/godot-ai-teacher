@@ -82,9 +82,10 @@ class UserBubble extends PanelContainer:
 	var text_label := Label.new()
 	var thumbs := HFlowContainer.new()
 	var attachments_label := Label.new()
+	var _kinds: Array
 
 	func _init(text: String, kinds: Array, pictures: Array) -> void:
-		caption.text = QUESTION_CAPTION
+		_kinds = kinds
 		text_label.text = text
 		text_label.visible = text != ""
 		for l in [caption, text_label, attachments_label]:
@@ -99,9 +100,13 @@ class UserBubble extends PanelContainer:
 			thumbs.add_child(pic)
 		thumbs.visible = not pictures.is_empty()
 		col.add_child(thumbs)
-		attachments_label.text = ATTACHED % TutorAttachments.label_of(kinds) if not kinds.is_empty() else ""
 		attachments_label.visible = pictures.is_empty() and not kinds.is_empty()
 		add_child(col)
+		retranslate()
+
+	func retranslate() -> void:
+		caption.text = TutorLang.t(QUESTION_CAPTION)
+		attachments_label.text = TutorLang.t(ATTACHED) % TutorAttachments.label_of(_kinds) if not _kinds.is_empty() else ""
 
 	func apply_style(p: Dictionary) -> void:
 		var s := TutorStyle.box(p, p["box"], Color(0, 0, 0, 0), TutorStyle.CARD_MARGIN * 0.7)
@@ -142,6 +147,7 @@ var _p: Dictionary
 var _busy := false
 var _compacting := false
 var _recording := ""
+var _recording_seconds := 0.0
 var _game_ready := false
 var _vision := TutorProviders.VISION_YES
 var _vision_model := ""
@@ -164,7 +170,6 @@ var _pending: UserBubble = null
 
 
 func _init(p := {}) -> void:
-	heading.text = HEADING
 	add_child(heading)
 	conversation.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	conversation.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -173,19 +178,16 @@ func _init(p := {}) -> void:
 	conversation.add_child(_content)
 	conversation.get_v_scroll_bar().changed.connect(_on_scroll_range)
 	conversation.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void: _at_bottom = _is_at_bottom())
-	empty_label.text = EMPTY
 	for l in [empty_label, status_label, notice_label, busy_label]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = 1
 	add_child(empty_label)
 	add_child(conversation)
-	busy_label.text = BUSY
 	_content.add_child(busy_label)
 	for l in [status_label, notice_label]:
 		add_child(l)
 	recording_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	recording_row.add_child(recording_label)
-	stop_button.text = STOP
 	stop_button.pressed.connect(stop_requested.emit)
 	recording_row.add_child(stop_button)
 	add_child(recording_row)
@@ -195,27 +197,40 @@ func _init(p := {}) -> void:
 	counter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	strip.add_child(counter)
 	add_child(strip)
-	field.placeholder_text = PLACEHOLDER
 	field.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	field.scroll_fit_content_height = true
 	field.gui_input.connect(_on_field_input)
 	field.text_changed.connect(_cap_field)
-	attach_button.text = ATTACH_LABEL
 	attach_button.flat = false
 	var popup := attach_button.get_popup()
 	for i in MENU.size():
-		popup.add_item(MENU[i][1], i)
+		popup.add_item("", i)  # Il testo lo mette _set_texts().
 		popup.set_item_metadata(i, MENU[i][0])
 	popup.id_pressed.connect(_on_menu)
-	send_button.text = SEND
 	send_button.pressed.connect(_on_send)
 	_build_frame()
+	auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED  # Testi già nella lingua scelta.
+	_set_texts()
 	apply_style(p if not p.is_empty() else TutorStyle.palette())
 	recording_row.visible = false
 	busy_label.visible = false
 	_set_status("")
 	show_notice("")
 	_refresh()
+
+
+## I testi fissi, nella lingua in uso.
+func _set_texts() -> void:
+	heading.text = TutorLang.t(HEADING)
+	empty_label.text = TutorLang.t(EMPTY)
+	busy_label.text = TutorLang.t(COMPACTING if _compacting else BUSY)
+	field.placeholder_text = TutorLang.t(PLACEHOLDER)
+	send_button.text = TutorLang.t(SEND)
+	TutorStyle.set_text(stop_button, TutorLang.t(STOP))
+	TutorStyle.set_text(attach_button, TutorLang.t(ATTACH_LABEL))
+	var popup := attach_button.get_popup()
+	for i in MENU.size():
+		popup.set_item_text(i, TutorLang.t(MENU[i][1]))
 
 
 func _build_frame() -> void:
@@ -263,22 +278,38 @@ func apply_style(p: Dictionary) -> void:
 	for b in [attach_button, send_button]:
 		b.size_flags_vertical = Control.SIZE_FILL
 	_style_frame()
-	TutorStyle.icon_button(stop_button, ["Stop"], STOP)
+	TutorStyle.icon_button(stop_button, ["Stop"], TutorLang.t(STOP))
 	var popup := attach_button.get_popup()
 	for i in MENU.size():
 		popup.set_item_icon(i, TutorStyle.editor_icon(MENU[i][2]))
 	for i in thumbs.get_child_count():
-		TutorStyle.icon_button(remove_button(i), ["Close"], REMOVE)
+		TutorStyle.icon_button(remove_button(i), ["Close"], TutorLang.t(REMOVE))
 	_refresh()
 
 
 # --- Chiamati dal plugin ---
 
 
+## La lingua è cambiata: si riscrive ciò che è a schermo (non i testi della persona e del modello).
+func retranslate() -> void:
+	_set_texts()
+	for l in [status_label, notice_label]:
+		l.text = TutorLang.again(l.text)
+	if recording_row.visible:
+		_refresh_recording()
+	for m in messages.get_children():
+		if m is UserBubble or m is TutorAnswerCard:
+			m.retranslate()
+		elif m.has_meta("divider"):
+			(m.get_meta("divider_label") as Label).text = TutorLang.t(COMPACTED_LINE)
+	_fill_thumbs()
+	apply_style(_p)
+
+
 ## false (e lo si dice) se l'elenco è pieno o l'allegato è vuoto.
 func add_attachment(a: Dictionary) -> bool:
 	if attachments.is_full():
-		_set_status(ATTACH_FULL)
+		_set_status(TutorLang.t(ATTACH_FULL))
 		return false
 	if not attachments.add(a):
 		return false
@@ -324,13 +355,14 @@ func set_game_ready(ready: bool) -> void:
 func set_recording(kind: String, seconds: float) -> void:
 	_recording = kind
 	recording_row.visible = kind != ""
-	recording_label.text = RECORDING % ("%.1f" % seconds).replace(".", ",")
+	_recording_seconds = seconds
+	_refresh_recording()
 	_refresh()
 
 
 func set_busy(busy: bool) -> void:
 	_busy = busy
-	busy_label.text = COMPACTING if _compacting else BUSY
+	busy_label.text = TutorLang.t(COMPACTING if _compacting else BUSY)
 	busy_label.visible = busy
 	if busy:
 		_set_status("")
@@ -341,7 +373,7 @@ func set_busy(busy: bool) -> void:
 ## La richiesta in volo è una compattazione (cambia la scritta dell'attesa).
 func set_compacting(on: bool) -> void:
 	_compacting = on
-	busy_label.text = COMPACTING if on else BUSY
+	busy_label.text = TutorLang.t(COMPACTING if on else BUSY)
 
 
 ## La risposta (forma di StepSchema.question_schema) entra nella conversazione sotto la
@@ -451,6 +483,10 @@ func links() -> Dictionary:
 # --- Internals ---
 
 
+func _refresh_recording() -> void:
+	recording_label.text = TutorLang.t(RECORDING) % TutorLang.decimal(_recording_seconds)
+
+
 func _add_message(c: Control) -> void:
 	messages.add_child(c)
 	_style_message(c)
@@ -478,7 +514,7 @@ func _style_message(c: Node) -> void:
 func _divider() -> HBoxContainer:
 	var row := HBoxContainer.new()
 	var label := Label.new()
-	label.text = COMPACTED_LINE
+	label.text = TutorLang.t(COMPACTED_LINE)
 	for i in 2:
 		var line := HSeparator.new()
 		line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -553,7 +589,7 @@ func _on_send() -> void:
 	if field.text.strip_edges() == "" and attachments.count() == 0:
 		return
 	if attachments.count() > 0 and _vision == TutorProviders.VISION_NO:
-		_set_status(NO_VISION_SEND % _vision_model)
+		_set_status(TutorLang.message(NO_VISION_SEND, [_vision_model]))
 		return
 	links_dropped.emit()
 	_clear_link_notes()
@@ -578,28 +614,32 @@ func _on_menu(id: int) -> void:
 
 
 func _rebuild_thumbs() -> void:
+	_fill_thumbs()
+	_refresh()
+	attachments_changed.emit()
+
+
+func _fill_thumbs() -> void:
 	for c in thumbs.get_children():
 		thumbs.remove_child(c)
 		c.queue_free()
 	var items := attachments.items()
 	for i in items.size():
 		thumbs.add_child(_thumb(items[i], i))
-	_refresh()
-	attachments_changed.emit()
 
 
 func _thumb(a: Dictionary, index: int) -> Control:
 	var item := HBoxContainer.new()
 	item.add_theme_constant_override("separation", 0)
 	var kind := str(a.kind)
-	var tip: String = (PART_TIPS if a.get("part", false) else THUMB_TIPS).get(kind, "")
-	if kind in TutorAttachments.VIDEO_KINDS:
-		tip = tip % (a.frames as Array).size()
+	var name_text: String = (PART_TIPS if a.get("part", false) else THUMB_TIPS).get(kind, "")
+	var tip := TutorLang.message(name_text, [(a.frames as Array).size()]) if kind in TutorAttachments.VIDEO_KINDS \
+		else TutorLang.t(name_text)
 	item.tooltip_text = tip
 	var pic := Button.new()
 	pic.icon = a.get("thumb")
 	pic.custom_minimum_size = Vector2.ONE * TutorStyle.px(_p, THUMB_SIZE)
-	pic.tooltip_text = PREVIEW_TIP % tip
+	pic.tooltip_text = TutorLang.t(PREVIEW_TIP) % tip
 	pic.accessibility_name = tip
 	TutorStyle.picture_button(pic, _p)
 	pic.pressed.connect(preview_requested.emit.bind(a, tip))
@@ -609,7 +649,7 @@ func _thumb(a: Dictionary, index: int) -> Control:
 	x.text = "X"
 	x.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	x.pressed.connect(remove_attachment.bind(index))
-	TutorStyle.icon_button(x, ["Close"], REMOVE)
+	TutorStyle.icon_button(x, ["Close"], TutorLang.t(REMOVE))
 	item.add_child(x)
 	item.set_meta("remove", x)
 	return item
@@ -617,10 +657,10 @@ func _thumb(a: Dictionary, index: int) -> Control:
 
 func _attach_tooltip() -> String:
 	if _vision == TutorProviders.VISION_NO:
-		return ATTACH_NO_VISION % _vision_model
+		return TutorLang.t(ATTACH_NO_VISION) % _vision_model
 	if attachments.is_full():
-		return ATTACH_FULL
-	return ATTACH_TOOLTIP
+		return TutorLang.t(ATTACH_FULL)
+	return TutorLang.t(ATTACH_TOOLTIP)
 
 
 func _refresh() -> void:
@@ -638,7 +678,7 @@ func _refresh() -> void:
 		var game: bool = MENU[i][0] in GAME_KINDS
 		var off := game and (_game_unavailable != "" or not _game_ready)
 		popup.set_item_disabled(i, off)
-		popup.set_item_tooltip(i, (_game_unavailable if _game_unavailable != "" else GAME_OFF) if off else "")
+		popup.set_item_tooltip(i, (TutorLang.again(_game_unavailable) if _game_unavailable != "" else TutorLang.t(GAME_OFF)) if off else "")
 
 
 func _set_status(text: String) -> void:

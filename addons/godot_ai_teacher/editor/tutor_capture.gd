@@ -108,7 +108,7 @@ func editor_shot() -> void:
 	var img: Variant = await _grab()
 	_set_editor_capture(false)
 	if img == null:
-		failed.emit(MSG_NO_EDITOR_IMAGE)
+		failed.emit(TutorLang.t(MSG_NO_EDITOR_IMAGE))
 		return
 	_emit_attachment("editor_shot", [img], MSG_NO_EDITOR_IMAGE)
 
@@ -122,7 +122,7 @@ func editor_part() -> void:
 	var img: Variant = await _grab()
 	if img == null:
 		_set_editor_capture(false)
-		failed.emit(MSG_NO_EDITOR_IMAGE)
+		failed.emit(TutorLang.t(MSG_NO_EDITOR_IMAGE))
 		return
 	_ask_region("editor_shot", img)
 
@@ -139,7 +139,7 @@ func start_editor_video() -> void:
 	if img == null:
 		recording = ""
 		_set_editor_capture(false)
-		failed.emit(MSG_NO_EDITOR_IMAGE)
+		failed.emit(TutorLang.t(MSG_NO_EDITOR_IMAGE))
 		return
 	_frames.append(TutorAttachments.shrink(img, TutorAttachments.FRAME_SIDE, TutorAttachments.interpolation("editor_video")))
 	_report()
@@ -181,7 +181,7 @@ func game_stopped() -> void:
 	elif _pending == "shot":
 		_pending = ""
 		_timeout_timer.stop()
-		failed.emit(MSG_GAME_CLOSED)
+		failed.emit(TutorLang.t(MSG_GAME_CLOSED))
 
 
 func game_shot() -> void:
@@ -227,7 +227,7 @@ func on_game_message(name: String, data: Array) -> void:
 				_pending = ""
 				_timeout_timer.stop()
 				if _frames.is_empty():
-					failed.emit(MSG_GAME_NO_IMAGE)
+					failed.emit(TutorLang.t(MSG_GAME_NO_IMAGE))
 				elif _want_part:
 					_ask_game_region(_frames[0])
 				else:
@@ -247,7 +247,7 @@ func choose_region(rect: Rect2i) -> void:
 	var error := MSG_NO_EDITOR_IMAGE if _region_kind == "editor_shot" else MSG_GAME_NO_IMAGE
 	cancel_region()
 	if a.is_empty():
-		failed.emit(error)
+		failed.emit(TutorLang.t(error))
 	else:
 		captured.emit(a)
 
@@ -266,11 +266,11 @@ func cancel_region() -> void:
 ## Un'immagine PNG o JPG scelta dalla persona: letta in memoria, mai copiata.
 func add_file(path: String) -> void:
 	if not path.get_extension().to_lower() in FILE_EXTENSIONS or not FileAccess.file_exists(path):
-		failed.emit(MSG_BAD_FILE)
+		failed.emit(TutorLang.t(MSG_BAD_FILE))
 		return
 	var img := Image.new()
 	if img.load(path) != OK or img.is_empty():
-		failed.emit(MSG_BAD_FILE)
+		failed.emit(TutorLang.t(MSG_BAD_FILE))
 		return
 	_emit_attachment("file", [img], MSG_BAD_FILE)
 
@@ -280,12 +280,12 @@ func add_file(path: String) -> void:
 
 func _ask_game(what: String, args: Array, timeout: float) -> bool:
 	if not game_ready or not send_to_game.is_valid():
-		failed.emit(MSG_NO_GAME)
+		failed.emit(TutorLang.t(MSG_NO_GAME))
 		return false
 	_request += 1
 	_frames = []
 	if not send_to_game.call(what, [_request] + args):
-		failed.emit(MSG_NO_GAME)
+		failed.emit(TutorLang.t(MSG_NO_GAME))
 		return false
 	_pending = "shot" if what == "shot" else "video"
 	if is_inside_tree():
@@ -303,7 +303,7 @@ func _ask_game_region(jpg: PackedByteArray) -> void:
 	_frames = []
 	var img := Image.new()
 	if img.load_jpg_from_buffer(jpg) != OK or img.is_empty():
-		failed.emit(MSG_GAME_NO_IMAGE)
+		failed.emit(TutorLang.t(MSG_GAME_NO_IMAGE))
 		return
 	_set_editor_capture(true)
 	_ask_region("game_shot", img)
@@ -312,11 +312,11 @@ func _ask_game_region(jpg: PackedByteArray) -> void:
 func _on_timeout() -> void:
 	if _pending == "shot":
 		_pending = ""
-		failed.emit(MSG_GAME_SILENT)
+		failed.emit(TutorLang.t(MSG_GAME_SILENT))
 	elif _pending == "video":
 		if _frames.is_empty():
 			_reset_recording()
-			failed.emit(MSG_GAME_SILENT)
+			failed.emit(TutorLang.t(MSG_GAME_SILENT))
 		else:
 			_finish_video()
 
@@ -330,7 +330,7 @@ func _finish_video(empty_message := "") -> void:
 	if frames.is_empty():
 		if empty_message == "":
 			empty_message = MSG_GAME_CLOSED if kind == "game_video" else MSG_NO_EDITOR_IMAGE
-		failed.emit(empty_message)
+		failed.emit(TutorLang.t(empty_message))
 		return
 	_emit_attachment(kind, frames, MSG_GAME_NO_IMAGE if kind == "game_video" else MSG_NO_EDITOR_IMAGE)
 
@@ -360,7 +360,7 @@ func _report() -> void:
 func _emit_attachment(kind: String, frames: Array, error: String) -> void:
 	var a := TutorAttachments.make(kind, frames)
 	if a.is_empty():
-		failed.emit(error)
+		failed.emit(TutorLang.t(error))
 	else:
 		captured.emit(a)
 

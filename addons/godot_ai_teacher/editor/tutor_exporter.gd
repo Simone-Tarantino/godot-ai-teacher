@@ -30,7 +30,7 @@ func setup(dialog) -> void:
 func open(state: TutorialState, index: int) -> void:
 	_state = TutorialState.from_dict(state.to_dict())
 	_index = index
-	_dialog.title = TITLE_TUTORIAL if index < 0 else TITLE_STEP
+	_dialog.title = TutorLang.t(TITLE_TUTORIAL if index < 0 else TITLE_STEP)
 	# La finestra ricorda il filtro della volta prima e aggiungerebbe la sua estensione a quella
 	# proposta («Titolo.md.html»): svuotare e rimettere i filtri la riporta sul primo, che li ammette tutti.
 	_dialog.filters = PackedStringArray()  # Con gli stessi valori non cambierebbe nulla.
@@ -50,11 +50,11 @@ func save(path: String) -> void:
 		format = TutorialDocument.MARKDOWN
 		path += "." + format
 		if FileAccess.file_exists(path):
-			failed.emit(MSG_EXISTS % path.get_file())
+			failed.emit(TutorLang.message(MSG_EXISTS, [path.get_file()]))
 			return
 	var err := _write(path, TutorialDocument.build(_state, _index, format))
 	if err != OK:
-		failed.emit(MSG_WRITE % [path.get_file(), error_string(err)])
+		failed.emit(TutorLang.message(MSG_WRITE, [path.get_file(), error_string(err)]))
 		return
 	_format = format
 	exported.emit(path)

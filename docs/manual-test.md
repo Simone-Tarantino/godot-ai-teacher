@@ -10,6 +10,9 @@
 Verifiche che richiedono l'editor con interfaccia grafica e una persona
 davanti allo schermo.
 
+Le etichette citate qui sono quelle italiane: scegliere *Italiano* in
+*Settings → Language* (il pannello si chiama *Teacher* in inglese, *Tutor* in italiano).
+
 ## Primo avvio (dieci minuti)
 
 Da fare per primo; il resto del file dopo.
@@ -1156,3 +1159,20 @@ cartella della cache nessun file nuovo con le immagini.
 - [ ] **Bersagli comodi.** Le icone sono abbastanza grandi e distanziate da
   non premere quella accanto per sbaglio.
 
+## Lingua
+
+- [ ] **Automatica.** Con un profilo nuovo e il sistema in italiano il pannello
+  è *Tutor*, in italiano; con il sistema in un'altra lingua è *Teacher*, in inglese.
+- [ ] **Cambio a pannello aperto.** Con un passo a schermo, la soluzione aperta
+  e una domanda scritta a metà in «Chiedi al tutor», passare da *Italiano* a
+  *English* in *Impostazioni* e salvare. Atteso: cambiano subito pannello, nome
+  della scheda, finestra delle domande, tooltip e voci di *Project → Tools*; il
+  tutorial, la conversazione e ciò che si era scritto restano. Tornare indietro.
+- [ ] **Scheda al suo posto.** Spostare il pannello in un'altra colonna, cambiare
+  lingua e riavviare l'editor: il pannello è dove era stato messo.
+- [ ] **Risposte nella lingua scelta.** In inglese chiedere un tutorial, una
+  domanda e «What's this?» su un controllo fuori catalogo: tutto in inglese,
+  anche se la domanda è in italiano. Tornando in italiano, lo stesso controllo
+  dà una risposta in italiano (non quella inglese dalla cache).
+- [ ] **Larghezza.** In inglese e in italiano nessun testo è tagliato nel
+  pannello stretto, nelle impostazioni e nella barra ridotta.

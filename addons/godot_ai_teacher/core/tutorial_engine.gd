@@ -64,7 +64,7 @@ func resume() -> bool:
 	var loaded := ProgressStore.load_state(_store_path)
 	if loaded.corrupt:
 		ProgressStore.clear(_store_path)
-		notice.emit(MSG_CORRUPT)
+		notice.emit(TutorLang.t(MSG_CORRUPT))
 		return false
 	if loaded.state == null:
 		return false
@@ -162,7 +162,7 @@ func _do_verify() -> void:
 			else:
 				feedback.emit(str(data.get("feedback", "")))
 		"observe":
-			feedback.emit(MSG_OBSERVE)
+			feedback.emit(TutorLang.t(MSG_OBSERVE))
 
 
 func _do_did_differently(description: String) -> void:
@@ -200,7 +200,7 @@ func _do_rephrase(comment: String) -> void:
 	if data == null:
 		return
 	if not StepSchema.validate_wording(data).is_empty():
-		error.emit(TutorAI.ERR_INVALID)
+		error.emit(TutorLang.t(TutorAI.ERR_INVALID))
 		return
 	step.detail["explanation"] = data.explanation
 	step.detail["instructions"] = (data.instructions as Array).duplicate()
@@ -232,8 +232,8 @@ func _report_omitted(snap: Dictionary) -> void:
 	for o in omitted:
 		var reason := str(o.get("reason", "")) if o is Dictionary else ""
 		var path := str(o.get("path", "")) if o is Dictionary else str(o)
-		names.append("%s (%s)" % [path, OMITTED_REASONS[reason]] if OMITTED_REASONS.has(reason) else path)
-	notice.emit(MSG_OMITTED % ", ".join(names))
+		names.append(TutorLang.message("%s (%s)", [path, TutorLang.t(OMITTED_REASONS[reason])]) if OMITTED_REASONS.has(reason) else path)
+	notice.emit(TutorLang.message(MSG_OMITTED, [names]))
 
 
 ## Runs `body` with busy set; busy is reset whatever path the body takes.
@@ -256,7 +256,7 @@ func _unwrap(result: Variant) -> Variant:
 	if state != null:
 		_save()
 	var message := str(result.get("error", "")) if result is Dictionary else ""
-	error.emit(message if message != "" else MSG_UNKNOWN_ERROR)
+	error.emit(message if message != "" else TutorLang.t(MSG_UNKNOWN_ERROR))
 	return null
 
 
@@ -275,7 +275,7 @@ func _close(status: String, revise: bool) -> void:
 			_save()
 			outline_changed.emit(state)
 		else:
-			notice.emit(MSG_REVISE_FAILED)
+			notice.emit(TutorLang.t(MSG_REVISE_FAILED))
 	await _advance()
 
 
@@ -315,7 +315,7 @@ func _save() -> void:
 		_save_failure_reported = false
 	elif not _save_failure_reported:
 		_save_failure_reported = true
-		notice.emit(MSG_SAVE_FAILED % [error_string(err), ProjectSettings.globalize_path(_store_path)])
+		notice.emit(TutorLang.message(MSG_SAVE_FAILED, [error_string(err), ProjectSettings.globalize_path(_store_path)]))
 
 
 func _active() -> bool:

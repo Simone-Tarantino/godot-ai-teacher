@@ -20,6 +20,7 @@ const ERR_RATE := "Troppe richieste o credito esaurito. Riprova tra poco."
 const ERR_OVERLOAD := "Il modello è momentaneamente sovraccarico. Riprova tra poco."
 const ERR_REFUSAL := "Il modello ha rifiutato questa richiesta."
 const ERR_TOO_LONG := "La risposta era troppo lunga ed è stata interrotta. Riprova."
+const ERR_REJECTED := "Richiesta rifiutata: %s"
 const ERR_UNREADABLE := "Risposta del modello non leggibile. Riprova."
 
 
@@ -78,7 +79,7 @@ static func _json(text: String) -> Variant:
 
 
 static func _fail(msg: String) -> Dictionary:
-	return {"ok": false, "data": {}, "error": msg}
+	return {"ok": false, "data": {}, "error": TutorLang.t(msg)}
 
 
 static func parse_response(http_code: int, body_text: String) -> Dictionary:
@@ -96,7 +97,7 @@ static func parse_response(http_code: int, body_text: String) -> Dictionary:
 		if parsed is Dictionary and parsed.get("error") is Dictionary:
 			var m: Variant = parsed["error"].get("message", "")
 			msg = m if m is String else ""
-		return _fail("Richiesta rifiutata: " + msg)
+		return _fail(TutorLang.message(ERR_REJECTED, [msg]))
 	if not (parsed is Dictionary):
 		return _fail(ERR_UNREADABLE)
 	var stop := str(parsed.get("stop_reason", ""))
@@ -130,7 +131,8 @@ static func _read_tutor_settings() -> Dictionary:
 		"consent": TutorSettings.consent()}
 
 
-## SHA-256 hex of the canonical request (before any per-provider adaptation). Neither the provider
+## SHA-256 hex of the canonical request (before any per-provider adaptation). The system prompt states
+## the language of the answer, so each language has its own answers. Neither the provider
 ## nor the model is part of it: a saved answer is shared by all of them. JSON.stringify sorts
 ## dictionary keys, so equal schemas give the same key whatever their key order.
 static func cache_key(system: String, user: String, schema: Dictionary, version := CACHE_VERSION) -> String:
@@ -183,7 +185,7 @@ func ask(system: String, user: String, schema: Dictionary, use_cache := true, im
 		if int(res[0]) != HTTPRequest.RESULT_SUCCESS:
 			return _fail(ERR_NETWORK)
 		r = OpenAICompat.parse_response(int(res[1]), str(res[2])) if compat else parse_response(int(res[1]), str(res[2]))
-		if r.ok or r.error != ERR_UNREADABLE:
+		if r.ok or r.error != TutorLang.t(ERR_UNREADABLE):
 			break
 	if r.ok:
 		r["key"] = ckey if plain else ""

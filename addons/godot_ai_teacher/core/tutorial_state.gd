@@ -58,6 +58,11 @@ static func has_detail(step: Dictionary) -> bool:
 	return detail is Dictionary and str(detail.get("kind", "")) != ""
 
 
+## Lo stato `status` («Fatto», «Saltato»...) nella lingua in uso; "" se non esiste.
+static func status_label(status: String) -> String:
+	return TutorLang.t(STATUS_LABELS.get(status, ""))
+
+
 ## I testi delle evidenziazioni di un passo («Dove guardare»), senza quelli vuoti.
 static func highlight_texts(step: Dictionary) -> Array[String]:
 	var out: Array[String] = []

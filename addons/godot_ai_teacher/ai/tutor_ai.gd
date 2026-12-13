@@ -68,10 +68,12 @@ func explain(info: Dictionary, deep: bool) -> Dictionary:
 ## once accepted it replaces the remembered one: the answer of the original request (`explain(info,
 ## deep)`) or, for a catalog control's built-in description, its override (`explanation_override`).
 func regenerate_explanation(info: Dictionary, deep: bool, previous: String, comment: String) -> Dictionary:
+	# Adesso: se durante l'attesa la lingua cambia, la risposta resta di quella di partenza.
+	var key := _remembered_key(info, deep)
 	var r := await _validated(TutorPrompts.regenerate_explain_user(info, deep, previous, comment),
 		StepSchema.explain_schema(), _explain_errors(deep), false, false, ClaudeClient.ERR_UNREADABLE)
 	if r.ok and _client.has_method("remember"):
-		_client.remember(_remembered_key(info, deep), r.data)
+		_client.remember(key, r.data)
 	return r
 
 
@@ -84,7 +86,9 @@ func explanation_override(id: String) -> Dictionary:
 
 
 static func explain_override_key(id: String, level: String) -> String:
-	return ("explain-override|%s|%s|%d" % [id, level, ClaudeClient.CACHE_VERSION]).sha256_text()
+	var key := "explain-override|%s|%s|%d" % [id, level, ClaudeClient.CACHE_VERSION]
+	# Ogni lingua ha le sue; l'italiano tiene la chiave senza suffisso.
+	return (key if TutorLang.current == TutorLang.SOURCE else key + "|" + TutorLang.current).sha256_text()
 
 
 ## The step's explanation and instructions in clearer words; nothing else of the step is asked for.
@@ -124,15 +128,15 @@ static func _ok(data: Dictionary) -> Dictionary:
 
 
 static func _fail(msg: String) -> Dictionary:
-	return {"ok": false, "data": {}, "error": msg}
+	return {"ok": false, "data": {}, "error": TutorLang.t(msg)}
 
 
 ## One call. A successful answer always comes back with Dictionary data ({} if it was anything else)
 ## and the client's cache "key" ("" if none), which `_reject` uses and `_done` removes.
 ## `images` (TutorAttachments.images) reach the client only when there are some, so clients that
 ## know nothing about images keep working.
-func _ask(user: String, schema: Dictionary, use_cache: bool, images: Array = [], history: Array = []) -> Dictionary:
-	var system := TutorPrompts.system_prompt(TutorSettings.level())
+## `system` is built once per call, with `user`: a retry keeps the language the call started in.
+func _ask(system: String, user: String, schema: Dictionary, use_cache: bool, images: Array = [], history: Array = []) -> Dictionary:
 	var r: Variant
 	if not history.is_empty():
 		r = await _client.ask(system, user, schema, false, images, history)
@@ -163,7 +167,7 @@ static func _done(r: Dictionary) -> Dictionary:
 
 
 func _typed(user: String, schema: Dictionary, is_well_formed: Callable, use_cache := true) -> Dictionary:
-	var r := await _ask(user, schema, use_cache)
+	var r := await _ask(TutorPrompts.system_prompt(TutorSettings.level()), user, schema, use_cache)
 	if r.ok and not is_well_formed.call(r.data):
 		_reject(r)
 		return _fail(ClaudeClient.ERR_UNREADABLE)
@@ -172,14 +176,15 @@ func _typed(user: String, schema: Dictionary, is_well_formed: Callable, use_cach
 
 func _validated(user: String, schema: Dictionary, errors_of: Callable, is_step: bool, use_cache: bool,
 		fail_message := ERR_INVALID, images: Array = [], history: Array = []) -> Dictionary:
-	var r := await _ask(user, schema, use_cache, images, history)
+	var system := TutorPrompts.system_prompt(TutorSettings.level())
+	var r := await _ask(system, user, schema, use_cache, images, history)
 	if not r.ok:
 		return r
 	var errors: Array[String] = errors_of.call(r.data)
 	if errors.is_empty():
 		return _done(r)
 	_reject(r)
-	r = await _ask(TutorPrompts.retry_user(user, r.data, errors), schema, use_cache, images, history)
+	r = await _ask(system, TutorPrompts.retry_user(user, r.data, errors), schema, use_cache, images, history)
 	if not r.ok:
 		return r
 	errors = errors_of.call(r.data)
