@@ -318,6 +318,6 @@ func test_video_frames_use_a_light_interpolation():
 	assert_eq(TutorAttachments.interpolation("editor_video"), Image.INTERPOLATE_BILINEAR)
 	assert_eq(TutorAttachments.interpolation("editor_shot"), Image.INTERPOLATE_LANCZOS)
 	assert_eq(TutorAttachments.interpolation("file"), Image.INTERPOLATE_LANCZOS)
-	var probe := preload("res://addons/godot_ai_tutor/runtime/tutor_game_probe.gd")
+	var probe := preload("res://addons/godot_ai_teacher/runtime/tutor_game_probe.gd")
 	assert_eq(probe.FRAME_INTERPOLATION, Image.INTERPOLATE_BILINEAR)
 	assert_eq(probe.SHOT_INTERPOLATION, Image.INTERPOLATE_LANCZOS)

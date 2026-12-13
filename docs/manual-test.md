@@ -147,7 +147,7 @@ Se una delle verifiche fallisce dentro la finestra di dialogo (campo non
 scrivibile, click che passano dove non dovrebbero o bloccati dove non
 dovrebbero, blocchi residui dopo la chiusura), il ripiego è: **nessun blocco
 dei click in quella finestra, solo bordo evidenziato e fumetto.** Si attiva
-con una riga, in `addons/godot_ai_tutor/editor/tutor_overlay.gd`:
+con una riga, in `addons/godot_ai_teacher/editor/tutor_overlay.gd`:
 
 ```gdscript
 var block_clicks_in_dialogs := false
@@ -169,7 +169,7 @@ Da compilare da chi esegue le verifiche, una volta per macOS e una per Windows.
 
 ## Catalogo dei bersagli
 
-Il catalogo (`addons/godot_ai_tutor/editor/target_catalog.gd`) trova il
+Il catalogo (`addons/godot_ai_teacher/editor/target_catalog.gd`) trova il
 controllo dell'editor per ogni id di `TutorIds.TARGETS`. Si controlla con
 *Project → Tools → Tutor: doctor*, che stampa nell'Output una riga per id
 (`[doctor] <id>: found|missing`, tra parentesi l'argomento provato, «in
@@ -178,7 +178,7 @@ resolver dipende dal testo inglese). La stessa stampa si ottiene senza
 interfaccia grafica:
 
 ```sh
-GODOT_AI_TUTOR_DOCTOR=1 "$GODOT" --headless --path . -e
+GODOT_AI_TEACHER_DOCTOR=1 "$GODOT" --headless --path . -e
 ```
 
 ### Esito della verifica senza interfaccia grafica (automatica)
@@ -298,7 +298,7 @@ Editor in inglese. Tenere aperto il pannello Output.
 
 Verifica completa del tutor con una API key Anthropic vera. Serve un
 **progetto di prova separato** (vuoto, sotto git) in cui copiare
-`addons/godot_ai_tutor/` e abilitare il plugin in *Project → Project Settings
+`addons/godot_ai_teacher/` e abilitare il plugin in *Project → Project Settings
 → Plugins*. Prima di cominciare, nel progetto di prova: `git init`, `git add
 -A`, `git commit -m base`, così alla fine `git status` mostra solo ciò che è
 cambiato.
@@ -360,7 +360,7 @@ Windows.
   (mai «Evidenziazione non disponibile»).
 - [ ] **Finestre del plugin sopra la maschera (finestre separate).** Con
   un'evidenziazione attiva aprire una alla volta: *Impostazioni*, la finestra
-  del consenso (prima volta, o dopo aver tolto `godot_ai_tutor/consent` da
+  del consenso (prima volta, o dopo aver tolto `godot_ai_teacher/consent` da
   *Editor Settings*), la conferma di *Mostra soluzione*, il dialogo di *L'ho
   fatto diversamente* e la conferma di sostituzione (*Crea tutorial* con un
   tutorial in corso). Atteso per ciascuna: compare sopra la parte scurita, non
@@ -476,7 +476,7 @@ Windows.
   `git status` (e `git status --ignored`). Atteso: oltre ai file creati a mano
   seguendo il tutorial (scene, script, `project.godot` per l'Input Map
   modificata dalla persona), l'unico file scritto dal plugin è
-  `.godot_ai_tutor/progress.json` (presente durante il tutorial, cancellato a
+  `.godot_ai_teacher/progress.json` (presente durante il tutorial, cancellato a
   tutorial finito). Nessuna scena, script o impostazione del progetto è stata
   creata o cambiata da un pulsante del tutor.
 
@@ -518,18 +518,18 @@ controllare che nell'Output non compaiano errori di script.
   parte nulla. Riaprendo *Impostazioni* la spunta riflette la scelta. La scelta
   vale anche aprendo un altro progetto con lo stesso editor.
 - [ ] **Salvataggio dei progressi impossibile.** Rendere la cartella
-  `.godot_ai_tutor/` del progetto di prova di sola lettura durante un
+  `.godot_ai_teacher/` del progetto di prova di sola lettura durante un
   tutorial. Atteso: una sola volta il pannello dice «Non riesco a salvare i
   progressi: …»; il tutorial continua. (Su Windows provare anche con
   `progress.json` aperto in un altro programma.)
 - [ ] **Consenso negato.** Su un'installazione nuova (o dopo aver tolto
-  l'impostazione `godot_ai_tutor/consent` da *Editor Settings*), premere *Crea
+  l'impostazione `godot_ai_teacher/consent` da *Editor Settings*), premere *Crea
   tutorial* e nella finestra del consenso scegliere *No, non inviare* (o
   chiuderla). Atteso: il pannello dice «Non è stato inviato nulla: senza il tuo
   consenso il tutor non può chiamare il modello.» e non parte nessuna richiesta
   (nessun indicatore di attesa).
 - [ ] **Tutorial ripreso senza consenso.** A metà tutorial chiudere Godot,
-  togliere `godot_ai_tutor/consent` da *Editor Settings* (o metterlo a
+  togliere `godot_ai_teacher/consent` da *Editor Settings* (o metterlo a
   `false`) e riaprire il progetto. Atteso: nessuna finestra all'avvio; il
   pannello mostra la scaletta salvata. Premere *Verifica* (passo già
   preparato) o *Riprova* (passo da preparare, con l'avviso «Tutorial ripreso.
@@ -625,9 +625,9 @@ normale non fa aspettare PowerShell e non scrive nel terminale, quindi
 - [ ] **Doctor senza interfaccia.** Eseguire:
 
   ```powershell
-  $env:GODOT_AI_TUTOR_DOCTOR = "1"
+  $env:GODOT_AI_TEACHER_DOCTOR = "1"
   & "<PERCORSO>\Godot.exe" --headless --path . -e
-  Remove-Item Env:GODOT_AI_TUTOR_DOCTOR
+  Remove-Item Env:GODOT_AI_TEACHER_DOCTOR
   ```
 
   Confrontare le righe `[doctor] <id>: ...` con la tabella della sezione
@@ -648,7 +648,7 @@ normale non fa aspettare PowerShell e non scrive nel terminale, quindi
     inserita solo dal pannello *Impostazioni*.
   - [ ] *Errori e consenso*: tutta la sezione.
 - [ ] **Avanzamento salvato a ogni passo.** Il file
-  `.godot_ai_tutor/progress.json` viene riscritto a ogni passo: il plugin
+  `.godot_ai_teacher/progress.json` viene riscritto a ogni passo: il plugin
   scrive `progress.json.tmp` e lo rinomina su `progress.json`, e su Windows
   rinominare sopra un file esistente può comportarsi diversamente che su
   macOS. Nel progetto di prova, durante un tutorial: dopo il primo passo
@@ -661,7 +661,7 @@ normale non fa aspettare PowerShell e non scrive nel terminale, quindi
   passo in poi, è un difetto: annotarlo.
 - [ ] **Nessun file toccato.** `git status` e `git status --ignored` nel
   progetto di prova: l'unico file scritto dal plugin è
-  `.godot_ai_tutor/progress.json` (più `.gdignore` nella stessa cartella).
+  `.godot_ai_teacher/progress.json` (più `.gdignore` nella stessa cartella).
   Controllare anche che le fini di riga di quei file non facciano comparire
   modifiche spurie (`core.autocrlf`).
 - [ ] **Tasti e finestre.** `Esc` toglie l'evidenziazione senza chiudere le
@@ -683,7 +683,7 @@ riga dell'Output o il passo in cui si è visto):
 - `progress.json` aggiornato a ogni passo, ripresa dopo la chiusura:
 - Altre differenze, errori nell'Output:
 
-Dove un resolver del catalogo (`addons/godot_ai_tutor/editor/target_catalog.gd`)
+Dove un resolver del catalogo (`addons/godot_ai_teacher/editor/target_catalog.gd`)
 dà un esito diverso su Windows, correggerlo in un lavoro a parte e ripetere
 questa sezione.
 
@@ -805,10 +805,10 @@ Pannello Output aperto: nessun errore di script dopo ogni prova.
   *Svuota la cache* (N torna 0 e il pulsante si disattiva). Cliccare di nuovo
   il controllo della prima prova: atteso, si chiama di nuovo il modello.
 - [ ] **Il file non è nel progetto.** Dopo le prove sopra, il file
-  `godot_ai_tutor_responses.json` esiste in `~/Library/Caches/Godot/` (su
+  `godot_ai_teacher_responses.json` esiste in `~/Library/Caches/Godot/` (su
   Windows nella cartella della cache dell'editor, vedi README) e nella
   cartella del progetto non c'è nessun file nuovo oltre a
-  `.godot_ai_tutor/progress.json`.
+  `.godot_ai_teacher/progress.json`.
 
 ## Rigenerare con un commento
 
@@ -867,14 +867,14 @@ Pannello *Tutor* alla larghezza predefinita.
 - [ ] **Soluzione.** *Mostra soluzione*: le spiegazioni («Perché:», «Note:»)
   sono formattate, il codice è in monospazio e non si può selezionare.
 - [ ] **Passo salvato con la versione precedente.** Con un
-  `.godot_ai_tutor/progress.json` salvato prima di questa versione (una copia
+  `.godot_ai_teacher/progress.json` salvato prima di questa versione (una copia
   di prova, non il tutorial in corso), riaprire il progetto: il passo corrente
   si legge come prima, in un unico blocco, senza errori.
 
 ## Chiedi al tutor e allegati
 
 Pannello Output aperto. Dopo ogni prova: nell'Output nessun errore di script,
-nessuna chiave, nessun dato delle immagini; in `.godot_ai_tutor/` e nella
+nessuna chiave, nessun dato delle immagini; in `.godot_ai_teacher/` e nella
 cartella della cache nessun file nuovo con le immagini.
 
 - [ ] **Barra del pannello.** In alto, nell'ordine: *Cos'è questo?* (libro
@@ -939,7 +939,7 @@ cartella della cache nessun file nuovo con le immagini.
   fotogrammi e si apre a registrazione finita.
 - [ ] **Titolo e chat salvate.** Il titolo della chat nell'intestazione è
   «Nuova chat» finché non arriva la prima risposta, poi il suo titolo. In
-  `.godot_ai_tutor/chats/` c'è un file `chat-….json` (più `.gitignore` con `*`
+  `.godot_ai_teacher/chats/` c'è un file `chat-….json` (più `.gitignore` con `*`
   e `.gdignore`); aprendolo: domande, risposte, titolo e date, nessun dato
   delle immagini (solo il tipo di allegato), nessuna chiave. `git status` nel
   progetto non mostra la cartella.
@@ -1034,7 +1034,7 @@ cartella della cache nessun file nuovo con le immagini.
   un clic dentro la finestra del tutor non apre il fumetto: la finestra
   funziona normalmente. Ripetere in *Single Window Mode*.
 - [ ] **Autoload.** Al primo caricamento del plugin `project.godot` riceve la
-  riga `TutorGameProbe="*res://addons/godot_ai_tutor/runtime/tutor_game_probe.gd"`
+  riga `TutorGameProbe="*res://addons/godot_ai_teacher/runtime/tutor_game_probe.gd"`
   (*Project Settings → Globals → Autoload*). Disattivando il plugin la riga
   sparisce; riattivandolo torna.
 - [ ] **Screenshot dell'editor.** Menu con l'immagine → *Screenshot
@@ -1126,7 +1126,7 @@ cartella della cache nessun file nuovo con le immagini.
   la finestra del tutor, non dietro, e si usano senza spostarla. Le stesse
   finestre aperte dal pannello si aprono come prima.
 - [ ] **Disattivare il plugin.** Con la finestra aperta, *Project Settings →
-  Plugins* → disattivare Godot AI Tutor: la finestra sparisce, nessun errore
+  Plugins* → disattivare Godot AI Teacher: la finestra sparisce, nessun errore
   nell'Output; riattivandolo e aprendo *Chiedi al tutor* torna nel punto di
   prima, con l'ultima chat salvata.
 - [ ] **Gioco esportato o avviato da terminale** (senza editor): nessun

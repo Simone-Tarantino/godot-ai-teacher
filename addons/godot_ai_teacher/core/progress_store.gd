@@ -2,7 +2,7 @@ class_name ProgressStore
 extends RefCounted
 ## Persists TutorialState. The only file the plugin ever writes.
 
-const DEFAULT_PATH := "res://.godot_ai_tutor/progress.json"
+const DEFAULT_PATH := "res://.godot_ai_teacher/progress.json"
 
 
 ## Writes `state` to `path`; returns OK or the error. `path` is never left half-written: the JSON

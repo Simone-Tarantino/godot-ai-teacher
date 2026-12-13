@@ -5,8 +5,8 @@ extends RefCounted
 ## Instance methods need the editor; outside it `light()` yields an empty-scene snapshot.
 
 const TEXT_EXT := ["gd", "tscn", "tres", "godot", "cfg", "gdshader", "json", "txt", "md"]
-## Never listed nor read: editor caches, the plugin's own progress, every addon (GUT included), git.
-const EXCLUDE_DIRS := ["addons", ".godot", ".godot_ai_tutor", ".git"]
+## Never listed nor read: editor caches, the plugin's own data (also under its former name), every addon (GUT included), git.
+const EXCLUDE_DIRS := ["addons", ".godot", ".godot_ai_teacher", ".godot_ai_tutor", ".git"]
 ## Generated next to the real files by Godot (import settings, uids) or by a save in progress:
 ## no information for the tutor, so they are left out of the file list.
 const EXCLUDE_EXT := ["import", "uid", "tmp"]

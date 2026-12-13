@@ -354,7 +354,7 @@ func test_saving_twice_replaces_the_file_and_leaves_no_temp() -> void:
 
 
 func test_the_default_folder_is_next_to_the_tutorial_progress() -> void:
-	assert_eq(ChatStore.DEFAULT_DIR, "res://.godot_ai_tutor/chats")
+	assert_eq(ChatStore.DEFAULT_DIR, "res://.godot_ai_teacher/chats")
 	assert_eq(ChatStore.DEFAULT_DIR.get_base_dir(), ProgressStore.DEFAULT_PATH.get_base_dir())
 
 

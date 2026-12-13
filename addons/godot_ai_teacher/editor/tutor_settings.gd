@@ -4,10 +4,10 @@ extends RefCounted
 ## Plugin preferences stored in EditorSettings only (the API key is never written to project files).
 ## Outside the editor (unit tests) getters return defaults and setters do nothing.
 ## API key, model and consent are kept per provider (TutorProviders); `api_key()`, `model()` and
-## `consent()` are those of the active one. Anthropic keeps the original names (`api_key`, `model`,
-## `consent`), so an existing setup is found as it was; the others use `<provider>/<name>`.
+## `consent()` are those of the active one. Anthropic uses the plain names (`api_key`, `model`,
+## `consent`), the others `<provider>/<name>`.
 
-const PREFIX := "godot_ai_tutor/"
+const PREFIX := "godot_ai_teacher/"
 const MODELS := TutorProviders.ANTHROPIC_MODELS
 const LEVELS := ["beginner", "programmer"]
 

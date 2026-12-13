@@ -1,4 +1,4 @@
-# Godot AI Tutor
+# Godot AI Teacher
 
 Un plugin per l'editor di Godot 4.5 che ti insegna Godot mentre lo usi.
 
@@ -40,10 +40,10 @@ Il lavoro lo fai sempre tu. Il plugin:
 
 Nel progetto scrive solo tre cose:
 
-- l'avanzamento del tutorial, in `.godot_ai_tutor/progress.json` (insieme a un
+- l'avanzamento del tutorial, in `.godot_ai_teacher/progress.json` (insieme a un
   file `.gdignore` nella stessa cartella), cancellato quando il tutorial finisce;
 - le chat di [Chiedi al tutor](#chiedi-al-tutor-domande-e-allegati), una per
-  file JSON in `.godot_ai_tutor/chats/` (al massimo 50; mai immagini né API
+  file JSON in `.godot_ai_teacher/chats/` (al massimo 50; mai immagini né API
   key). La cartella contiene un `.gitignore` che esclude tutto e un
   `.gdignore`, così le chat non finiscono nel repository né nel FileSystem di
   Godot;
@@ -57,7 +57,7 @@ Nel progetto scrive solo tre cose:
   `TutorGameProbe` è già usato da un tuo autoload, il plugin non lo tocca e la
   cattura del gioco non è disponibile (il menu lo dice). Per togliere il plugin
   **disattivalo prima** in *Project Settings → Plugins* e solo dopo cancella la
-  cartella `addons/godot_ai_tutor`: altrimenti in `project.godot` resta un
+  cartella `addons/godot_ai_teacher`: altrimenti in `project.godot` resta un
   autoload che punta a un file che non c'è più e il gioco dà errore all'avvio.
 
 I documenti di [Esportare un passo o il tutorial](#esportare-un-passo-o-il-tutorial)
@@ -79,10 +79,10 @@ Fuori dal progetto tiene una cache delle risposte del modello (vedi
 
 ## Installazione
 
-1. Copia la cartella `addons/godot_ai_tutor/` dentro la cartella `addons/` del
+1. Copia la cartella `addons/godot_ai_teacher/` dentro la cartella `addons/` del
    tuo progetto.
 2. In Godot apri *Project → Project Settings → Plugins* e abilita *Godot AI
-   Tutor*.
+   Teacher*.
 3. Compare il pannello *Tutor*, nella colonna di destra dell'editor (slot in basso).
 
 Se la versione di Godot non è la 4.5, il pannello avvisa: «Plugin provato con
@@ -111,18 +111,17 @@ Nel pannello *Tutor* premi *Impostazioni*. Nella finestra:
   sotto) e permette di revocarlo togliendo la spunta.
 
 Le chiavi sono salvate nelle impostazioni dell'editor, sul tuo computer: per
-Anthropic `godot_ai_tutor/api_key` (lo stesso nome di prima: chi aveva già
-configurato il plugin ritrova chiave, modello e consenso), per gli altri
-`godot_ai_tutor/<fornitore>/api_key` (`openai`, `deepseek`, `gemini`, `zai`);
-il fornitore attivo è `godot_ai_tutor/provider`. Chiave e consenso valgono per
+Anthropic `godot_ai_teacher/api_key`, per gli altri
+`godot_ai_teacher/<fornitore>/api_key` (`openai`, `deepseek`, `gemini`, `zai`);
+il fornitore attivo è `godot_ai_teacher/provider`. Chiave e consenso valgono per
 l'installazione dell'editor, non per il singolo progetto: valgono in ogni
 progetto in cui abiliti il plugin con lo stesso editor. Non viene mai scritta nei file del progetto,
 quindi non finisce nel tuo repository. Non scrivere la chiave in script o in
 file del progetto.
 
-Se usi git nel tuo progetto, aggiungi `.godot_ai_tutor/` al `.gitignore`: è
+Se usi git nel tuo progetto, aggiungi `.godot_ai_teacher/` al `.gitignore`: è
 l'avanzamento del tutorial, non va nel repository (le chat in
-`.godot_ai_tutor/chats/` sono già escluse dal `.gitignore` che il plugin mette
+`.godot_ai_teacher/chats/` sono già escluse dal `.gitignore` che il plugin mette
 nella loro cartella).
 
 ## Fornitori
@@ -255,7 +254,7 @@ la tua chiave. Cosa contengono dipende dall'azione (e non dal fornitore):
   una domanda da sola supera 20 immagini (più video), ogni video tiene
   fotogrammi distribuiti su tutta la sua durata, e il testo lo dice al modello.
 - **Esclusi.** Le cartelle `addons` (quindi anche GUT e il plugin stesso),
-  `.godot`, `.godot_ai_tutor` e `.git` non sono né elencate né lette. I file
+  `.godot`, `.godot_ai_teacher` e `.git` non sono né elencate né lette. I file
   generati da Godot `.import` e `.uid` (e i `.tmp`) non compaiono nemmeno
   nell'elenco dei percorsi.
 
@@ -271,7 +270,7 @@ allegato è un gesto esplicito. Il
 consenso è separato per ogni fornitore: averlo dato ad Anthropic non vale per
 OpenAI. Con *No, non inviare* (o chiudendo la finestra) non parte nulla.
 Con *Continua* la scelta è ricordata nelle impostazioni dell'editor
-(`godot_ai_tutor/consent` per Anthropic, `godot_ai_tutor/<fornitore>/consent`
+(`godot_ai_teacher/consent` per Anthropic, `godot_ai_teacher/<fornitore>/consent`
 per gli altri); la voce sta nel file delle impostazioni dell'editor, non nel progetto,
 quindi vale per tutti i progetti aperti con questo editor (la finestra lo dice).
 
@@ -318,7 +317,7 @@ avere una risposta del modello attivo usa *Rigenera* (dove c'è) o *Riprova*:
 la risposta nuova sostituisce quella salvata. Cambiare livello invece dà
 risposte nuove, perché cambia la domanda.
 
-**Dove sta.** Un solo file, `godot_ai_tutor_responses.json`, nella cartella
+**Dove sta.** Un solo file, `godot_ai_teacher_responses.json`, nella cartella
 della cache dell'editor di Godot, comune a tutti i progetti e mai dentro il
 progetto: su macOS `~/Library/Caches/Godot/`; su Linux di solito
 `~/.cache/godot/`; su Windows di solito `%LOCALAPPDATA%\Godot\`. È la stessa
@@ -453,7 +452,7 @@ corso (preso dalla prima risposta, «Nuova chat» finché non c'è), ci sono:
 (foglio con il più), *Chat salvate* (orologio con la freccia: l'elenco con titolo, data e ora, quella
 aperta spuntata; scegline una per riaprirla e continuarla) ed *Elimina questa
 chat* (cestino, con conferma). Ogni chat è salvata a ogni risposta in
-`.godot_ai_tutor/chats/<id>.json`: testi, risposte, riepilogo, titolo e date,
+`.godot_ai_teacher/chats/<id>.json`: testi, risposte, riepilogo, titolo e date,
 mai le immagini (solo il tipo di allegato, e se era una parte) né la API key. Si tengono le 50 chat
 aggiornate più di recente; un file illeggibile o di una versione sconosciuta
 viene ignorato. Riaprendo l'editor ritrovi l'ultima chat. I riferimenti
@@ -477,7 +476,7 @@ l'icona del tutor (la stessa di *Chiedi al tutor* nel pannello), «Tutor», il
 titolo della chat (accorciato con «…») e lo stato («sta pensando…»,
 «compatta la conversazione…», «nuova risposta» o «nessuna novità»); il
 pulsante *Espandi*, con icona e scritta, la riporta alla dimensione di prima. Posizione, dimensione e stato ridotto si ricordano tra una
-sessione e l'altra (impostazioni dell'editor, `godot_ai_tutor/ask_window/…`);
+sessione e l'altra (impostazioni dell'editor, `godot_ai_teacher/ask_window/…`);
 se la posizione salvata non è più su nessuno schermo la finestra si ricentra.
 Chiuderla (X) la nasconde soltanto: domanda scritta, allegati, conversazione
 e domanda in attesa restano, e riaprendola li ritrovi; un riferimento
@@ -550,7 +549,7 @@ video) e codificate in JPEG. Se la risposta non arriva (errore in rosso),
 domanda e allegati restano: premi di nuovo *Chiedi*.
 
 **Come si cattura il gioco.** Il plugin aggiunge al progetto l'autoload
-`TutorGameProbe` (`addons/godot_ai_tutor/runtime/tutor_game_probe.gd`). Quando
+`TutorGameProbe` (`addons/godot_ai_teacher/runtime/tutor_game_probe.gd`). Quando
 il gioco parte dall'editor, lo script si collega al canale del debugger e,
 solo su richiesta del pannello, cattura l'immagine del gioco, la riduce, la
 codifica e la manda un fotogramma per messaggio. Non crea nodi, non lavora a
@@ -747,7 +746,7 @@ nell'Output una riga `[doctor] <id>: found|missing` per id). Senza
 interfaccia grafica:
 
 ```sh
-GODOT_AI_TUTOR_DOCTOR=1 "$GODOT" --headless --path . -e
+GODOT_AI_TEACHER_DOCTOR=1 "$GODOT" --headless --path . -e
 ```
 
 Il comando stampa il risultato ed esce. Per aprire l'editor con questo progetto:

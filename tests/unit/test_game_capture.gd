@@ -3,7 +3,7 @@ extends GutTest
 ## canale del debugger, TutorCapture (editor e gioco) con finti canale e immagini,
 ## l'autoload aggiunto e tolto.
 
-const PROBE := preload("res://addons/godot_ai_tutor/runtime/tutor_game_probe.gd")
+const PROBE := preload("res://addons/godot_ai_teacher/runtime/tutor_game_probe.gd")
 
 
 func _image(w := 64, h := 32) -> Image:
@@ -527,7 +527,7 @@ func test_autoload_is_added_when_missing_and_only_then():
 	var host := Host.new()
 	var s := Settings.new()
 	assert_eq(TutorProbeSetup.ensure(host, s), TutorProbeSetup.ADDED)
-	assert_eq(host.calls, [["add", "TutorGameProbe", "res://addons/godot_ai_tutor/runtime/tutor_game_probe.gd"]])
+	assert_eq(host.calls, [["add", "TutorGameProbe", "res://addons/godot_ai_teacher/runtime/tutor_game_probe.gd"]])
 	s.value = "*" + TutorProbeSetup.PATH
 	assert_eq(TutorProbeSetup.ensure(host, s), TutorProbeSetup.PRESENT)
 	assert_eq(host.calls.size(), 1)

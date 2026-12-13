@@ -1,5 +1,5 @@
 extends Node
-## Autoload «TutorGameProbe», aggiunto dal plugin Godot AI Tutor: manda al
+## Autoload «TutorGameProbe», aggiunto dal plugin Godot AI Teacher: manda al
 ## pannello Tutor screenshot e brevi video del gioco quando la persona li
 ## allega a una domanda. Parla solo con l'editor, attraverso il canale del
 ## debugger (messaggi con prefisso CAPTURE).

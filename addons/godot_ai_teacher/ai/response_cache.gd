@@ -8,7 +8,7 @@ extends RefCounted
 ## wrong-shape file is an empty cache. Write failures are silent: the cache is an optimization.
 
 const FORMAT := 1
-const FILE_NAME := "godot_ai_tutor_responses.json"
+const FILE_NAME := "godot_ai_teacher_responses.json"
 const MAX_ENTRIES := 400
 const MAX_BYTES := 4_000_000
 const MAX_ENTRY_BYTES := 200_000

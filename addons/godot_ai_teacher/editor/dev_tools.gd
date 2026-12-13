@@ -3,7 +3,7 @@ class_name TutorDevTools
 extends Node
 ## Strumenti di sviluppo, senza chiave API: voci *Tutor: prova maschera* e
 ## *Tutor: doctor* nel menu Project → Tools (docs/manual-test.md) e, con
-## GODOT_AI_TUTOR_DOCTOR=1, doctor stampato all'avvio dell'editor (anche
+## GODOT_AI_TEACHER_DOCTOR=1, doctor stampato all'avvio dell'editor (anche
 ## --headless) seguito dall'uscita.
 
 const PROBE_MENU := "Tutor: prova maschera"
@@ -11,7 +11,7 @@ const DOCTOR_MENU := "Tutor: doctor"
 const PROBE_TEXT_ADD := "Clicca + per aggiungere un nodo alla scena."
 const PROBE_TEXT_SEARCH := "Scrivi qui il nome del nodo da creare, per esempio Sprite2D."
 const PROBE_DIALOG_WAIT_FRAMES := 180
-const DOCTOR_ENV := "GODOT_AI_TUTOR_DOCTOR"
+const DOCTOR_ENV := "GODOT_AI_TEACHER_DOCTOR"
 const DOCTOR_WAIT_FRAMES := 30
 
 var _plugin: EditorPlugin

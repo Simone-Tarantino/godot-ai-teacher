@@ -3,7 +3,7 @@ extends EditorPlugin
 ## Radice di composizione: crea le parti e collega i segnali. Le decisioni su
 ## consenso, API key e *Riprova* stanno in TutorFlow. I documenti esportati vanno dove
 ## sceglie la persona (TutorExporter). Non scrive scene né script: nel progetto scrive l'avanzamento, tramite il motore, le chat di
-## «Chiedi al tutor» in `.godot_ai_tutor/chats/` (ChatStore, mai immagini), e la riga
+## «Chiedi al tutor» in `.godot_ai_teacher/chats/` (ChatStore, mai immagini), e la riga
 ## dell'autoload TutorGameProbe in project.godot (aggiunta se manca, tolta
 ## quando il plugin viene disattivato: serve a catturare il gioco per gli
 ## allegati di «Chiedi al tutor»). Le preferenze vanno nelle impostazioni

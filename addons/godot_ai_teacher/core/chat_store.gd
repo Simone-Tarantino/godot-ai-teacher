@@ -2,14 +2,14 @@ class_name ChatStore
 extends RefCounted
 ## Le chat di «Chiedi al tutor» su disco: un file JSON per chat (TutorChat.to_dict:
 ## testi, risposte, riepilogo, titolo e date; mai immagini né API key) nella
-## cartella `.godot_ai_tutor/chats/` del progetto, accanto all'avanzamento del
+## cartella `.godot_ai_teacher/chats/` del progetto, accanto all'avanzamento del
 ## tutorial. La cartella ha un `.gitignore` che esclude tutto (le chat non finiscono
 ## per sbaglio in un repository) e un `.gdignore` (Godot non le importa).
 ## Al massimo MAX_CHATS: oltre, si elimina quella aggiornata meno di recente.
 ## Un file illeggibile o di una versione sconosciuta si ignora senza errori.
 ## Ogni funzione prende la cartella: i test ne passano una temporanea.
 
-const DEFAULT_DIR := "res://.godot_ai_tutor/chats"
+const DEFAULT_DIR := "res://.godot_ai_teacher/chats"
 const MAX_CHATS := 50
 const GITIGNORE := "*\n"
 

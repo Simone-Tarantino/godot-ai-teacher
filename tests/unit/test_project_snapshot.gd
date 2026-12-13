@@ -145,7 +145,7 @@ func test_generated_files_are_not_listed():
 
 
 func test_excluded_folders_are_never_listed():
-	for d in ["/.godot/imported", "/.godot_ai_tutor", "/addons/gut"]:
+	for d in ["/.godot/imported", "/.godot_ai_teacher", "/.godot_ai_tutor", "/addons/gut"]:
 		DirAccess.make_dir_recursive_absolute(D + d)
 		_w(d + "/f.gd", "x")
 	var files := ProjectSnapshot.list_files(D)

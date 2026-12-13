@@ -8,7 +8,7 @@ extends RefCounted
 ## script, quella riga non si tocca mai e la cattura del gioco non c'è.
 
 const NAME := "TutorGameProbe"
-const PATH := "res://addons/godot_ai_tutor/runtime/tutor_game_probe.gd"
+const PATH := "res://addons/godot_ai_teacher/runtime/tutor_game_probe.gd"
 ## Il valore della riga in project.godot quando è nostra ("*": singleton globale).
 const VALUE := "*" + PATH
 const ADDED := "added"
