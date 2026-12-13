@@ -147,6 +147,14 @@ static func input_frame(p: Dictionary, focused: bool) -> StyleBoxFlat:
 	return s
 
 
+## Bordo sottile intorno a un elenco che scorre (i passi del «Percorso»), senza sfondo.
+static func list_frame(p: Dictionary) -> StyleBoxFlat:
+	var s := box(p, Color(0, 0, 0, 0), Color(0, 0, 0, 0), 5.0)
+	s.border_color = Color(p["dim"], 0.45)
+	s.set_border_width_all(maxi(px(p, 1), 1))
+	return s
+
+
 ## Scheda del pannello (passo corrente, risposta di «Chiedi al tutor»): sfondo
 ## scuro, bordo d'accento, margini ampi; `col` è la colonna del contenuto.
 static func card(panel: PanelContainer, col: VBoxContainer, p: Dictionary) -> void:

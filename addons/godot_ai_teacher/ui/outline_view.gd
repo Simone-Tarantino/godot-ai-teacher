@@ -38,6 +38,8 @@ var toggle := Button.new()
 var list := VBoxContainer.new()
 ## Contiene `list`: alto quanto le righe, fino a STEPS_MAX_HEIGHT.
 var steps_scroll := ScrollContainer.new()
+## Il bordo intorno all'elenco: fermo mentre le righe scorrono.
+var steps_frame := PanelContainer.new()
 
 var _p: Dictionary
 var _state = null
@@ -68,7 +70,8 @@ func _init(p := {}) -> void:
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.minimum_size_changed.connect(_fit_steps)
 	steps_scroll.add_child(list)
-	add_child(steps_scroll)
+	steps_frame.add_child(steps_scroll)
+	add_child(steps_frame)
 	_set_texts()
 	apply_style(p if not p.is_empty() else TutorStyle.palette())
 
@@ -91,6 +94,7 @@ func apply_style(p: Dictionary) -> void:
 	TutorStyle.label(title, p, "title")
 	TutorStyle.icon_button(export_button, TutorStyle.EXPORT_ICONS, TutorLang.t("Esporta tutto il tutorial in un file"))
 	TutorStyle.label(progress_label, p, "dim")
+	steps_frame.add_theme_stylebox_override("panel", TutorStyle.list_frame(p))
 	_fit_steps()
 	if _state != null:
 		show_state(_state)
@@ -134,9 +138,9 @@ func _on_toggle() -> void:
 
 func _refresh_fold() -> void:
 	var active: bool = _state != null and not _state.is_finished()
-	steps_scroll.visible = _open or not active
-	var label := TutorLang.t(HIDE_STEPS if steps_scroll.visible else SHOW_STEPS)
-	toggle.icon = TutorStyle.editor_icon(["GuiTreeArrowDown"] if steps_scroll.visible else ["GuiTreeArrowRight"])
+	steps_frame.visible = _open or not active
+	var label := TutorLang.t(HIDE_STEPS if steps_frame.visible else SHOW_STEPS)
+	toggle.icon = TutorStyle.editor_icon(["GuiTreeArrowDown"] if steps_frame.visible else ["GuiTreeArrowRight"])
 	toggle.text = TutorLang.t(STEPS_SHORT) if toggle.icon != null else label
 	toggle.tooltip_text = label
 	toggle.accessibility_name = label

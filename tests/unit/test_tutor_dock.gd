@@ -210,6 +210,21 @@ func test_short_steps_list_takes_only_its_height() -> void:
 	assert_false(area.get_v_scroll_bar().visible)
 
 
+func test_steps_list_has_a_border_that_folds_with_it() -> void:
+	dock.show_outline(_state(_statuses(24, 30), 24))
+	var frame: PanelContainer = dock.outline_box.steps_frame
+	assert_false(frame.is_visible_in_tree(), "no empty frame while folded")
+	_press("outline_toggle")
+	await _settle()
+	assert_true(frame.is_visible_in_tree())
+	var style: StyleBoxFlat = frame.get_theme_stylebox("panel")
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		assert_gt(style.get_border_width(side), 0)
+	assert_gt(style.border_color.a, 0.0)
+	var area: ScrollContainer = dock.outline_box.steps_scroll
+	assert_true(frame.get_global_rect().grow(-1).encloses(area.get_global_rect()), "rows never cover the border")
+
+
 func test_outline_toggle_works_while_busy() -> void:
 	dock.show_outline(_state(["pending", "pending"], 0))
 	dock.set_busy(true)
