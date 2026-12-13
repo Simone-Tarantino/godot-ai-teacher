@@ -11,9 +11,10 @@ un tutorial passo passo.
 Per ogni passo ti spiega cosa fare, evidenzia il controllo dell'editor su cui
 agire e controlla sul tuo progetto che il passo sia stato fatto davvero.
 
-> **Stato: sperimentale.** I test automatici coprono la logica, ma il plugin non
-> è ancora stato verificato a schermo, né su macOS né su Windows, né con le API
-> vere dei fornitori: vedi [Limiti noti](#limiti-noti).
+> **Stato: sperimentale.** Il plugin è stato usato su macOS durante lo sviluppo, ma
+> le verifiche a schermo di [`docs/manual-test.md`](docs/manual-test.md) non sono state
+> completate. Windows e i fornitori diversi da Anthropic non sono stati provati: vedi
+> [Limiti noti](#limiti-noti).
 
 Questo README usa i nomi italiani dei pulsanti. Con il sistema in un'altra lingua
 il plugin parte in inglese e il pannello si chiama *Teacher*: vedi [Lingua](#lingua).
@@ -33,8 +34,8 @@ il plugin parte in inglese e il pannello si chiama *Teacher*: vedi [Lingua](#lin
    dell'Output) e confrontalo con [Limiti noti](#limiti-noti).
 5. **Verifiche a mano**: la lista completa è in
    [`docs/manual-test.md`](docs/manual-test.md); comincia dalla sezione
-   «Primo avvio (dieci minuti)». Nessuna casella è stata ancora verificata a
-   schermo.
+   «Primo avvio (dieci minuti)». Non è ancora stata
+   completata.
 
 ## Cosa non fa
 
@@ -124,17 +125,24 @@ Nel pannello *Tutor* premi *Impostazioni*. Nella finestra:
   `claude-haiku-5-5`. Lasciato vuoto vale il primo suggerito;
 - *Livello*: *Parto da zero* (predefinito) oppure *So già programmare*. Serve a
   calibrare le spiegazioni.
-- *Consento l'invio del progetto ad Anthropic* (o *a OpenAI*, *a DeepSeek*,
+- *Consento l'invio del progetto, delle conversazioni con il tutor e delle immagini
+  dello schermo e del gioco che allego, ad Anthropic* (o *a OpenAI*, *a DeepSeek*,
   *a Google*, *a Z.ai*): mostra se hai dato il consenso a quel fornitore (vedi
   sotto) e permette di revocarlo togliendo la spunta.
 
-Le chiavi sono salvate nelle impostazioni dell'editor, sul tuo computer: per
-Anthropic `godot_ai_teacher/api_key`, per gli altri
+**La API key è salvata in chiaro**, non cifrata, nel file delle impostazioni
+dell'editor sul tuo computer, `editor_settings-4.5.tres` (su macOS in
+`~/Library/Application Support/Godot/`, su Linux di solito in `~/.config/godot/`, su
+Windows in `%APPDATA%\Godot\`). Chi può leggere quel file può leggere la chiave: non
+condividerlo, non allegarlo a una segnalazione e non sincronizzarlo (cartelle cloud,
+repository di dotfile).
+
+In quel file i nomi sono, per Anthropic, `godot_ai_teacher/api_key`, per gli altri
 `godot_ai_teacher/<fornitore>/api_key` (`openai`, `deepseek`, `gemini`, `zai`);
 il fornitore attivo è `godot_ai_teacher/provider`. Chiave e consenso valgono per
 l'installazione dell'editor, non per il singolo progetto: valgono in ogni
-progetto in cui abiliti il plugin con lo stesso editor. Non viene mai scritta nei file del progetto,
-quindi non finisce nel tuo repository. Non scrivere la chiave in script o in
+progetto in cui abiliti il plugin con lo stesso editor. La chiave non viene mai scritta
+nei file del progetto, quindi non finisce nel tuo repository. Non scrivere la chiave in script o in
 file del progetto.
 
 Se usi git nel tuo progetto, aggiungi `.godot_ai_teacher/` al `.gitignore`: è
@@ -152,8 +160,15 @@ La scelta vale per l'interfaccia del plugin, per i documenti esportati e per ci�
 che scrive il modello. Ha effetto appena salvi, senza riavviare e senza perdere il
 tutorial in corso. Ciò che il modello ha già scritto (passi, chat, spiegazioni)
 resta nella lingua in cui è nato; una richiesta già partita finisce nella sua.
-Il nome dei pannelli e dei menu di Godot resta sempre in inglese. Per aggiungere
-una lingua: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Il nome dei pannelli e dei menu di Godot resta sempre in inglese.
+
+Godot registra il nome di un pannello quando viene aggiunto: al cambio di lingua il
+plugin toglie il suo e lo rimette nello stesso posto, con lo stesso contenuto. Se in quel
+momento il pannello è staccato in una finestra, o chiuso, il plugin non lo tocca: il
+titolo della finestra e la voce nel menu dei pannelli dell'editor tengono il nome
+vecchio finché non lo riagganci o riavvii l'editor.
+
+Per aggiungere una lingua: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Fornitori
 
@@ -231,24 +246,44 @@ nuovo tentativo) di sempre. Le risposte racchiuse tra ```` ```json ```` e
 
 Le richieste partono dal tuo computer verso l'endpoint del fornitore attivo
 (vedi [Fornitori](#fornitori); per Anthropic `https://api.anthropic.com`), con
-la tua chiave. Cosa contengono dipende dall'azione (e non dal fornitore):
+la tua chiave. Cosa contengono dipende dall'azione (e non dal fornitore). Queste
+sono tutte le richieste che il plugin fa:
 
-- **Creare il tutorial, preparare un passo, rivedere la scaletta.** La tua
-  richiesta, la scaletta e lo stato del progetto in forma leggera: l'albero
-  della scena aperta (nome, tipo e script di ogni nodo), le azioni di input che
-  hai definito (non quelle `ui_*`; solo il nome e quanti tasti hanno), l'elenco
-  dei percorsi di tutti i file del progetto, l'area di lavoro attiva, i nodi
-  selezionati e se hai già avviato il gioco. Di quei file non viene inviato il
-  contenuto.
+- **In ogni richiesta.** Le istruzioni fisse del plugin, con il tuo livello, la lingua
+  delle risposte, il catalogo dei controlli dell'editor e se la barra dei menu è quella
+  di macOS. Se una risposta non è valida la stessa richiesta parte una seconda volta,
+  con la risposta sbagliata e cosa non andava.
+- **Creare il tutorial, preparare un passo, rivedere la scaletta.** La tua richiesta
+  (solo alla creazione), poi la scaletta (titolo, e di ogni passo titolo e cosa si
+  impara) e lo stato di ogni passo, più una *fotografia leggera* del progetto: la scena
+  aperta (il percorso e l'albero, con nome, tipo e script di ogni nodo), le azioni di
+  input che hai definito (non quelle `ui_*`; solo il nome e quanti tasti hanno), l'elenco
+  dei percorsi di tutti i file del progetto, l'area di lavoro attiva, i nodi selezionati
+  e se hai già avviato il gioco. Di quei file non viene inviato il contenuto. Queste
+  richieste partono anche da sole: il passo successivo si prepara quando uno si chiude, e
+  la scaletta può essere rivista dopo un passo saltato o fatto diversamente.
+- ***Rigenera* nella scheda del passo.** La scaletta, il passo corrente (testi, verifica,
+  evidenziazioni e dati del codice), il tuo commento e la fotografia leggera del
+  progetto, quindi anche l'albero della scena e i percorsi dei file. Non il contenuto dei
+  file.
+- **«Cos'è questo?».** Per la descrizione di serie di un controllo del catalogo non parte
+  nulla. Per gli altri controlli, e per *Approfondisci*: la classe del controllo, il suo
+  testo (al massimo 200 caratteri), il tooltip, le classi di al massimo 6 contenitori e
+  l'id nel catalogo del controllo o del pannello che lo contiene, con la sua descrizione.
+  *Rigenera* nel fumetto aggiunge la spiegazione di prima e il tuo commento. Del progetto
+  non si aggiunge altro, ma il testo o il tooltip di un controllo può contenerne dei nomi
+  (per esempio la scheda di una scena). Il contenuto dei campi di testo e degli script
+  non viene inviato.
 - **Verifica di un passo di codice, Suggerimento, *L'ho fatto diversamente*.**
-  Lo stato leggero più il testo degli script `.gd` del progetto, con un tetto:
+  Il passo corrente e la fotografia leggera, più il testo degli script `.gd` del
+  progetto, con un tetto:
   - uno script sopra 100.000 byte non viene inviato;
   - gli script insieme non superano 250.000 byte: quelli che farebbero
     superare il totale vengono omessi. Lo script del passo di codice è letto per
     primo, quindi non è mai lui a restare fuori per il totale.
   In *L'ho fatto diversamente* anche quello che scrivi nel campo.
-- **Mostra soluzione.** Gli script come sopra, più il contenuto degli altri
-  file di testo del progetto, per dare una risposta che tocca più file. Sono
+- **Mostra soluzione.** Il passo corrente, la fotografia leggera e gli script come
+  sopra, più il contenuto degli altri file di testo del progetto, per dare una risposta che tocca più file. Sono
   inviati i file con estensione `gd`, `tscn`, `tres`, `godot`, `cfg`,
   `gdshader`, `json`, `txt`, `md` (quindi anche `project.godot`). Ogni script è
   inviato una volta sola.
@@ -268,6 +303,9 @@ la tua chiave. Cosa contengono dipende dall'azione (e non dal fornitore):
   seconda domanda di una chat anche la conversazione fin lì (le tue domande e
   le risposte del tutor, o il loro riepilogo se è stata compattata); passo e
   stato del progetto vanno solo con la domanda nuova.
+- **Compattare una chat** (con *Compatta*, o da sola quando la chat si allunga). Le
+  domande e le risposte più vecchie, con il tipo dei loro allegati ma senza le immagini,
+  e il riepilogo precedente se c'è. Nulla del progetto.
 - **Allegati.** Solo quelli che aggiungi tu a una domanda: screenshot o brevi
   video della finestra principale dell'editor (quindi tutto ciò che vi è
   visibile, compreso il testo degli script aperti) o del gioco in esecuzione
@@ -285,7 +323,8 @@ la tua chiave. Cosa contengono dipende dall'azione (e non dal fornitore):
   una domanda da sola supera 20 immagini (più video), ogni video tiene
   fotogrammi distribuiti su tutta la sua durata, e il testo lo dice al modello.
 - **Esclusi.** Le cartelle `addons` (quindi anche GUT e il plugin stesso),
-  `.godot`, `.godot_ai_teacher` e `.git` non sono né elencate né lette. I file
+  `.godot`, `.godot_ai_teacher`, `.godot_ai_tutor` (la vecchia
+  cartella dei dati) e `.git` non sono né elencate né lette. I file
   generati da Godot `.import` e `.uid` (e i `.tmp`) non compaiono nemmeno
   nell'elenco dei percorsi.
 
@@ -296,8 +335,7 @@ questo progetto (scene, script, impostazioni) e le conversazioni con il tutor
 API key. Se a una domanda alleghi screenshot o video dello
 schermo dell'editor o del gioco, o immagini dal disco, vengono inviate anche
 quelle immagini. Vuoi continuare?» (con un altro fornitore la finestra nomina
-la sua azienda). Chi aveva già dato il consenso non lo deve ridare: ogni
-allegato è un gesto esplicito. Il
+la sua azienda). Il
 consenso è separato per ogni fornitore: averlo dato ad Anthropic non vale per
 OpenAI. Con *No, non inviare* (o chiudendo la finestra) non parte nulla.
 Con *Continua* la scelta è ricordata nelle impostazioni dell'editor
@@ -306,7 +344,7 @@ per gli altri); la voce sta nel file delle impostazioni dell'editor, non nel pro
 quindi vale per tutti i progetti aperti con questo editor (la finestra lo dice).
 
 Per **vedere o revocare il consenso**: *Impostazioni* nel pannello *Tutor*,
-scegli il fornitore e guarda la spunta *Consento l'invio del progetto …*. Senza spunta il tutor non
+scegli il fornitore e guarda la spunta *Consento l'invio del progetto, …*. Senza spunta il tutor non
 invia nulla; alla richiesta successiva ripropone la finestra del consenso.
 
 Il plugin non stampa mai la chiave, gli header o il corpo delle richieste.
@@ -331,21 +369,22 @@ pagata due volte:
 - **Chiedi al tutor**: la prima domanda di una chat, senza allegati, è riusata
   come le altre (stessa domanda, stesso passo, stesso progetto); le domande
   successive della chat (che portano la conversazione) e la compattazione non
-  leggono né scrivono mai la cache. Con i riferimenti
-  cliccabili il messaggio di questa richiesta è cambiato, quindi le risposte
-  salvate prima non vengono più ritrovate (le chiavi delle altre richieste non
-  cambiano). Una domanda **con allegati
+  leggono né scrivono mai la cache. Una domanda **con allegati
   non legge né scrive mai la cache**: le immagini non vi finiscono.
 - **Non vengono mai riusate**: la scaletta di *Crea tutorial* (riscrivere la
-  stessa richiesta significa volerne un'altra) e la sua revisione dopo un
-  passo saltato o fatto diversamente. Nemmeno gli errori, i rifiuti e le
-  risposte non valide restano in cache: *Riprova* chiede sempre di nuovo.
+  stessa richiesta significa volerne un'altra), la sua revisione dopo un
+  passo saltato o fatto diversamente e la riformulazione di un passo. Nemmeno gli
+  errori, i rifiuti e le risposte non valide restano in cache: dopo uno di questi
+  *Riprova* chiede di nuovo al modello.
 
 La cache è **condivisa tra fornitori e modelli**: la chiave con cui una
 risposta viene ritrovata non contiene né l'uno né l'altro. Una risposta avuta
 da Claude viene riusata anche dopo essere passati a OpenAI, e viceversa. Per
-avere una risposta del modello attivo usa *Rigenera* (dove c'è) o *Riprova*:
-la risposta nuova sostituisce quella salvata. Cambiare livello o
+avere dal modello attivo una nuova spiegazione di «Cos'è questo?» usa *Rigenera con
+un commento* nel fumetto: sostituisce quella salvata. *Riprova* non salta la cache:
+ripete l'ultima azione e, se una risposta alla stessa domanda è salvata, anche di un
+altro modello, ritrova quella. Per togliere le risposte salvate c'è *Svuota la cache*.
+Cambiare livello o
 lingua invece dà risposte nuove, perché cambia la domanda.
 
 **Dove sta.** Un solo file, `godot_ai_teacher_responses.json`, nella cartella
@@ -420,8 +459,6 @@ controlla forma e lunghezza delle risposte: una risposta troppo lunga viene
 richiesta di nuovo e non resta in cache. Il modello non può inserire formattazione
 propria (link, immagini, colori): ogni parentesi quadra del suo testo viene
 mostrata così com'è. Il codice della soluzione resta codice, in monospazio.
-I passi salvati prima di questa versione si leggono come prima, in un unico
-blocco.
 
 ## Rigenerare una spiegazione con un commento
 
@@ -716,13 +753,12 @@ sostituito e il pannello lo dice.
   si cattura solo se è stato avviato **dopo** che l'autoload è stato aggiunto
   (al primo caricamento del plugin): se le voci del gioco restano disattivate
   con il gioco aperto, fermalo e riavvialo. Un gioco senza finestra
-  (`--headless`) non produce immagini. Le catture reali non sono ancora state
-  provate a schermo (vedi `docs/manual-test.md`).
-- **Il plugin non è ancora stato verificato a schermo**, né su macOS né su
-  Windows. I test automatici coprono solo la logica che non ha bisogno
-  dell'interfaccia. Le verifiche da fare a mano sono in
-  [`docs/manual-test.md`](docs/manual-test.md), compresa una sezione per
-  Windows.
+  (`--headless`) non produce immagini. Le verifiche a schermo delle catture
+  non sono state completate (vedi `docs/manual-test.md`).
+- **Verifiche a schermo non completate.** Il plugin è stato usato su macOS durante lo
+  sviluppo, ma le verifiche a mano di [`docs/manual-test.md`](docs/manual-test.md) non
+  sono state completate. Su Windows non è stato provato. I test automatici coprono
+  solo la logica che non ha bisogno dell'interfaccia.
 - **Voci di menu a parole.** Le singole voci dei menu (per esempio *Project →
   Tools*) non vengono evidenziate: il tutorial le descrive a parole. Solo i
   titoli dei menu *Scene* e *Project* hanno un'evidenziazione.
@@ -754,26 +790,30 @@ sostituito e il pannello lo dice.
   può cambiare il valore di un campo numerico o di un menu a tendina sotto il
   puntatore) e anche le scorciatoie da tastiera restano attive (per esempio
   `Ctrl+S`/`Cmd+S` salva la scena); `Esc` spegne la modalità.
-- **Id del catalogo.** Nessun id è stato tolto dal catalogo (vedi
-  `docs/manual-test.md`).
 - **Solo GDScript, solo Godot 4.** Non copre C#, visual scripting né Godot 3.
 - Il plugin parla inglese e italiano; i nomi dell'interfaccia di Godot restano
   in inglese. Le finestre per scegliere un file sono dell'editor e seguono la sua
   lingua.
-- **Parametri dei fornitori.** Vengono dalla documentazione, non da prove con le
-  API vere; per Gemini il parametro del limite di uscita non è verificato (vedi
-  [Fornitori](#fornitori)).
+- **I fornitori diversi da Anthropic non sono stati provati.** I loro parametri vengono
+  dalla documentazione; per Gemini il parametro del limite di uscita non è verificato
+  nemmeno lì (vedi [Fornitori](#fornitori)).
 
 ## Per chi sviluppa
 
 I test automatici usano GUT 9.5.0, già incluso in `addons/gut/`. Serve solo a
 chi sviluppa il plugin, non a chi lo usa. Da macOS, dalla cartella del
-progetto:
+progetto (il primo comando importa il progetto: senza, su un clone pulito i test non
+partono):
 
 ```sh
 GODOT="$(ls -d /Applications/Godot*.app | head -1)/Contents/MacOS/Godot"
+"$GODOT" --headless --path . --import
 "$GODOT" --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://tests/unit -ginclude_subdirs -gexit
 ```
+
+**GUT esce con 0 anche senza aver eseguito test** o se uno script non compila: non
+fidarti del codice di uscita, controlla che l'output dica `All tests passed!` con il
+numero di test che ti aspetti e nessuno `SCRIPT ERROR`.
 
 Il *doctor* controlla quali bersagli del catalogo vengono trovati nella tua
 versione di Godot. Dall'editor: *Project → Tools → Tutor: doctor* (*Teacher: doctor* in inglese; scrive

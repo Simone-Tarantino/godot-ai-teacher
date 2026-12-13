@@ -18,9 +18,9 @@ const NOT_TEXT := ["api key", "arg ", "in dialog", " id=\"%s\"", "[tutor-probe] 
 	"Label", "EditorFonts", "FlatButton", "Close", "Play", "Pause", "Save", "Stop", "Add", "EditorIcons", "Button",
 	"PlayScene", "Script", "Scene", "Project",
 	"title must be a string", "step %d needs string title and learn", "code must be an object"]
-## Come iniziano altri letterali tecnici: HTML, BBCode, intestazioni HTTP, stampe del doctor.
+## Come iniziano altri letterali tecnici: HTML, BBCode, intestazioni HTTP, stampe del doctor, riquadri dell'editor.
 const NOT_TEXT_PREFIXES := ["<", "\nbody {", "[b]— ", "[color=", "[url=", "[doctor]", "content-type:", "Content-Type:",
-	"Authorization:", "x-api-key:", "anthropic-"]
+	"Authorization:", "x-api-key:", "anthropic-", "DockSlot"]
 ## File con testi solo per il modello (istruzioni ed errori di convalida): lì contano solo
 ## `t`, `message`, `count` e i segnaposto `⟦...⟧`. target_catalog ha solo classi e icone di Godot.
 const MODEL_FILES := ["ai/tutor_prompts.gd", "ai/step_schema.gd", "core/step_schema.gd", "core/tutor_lang.gd",

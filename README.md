@@ -10,9 +10,10 @@ Gemini or Z.ai: see [Providers](#providers)) for a step-by-step tutorial.
 For each step it explains what to do, highlights the editor control to use, and
 checks in your project that the step was really done.
 
-> **Status: experimental.** Automated tests cover the logic, but the plugin has
-> not been checked on screen yet, on macOS or on Windows, nor with the
-> providers' real APIs. See [Known limits](#known-limits).
+> **Status: experimental.** The plugin was used on macOS during development, but
+> the on-screen checks in [`docs/manual-test.md`](docs/manual-test.md) have not been
+> completed. Windows and the providers other than Anthropic are untried. See
+> [Known limits](#known-limits).
 
 ## Where to start
 
@@ -28,8 +29,8 @@ checks in your project that the step was really done.
    *Retry*. Note what happened (and the lines in the Output panel) and compare
    it with the [Known limits](#known-limits).
 5. **Manual checks**: the full list is in
-   [`docs/manual-test.md`](docs/manual-test.md) (in Italian). None of it has
-   been checked on screen yet.
+   [`docs/manual-test.md`](docs/manual-test.md) (in Italian). It has not
+   been completed yet.
 
 ## What it doesn't do
 
@@ -121,7 +122,14 @@ In the *Teacher* dock press *Settings*. In the window:
   *to Z.ai*): shows whether you gave that provider permission (see below); uncheck
   it to withdraw it.
 
-Keys are stored in the editor settings, on your computer: for Anthropic
+**The API key is stored in plain text**, not encrypted, in the editor's settings file
+on your computer, `editor_settings-4.5.tres` (on macOS in
+`~/Library/Application Support/Godot/`, on Linux usually in `~/.config/godot/`, on
+Windows in `%APPDATA%\Godot\`). Anyone who can read that file can read the key: don't
+share it, don't attach it to bug reports, and don't sync it (cloud folders, dotfiles
+repositories).
+
+The names in that file are, for Anthropic,
 `godot_ai_teacher/api_key`, for the others `godot_ai_teacher/<provider>/api_key`
 (`openai`, `deepseek`, `gemini`, `zai`); the active provider is
 `godot_ai_teacher/provider`. Key and permission belong to the editor installation,
@@ -145,7 +153,15 @@ model writes. It takes effect as soon as you save, without restarting and withou
 losing the current tutorial. What the model has already written (steps, chats,
 explanations) stays in its original language, and a request already in progress
 finishes in the language it started in. The names of Godot's docks and menus always
-stay in English. To add a language, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
+stay in English.
+
+Godot registers a dock's name when the dock is added, so when the language changes the
+plugin removes its dock and adds it back in the same place, with the same contents. If
+the dock is floating or closed at that moment the plugin leaves it alone: the window's
+title and the entry in the editor's dock menu keep the old name until you dock it again
+or restart the editor.
+
+To add a language, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Providers
 
@@ -220,22 +236,40 @@ Answers wrapped in ```` ```json ```` and ```` ``` ```` are cleaned up.
 
 Requests go from your computer to the active provider's endpoint (see
 [Providers](#providers); for Anthropic `https://api.anthropic.com`), with your key.
-What they contain depends on the action, not on the provider:
+What they contain depends on the action, not on the provider. These are all the
+requests the plugin makes:
 
-- **Creating the tutorial, preparing a step, revising the outline.** Your request,
-  the outline and a light view of the project: the tree of the open scene (name,
-  type and script of each node), the input actions you defined (not the `ui_*`
-  ones; only the name and how many keys they have), the list of paths of all
-  project files, the active workspace, the selected nodes and whether you have run
-  the game yet. The contents of those files are not sent.
-- **Checking a code step, hints, *I did it differently*.** The light view plus the
-  text of the project's `.gd` scripts, within limits:
+- **In every request.** The plugin's fixed instructions, with your level, the language
+  of the answers, the catalog of editor controls and whether the menu bar is the macOS
+  one. If an answer isn't valid, the same request is sent once more, with the wrong
+  answer and what was wrong with it.
+- **Creating the tutorial, preparing a step, revising the outline.** Your request (only
+  when creating), then the outline (title, and each step's title and what you learn) and
+  the status of every step, plus a *light view* of the project: the open scene (its path
+  and its tree, with name, type and script of each node), the input actions you defined
+  (not the `ui_*` ones; only the name and how many keys they have), the list of paths of
+  all project files, the active workspace, the selected nodes and whether you have run
+  the game. The contents of those files are not sent. These requests also start by
+  themselves: the next step is prepared when one closes, and the outline may be revised
+  after a step is skipped or done differently.
+- ***Regenerate* in the step card.** The outline, the current step (its texts, check,
+  highlights and code data), your comment and the light view of the project, so the
+  scene tree and the file paths too. Not the contents of the files.
+- **"What's this?".** Nothing is sent for a catalog control's built-in description. For
+  the other controls, and for *Tell me more*: the control's class, its text (at most 200
+  characters), its tooltip, the classes of up to 6 containers, and the catalog id of the
+  control or the dock that contains it, with its description. *Regenerate* in the bubble
+  adds the earlier explanation and your comment. Nothing about the project is added, but
+  a control's text or tooltip may contain names from it (for example a scene's tab). The
+  contents of text fields and scripts are not sent.
+- **Checking a code step, hints, *I did it differently*.** The current step and the
+  light view, plus the text of the project's `.gd` scripts, within limits:
   - a script above 100,000 bytes is not sent;
   - scripts together don't exceed 250,000 bytes: those that would go over the total
     are left out. The code step's own script is read first, so it's never the one
     left out because of the total.
   With *I did it differently*, also what you type in the field.
-- **Show solution.** The scripts as above, plus the contents of the project's other
+- **Show solution.** The current step, the light view and the scripts as above, plus the contents of the project's other
   text files, so the answer can cover several files. Files with these extensions
   are sent: `gd`, `tscn`, `tres`, `godot`, `cfg`, `gdshader`, `json`, `txt`, `md`
   (so `project.godot` too). Each script is sent only once.
@@ -254,6 +288,9 @@ What they contain depends on the action, not on the provider:
   conversation so far (your questions and the teacher's answers, or their summary
   if the chat was compacted); the step and the project go only with the new
   question.
+- **Compacting a chat** (with *Compact*, or by itself when the chat gets long). The
+  older questions and answers, with the kind of their attachments but not the images, and
+  the earlier summary if there is one. Nothing about the project.
 - **Attachments.** Only those you add to a question: screenshots or short videos of
   the editor's main window (so everything visible in it, including the text of open
   scripts) or of the running game (for a cropped part only that part is sent, not
@@ -269,7 +306,7 @@ What they contain depends on the action, not on the provider:
   question goes over 20 images (several videos), each video keeps frames spread
   over its whole length, and the text tells the model so.
 - **Excluded.** The folders `addons` (so GUT and the plugin itself too), `.godot`,
-  `.godot_ai_teacher` and `.git` are neither listed nor read. The `.import` and
+  `.godot_ai_teacher`, `.godot_ai_tutor` (the plugin's former data folder) and `.git` are neither listed nor read. The `.import` and
   `.uid` files generated by Godot (and `.tmp` files) don't even appear in the list
   of paths.
 
@@ -313,15 +350,18 @@ question:
   question **with attachments never reads or writes the cache**: images don't end
   up in it.
 - **Never reused**: the outline from *Create tutorial* (typing the same request again
-  means you want another one) and its revision after a step was skipped or done
-  differently. Errors, refusals and invalid answers aren't cached either: *Retry*
-  always asks again.
+  means you want another one), its revision after a step was skipped or done
+  differently, and the rewording of a step. Errors, refusals and invalid answers
+  aren't cached either, so *Retry* after one of them asks the model again.
 
 The cache is **shared between providers and models**: the key used to find an answer
 contains neither. An answer from Claude is reused even after you switch to OpenAI,
-and vice versa. To get an answer from the active model use *Regenerate* (where
-available) or *Retry*: the new answer replaces the saved one. Changing the level or
-the language does give new answers, because the question changes.
+and vice versa. To get a new "What's this?" explanation from the active model use
+*Regenerate with a comment* in the bubble: it replaces the saved one. *Retry* doesn't
+bypass the cache: it repeats the last action, and if an answer to the same question is
+saved, even one from another model, it finds that one again. To get rid of saved answers
+use *Clear cache*. Changing the level or the language does give new answers, because the
+question changes.
 
 **Where it is.** A single file, `godot_ai_teacher_responses.json`, in the Godot
 editor's cache folder, shared by all projects and never inside a project: on macOS
@@ -643,17 +683,17 @@ The format chosen in the window sets the extension. With *All Files* and a name 
 
 ## Known limits
 
-- **The plugin hasn't been checked on screen yet**, on macOS or on Windows. Automated tests only cover
-  the logic that doesn't need the interface. The manual checks are in
-  [`docs/manual-test.md`](docs/manual-test.md) (in Italian), including a section for Windows.
-- **Provider parameters.** They come from the documentation, not from trials with the real APIs; for
-  Gemini the output limit parameter isn't verified (see [Providers](#providers)).
+- **On-screen checks not completed.** The plugin was used on macOS during development, but the manual
+  checks in [`docs/manual-test.md`](docs/manual-test.md) (in Italian) have not been completed. It hasn't
+  been tried on Windows. Automated tests only cover the logic that doesn't need the interface.
+- **Providers other than Anthropic are untried.** Their parameters come from the documentation; for Gemini
+  the output limit parameter isn't verified there either (see [Providers](#providers)).
 - **Attachments.** The editor screenshot is the image of the main window: separate windows (floating
   docks, the game in its own window) don't appear in it; for the game use *Game screenshot*. The game
   can be captured only if it was started **after** the autoload was added (when the plugin first
   loads): if the game items stay disabled while the game is open, stop it and run it again. A game
-  without a window (`--headless`) produces no images. Real captures haven't been tried on screen yet
-  (see `docs/manual-test.md`).
+  without a window (`--headless`) produces no images. The on-screen checks of captures
+  haven't been completed (see `docs/manual-test.md`).
 - **Menu items in words.** Individual menu items (for example *Project → Tools*) aren't highlighted: the
   tutorial describes them in words. Only the titles of the *Scene* and *Project* menus have a highlight.
 - **macOS with the system menu bar.** If Godot uses the global menu at the top of the screen, menu titles
@@ -682,12 +722,17 @@ The format chosen in the window sets the extension. With *All Files* and a name 
 ## For developers
 
 Automated tests use GUT 9.5.0, already included in `addons/gut/`. Only those who develop the plugin need it,
-not those who use it. On macOS, from the project folder:
+not those who use it. On macOS, from the project folder (the first command imports the project: without it
+the tests don't run on a fresh clone):
 
 ```sh
 GODOT="$(ls -d /Applications/Godot*.app | head -1)/Contents/MacOS/Godot"
+"$GODOT" --headless --path . --import
 "$GODOT" --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://tests/unit -ginclude_subdirs -gexit
 ```
+
+**GUT exits with 0 even when it ran no tests** or a script didn't compile: don't trust the exit code, check that
+the output says `All tests passed!` with the number of tests you expect and no `SCRIPT ERROR`.
 
 The *doctor* checks which catalog targets are found in your version of Godot. From the editor: *Project →
 Tools → Teacher: doctor* (it writes one line `[doctor] <id>: found|missing` per id in the Output panel).

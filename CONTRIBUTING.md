@@ -1,9 +1,10 @@
 # Contributing
 
 Thanks for helping. Open an issue before a large change, so we can agree on it
-first. Reports from real use are especially welcome: the plugin has not been
-checked on screen yet (see [`docs/manual-test.md`](docs/manual-test.md), in
-Italian).
+first. Reports from real use are especially welcome: the plugin was used on macOS
+during development, but the on-screen checks in
+[`docs/manual-test.md`](docs/manual-test.md) (in Italian) have not been completed.
+Windows and the providers other than Anthropic are untried.
 
 ## Run the tests
 
@@ -17,7 +18,7 @@ godot --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://tests/unit -gin
 ```
 
 Run the import again after adding a script with a `class_name`. GUT exits with 0
-even when a test script does not compile, so check that the output says
+even when it ran no tests or a test script does not compile, so check that the output says
 `All tests passed!`, that the number of scripts matches the files in
 `tests/unit/`, and that there is no `SCRIPT ERROR`.
 

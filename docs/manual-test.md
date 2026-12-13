@@ -1,9 +1,9 @@
 # Verifiche manuali
 
-> **Stato: nessuna casella di questo file è stata verificata a schermo**, né su
-> macOS né su Windows, e nessuna con l'API vera di Anthropic o degli altri
-> fornitori (OpenAI, DeepSeek, Gemini, Z.ai). Le caselle sono
-> tutte da spuntare. I test automatici (`tests/unit`) girano senza interfaccia
+> **Stato: le verifiche di questo file non sono state completate** e le caselle sono
+> tutte da spuntare. Il plugin è stato usato su macOS durante lo sviluppo; su Windows e
+> con i fornitori diversi da Anthropic (OpenAI, DeepSeek, Gemini, Z.ai) non è stato
+> provato. I test automatici (`tests/unit`) girano senza interfaccia
 > grafica e senza rete: coprono solo la logica (validazione, motore, flusso,
 > maschera e pannello con input simulato), non quello che si vede sullo schermo.
 
@@ -1169,7 +1169,12 @@ cartella della cache nessun file nuovo con le immagini.
   della scheda, finestra delle domande, tooltip e voci di *Project → Tools*; il
   tutorial, la conversazione e ciò che si era scritto restano. Tornare indietro.
 - [ ] **Scheda al suo posto.** Spostare il pannello in un'altra colonna, cambiare
-  lingua e riavviare l'editor: il pannello è dove era stato messo.
+  lingua: la scheda e la voce in *Editor → Editor Docks* hanno il nome nuovo e il
+  pannello non si sposta, nemmeno dopo aver riavviato l'editor.
+- [ ] **Pannello staccato o chiuso.** Cambiare lingua con il pannello staccato in una
+  finestra: il contenuto cambia lingua e la finestra resta dov'è, con il titolo di
+  prima; riagganciandolo la scheda prende il nome nuovo entro un secondo. Lo stesso
+  con il pannello chiuso e poi riaperto.
 - [ ] **Risposte nella lingua scelta.** In inglese chiedere un tutorial, una
   domanda e «What's this?» su un controllo fuori catalogo: tutto in inglese,
   anche se la domanda è in italiano. Tornando in italiano, lo stesso controllo

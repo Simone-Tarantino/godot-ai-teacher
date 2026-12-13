@@ -23,6 +23,7 @@ var _flow: TutorFlow
 var _runner: HighlightRunner
 var _tutor_overlay: TutorOverlay
 var _dock: TutorDock
+var _dock_title: TutorDockTitle
 ## «Chiedi al tutor», in una finestra propria non bloccante (figlia del controllo base dell'editor).
 var _ask_window: TutorAskWindow
 var _settings_dialog: TutorSettingsDialog
@@ -94,7 +95,8 @@ func _build_tutor() -> void:
 	_ask_window = TutorAskWindow.new()
 	base.add_child(_ask_window)
 	_ask_window.restore(TutorSettings.ask_window_rect(), TutorSettings.ask_window_compact())
-	add_control_to_dock(DOCK_SLOT_RIGHT_BL, _dock)
+	_dock_title = TutorDockTitle.new()
+	_dock_title.add(self, _dock, DOCK_SLOT_RIGHT_BL)
 	_dock.show_warnings(_version_ok(), _language_ok())
 	_flow = TutorFlow.new()
 	_flow.setup(_engine, _dock, _read_settings, func(v: bool) -> void: TutorSettings.set_consent(v),
@@ -140,7 +142,7 @@ func _build_tutor() -> void:
 	_dock.ask_window_requested.connect(_ask_window.open)
 	_ask_window.news_changed.connect(_dock.set_ask_news)
 	_ask_window.geometry_changed.connect(_save_ask_window)
-	_dock.visibility_changed.connect(func() -> void: _set_explore(_explore_on() and _dock.is_visible_in_tree()))
+	_dock.visibility_changed.connect(_on_dock_visibility)
 	_explore.deactivated.connect(_dock.set_explore.bind(false))
 	_flow.starting.connect(_highlights.stop)
 	_flow.start_failed.connect(_highlights.start_failed)
@@ -341,6 +343,7 @@ func _free_tutor() -> void:
 	_consent_dialog = null
 	_tutor_overlay = null
 	_dock = null
+	_dock_title = null
 	_flow = null
 	if _cache != null:
 		_cache.flush()
@@ -420,6 +423,7 @@ func _retranslate() -> void:
 	for view in [_dev_tools, _dock, _ask_window, _settings_dialog, _consent_dialog, _crop_window, _explore, _highlights]:
 		view.retranslate()
 	_set_dialog_texts()
+	_dock_title.update()
 	queue_save_layout()  # L'editor ricorda il posto del pannello per nome, e il nome è cambiato.
 
 
@@ -432,6 +436,11 @@ func _set_dialog_texts() -> void:
 
 ## Il pannello nascosto (altra scheda, chiuso) spegne "Cos'è questo?": il suo
 ## interruttore non sarebbe più raggiungibile.
+func _on_dock_visibility() -> void:
+	if not _dock_title.moving:
+		_set_explore(_explore_on() and _dock.is_visible_in_tree())
+
+
 func _set_explore(on: bool) -> void:
 	if is_instance_valid(_explore):
 		_explore.active = on
@@ -481,4 +490,6 @@ func _on_main_screen_changed(screen_name: String) -> void:
 func _on_tick() -> void:
 	_snapshot.observe_game()
 	_flow.tick()
+	if _dock_title.update():  # Era staccato o chiuso quando la lingua è cambiata.
+		queue_save_layout()
 	_save_ask_window()  # Spostata o ridimensionata: la finestra non lo segnala.
