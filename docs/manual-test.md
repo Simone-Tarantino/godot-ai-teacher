@@ -410,6 +410,9 @@ Windows.
   scheda si leggono senza scorrere di lato «PASSO n DI N», il titolo,
   «Cosa impari», *Perché* (solo il concetto) e *Cosa fare* (azioni numerate,
   una per riga); *Verifica* (o *Ho visto*) spicca, *Salta passo* è piatto.
+- [ ] **Elenco dei passi lungo.** Con un tutorial di molti passi l'elenco aperto
+  resta basso e scorre al suo interno, partendo dal passo corrente; arrivati in
+  fondo la rotella fa scorrere il pannello. Con pochi passi non c'è barra.
 - [ ] **Passi ripiegati e aperti.** Con un passo in corso l'elenco dei passi
   è ripiegato; *Mostra tutti i passi* lo apre (il pulsante diventa *Nascondi
   i passi*): fatti con ✓ verde e testo attenuato, saltati con «(saltato)», il

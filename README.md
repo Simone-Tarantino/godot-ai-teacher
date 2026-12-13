@@ -564,7 +564,8 @@ arrivati.
    Il pannello ha due zone distinte. In alto il **Percorso**, la mappa del
    tutorial: il titolo, «Passo 2 di 12» con una barra di avanzamento e
    l'elenco dei passi dietro *Mostra tutti i passi* (ripiegato finché c'è un
-   passo da fare). Nell'elenco i passi fatti hanno un ✓ verde e il testo
+   passo da fare). L'elenco aperto ha un'altezza limitata: se i passi sono
+   tanti scorre al suo interno e si apre sul passo corrente. I passi fatti hanno un ✓ verde e il testo
    attenuato, quelli saltati la nota «(saltato)», il passo corrente è in
    evidenza con →, i futuri sono numerati («3.»). Un passo chiuso si clicca per
    rivederlo: [Rivedere i passi chiusi](#rivedere-i-passi-chiusi).

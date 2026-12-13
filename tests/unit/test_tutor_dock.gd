@@ -169,6 +169,47 @@ func test_outline_progress_and_folded_list_with_an_active_step() -> void:
 	assert_eq(toggle.text, "Mostra tutti i passi")
 
 
+func _statuses(closed: int, total: int) -> Array:
+	var out := []
+	for i in total:
+		out.append("done" if i < closed else "pending")
+	return out
+
+
+func _settle() -> void:
+	for i in 4:
+		await get_tree().process_frame
+
+
+func test_long_steps_list_scrolls_inside_a_limited_area() -> void:
+	dock.show_outline(_state(_statuses(24, 30), 24))
+	_press("outline_toggle")
+	await _settle()
+	var area: ScrollContainer = dock.outline_box.steps_scroll
+	var limit := TutorStyle.px(TutorStyle.palette(), TutorOutlineView.STEPS_MAX_HEIGHT)
+	assert_almost_eq(area.size.y, float(limit), 1.0)
+	assert_gt(dock.outline_list.size.y, area.size.y, "the rest scrolls inside")
+	var current: Control = _rows()[24]
+	assert_true(area.get_global_rect().grow(1).encloses(current.get_global_rect()), "opens on the current step")
+	area.scroll_vertical = 0
+	dock.show_outline(_state(_statuses(24, 30), 24))
+	await _settle()
+	assert_eq(area.scroll_vertical, 0, "a refresh of the same step keeps the position")
+	dock.show_outline(_state(_statuses(25, 30), 25))
+	await _settle()
+	assert_true(area.get_global_rect().grow(1).encloses(_rows()[25].get_global_rect()), "follows the new step")
+
+
+func test_short_steps_list_takes_only_its_height() -> void:
+	dock.show_outline(_state(["done", "pending"], 1))
+	_press("outline_toggle")
+	await _settle()
+	var area: ScrollContainer = dock.outline_box.steps_scroll
+	assert_gt(area.size.y, 0.0)
+	assert_almost_eq(area.size.y, dock.outline_list.get_combined_minimum_size().y, 1.0)
+	assert_false(area.get_v_scroll_bar().visible)
+
+
 func test_outline_toggle_works_while_busy() -> void:
 	dock.show_outline(_state(["pending", "pending"], 0))
 	dock.set_busy(true)

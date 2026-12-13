@@ -18,6 +18,8 @@ const SHOW_STEPS := "Mostra tutti i passi"
 const HIDE_STEPS := "Nascondi i passi"
 ## Con la freccia dell'editor il pulsante dice solo «Passi»; la frase intera è il tooltip.
 const STEPS_SHORT := "Passi"
+## Altezza massima dell'elenco aperto (px a scala 1): oltre, scorre al suo interno.
+const STEPS_MAX_HEIGHT := 220.0
 const REVIEW_TOOLTIP := "Rivedi questo passo"
 ## Segni delle righe: caratteri presenti in ogni font dell'editor. Lo stato si
 ## legge anche dalla nota o dal numero, non solo dal colore.
@@ -34,10 +36,13 @@ var progress_bar := ProgressBar.new()
 var toggle := Button.new()
 ## Una riga per passo, con meta "tutor_row": done, done_differently, skipped, seen, current o future.
 var list := VBoxContainer.new()
+## Contiene `list`: alto quanto le righe, fino a STEPS_MAX_HEIGHT.
+var steps_scroll := ScrollContainer.new()
 
 var _p: Dictionary
 var _state = null
 var _open := false
+var _shown_current := -1
 
 
 func _init(p := {}) -> void:
@@ -61,7 +66,12 @@ func _init(p := {}) -> void:
 	toggle.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	toggle.pressed.connect(_on_toggle)
 	add_child(toggle)
-	add_child(list)
+	steps_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	steps_scroll.follow_focus = true
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.minimum_size_changed.connect(_fit_steps)
+	steps_scroll.add_child(list)
+	add_child(steps_scroll)
 	apply_style(p if not p.is_empty() else TutorStyle.palette())
 
 
@@ -71,6 +81,7 @@ func apply_style(p: Dictionary) -> void:
 	TutorStyle.label(title, p, "title")
 	TutorStyle.icon_button(export_button, TutorStyle.EXPORT_ICONS, "Esporta tutto il tutorial in un file")
 	TutorStyle.label(progress_label, p, "dim")
+	_fit_steps()
 	if _state != null:
 		show_state(_state)
 
@@ -92,29 +103,51 @@ func show_state(state) -> void:
 	for i in total:
 		list.add_child(_row(i, state.steps[i], i == state.current))
 	_refresh_fold()
+	if state.current != _shown_current:
+		_shown_current = state.current
+		_reveal_current_later()
 
 
 ## Nessun tutorial: niente righe, e il prossimo torna ripiegato.
 func clear() -> void:
 	_state = null
 	_open = false
+	_shown_current = -1
 	_clear_rows()
 
 
 func _on_toggle() -> void:
 	_open = not _open
 	_refresh_fold()
+	_reveal_current_later()
 
 
 func _refresh_fold() -> void:
 	var active: bool = _state != null and not _state.is_finished()
-	list.visible = _open or not active
-	var label := HIDE_STEPS if list.visible else SHOW_STEPS
-	toggle.icon = TutorStyle.editor_icon(["GuiTreeArrowDown"] if list.visible else ["GuiTreeArrowRight"])
+	steps_scroll.visible = _open or not active
+	var label := HIDE_STEPS if steps_scroll.visible else SHOW_STEPS
+	toggle.icon = TutorStyle.editor_icon(["GuiTreeArrowDown"] if steps_scroll.visible else ["GuiTreeArrowRight"])
 	toggle.text = STEPS_SHORT if toggle.icon != null else label
 	toggle.tooltip_text = label
 	toggle.accessibility_name = label
 	toggle.visible = active
+
+
+func _fit_steps() -> void:
+	steps_scroll.custom_minimum_size.y = minf(list.get_combined_minimum_size().y, TutorStyle.px(_p, STEPS_MAX_HEIGHT))
+
+
+## Porta in vista il passo corrente al fotogramma dopo, quando le righe hanno la loro altezza.
+func _reveal_current_later() -> void:
+	if is_inside_tree() and not get_tree().process_frame.is_connected(_reveal_current):
+		get_tree().process_frame.connect(_reveal_current, CONNECT_ONE_SHOT)
+
+
+func _reveal_current() -> void:
+	if _state == null or not steps_scroll.is_visible_in_tree():
+		return
+	if _state.current >= 0 and _state.current < list.get_child_count():
+		steps_scroll.ensure_control_visible(list.get_child(_state.current))
 
 
 func _clear_rows() -> void:
