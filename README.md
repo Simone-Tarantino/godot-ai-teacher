@@ -58,5 +58,5 @@ To remove the plugin, disable it in *Plugins* **before** deleting its folder.
 
 ## License
 
-[MIT](LICENSE) © 2026 Simone Tarantino. The bundled test library, GUT, has
+[MIT](LICENSE). The bundled test library, GUT, has
 [its own license](addons/gut/LICENSE.md).

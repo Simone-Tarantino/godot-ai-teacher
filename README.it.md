@@ -61,5 +61,5 @@ Per togliere il plugin, disattivalo in *Plugins* **prima** di cancellarne la car
 
 ## Licenza
 
-[MIT](LICENSE) © 2026 Simone Tarantino. La libreria dei test inclusa, GUT, ha
+[MIT](LICENSE). La libreria dei test inclusa, GUT, ha
 [la sua licenza](addons/gut/LICENSE.md).
