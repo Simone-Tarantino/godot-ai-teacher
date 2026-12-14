@@ -10,8 +10,9 @@ extends EditorPlugin
 ## dell'editor (TutorSettings), le risposte del modello nella cache
 ## dell'editor, fuori dal progetto (ResponseCache). Gli allegati restano in memoria.
 
-const SUPPORTED_VERSION := "4.5"
-const MAIN_SCREEN_IDS := {"main_screen.2d": "2D", "main_screen.3d": "3D", "main_screen.script": "Script"}
+## Le versioni di Godot su cui il plugin è stato provato (docs/guide.md, «Godot versions»).
+const SUPPORTED_VERSIONS := ["4.5", "4.6", "4.7", "4.8"]
+const MAIN_SCREENS := ["2D", "3D", "Script"]
 
 var _catalog := TargetCatalog.new()
 var _snapshot := ProjectSnapshot.new()
@@ -372,7 +373,7 @@ func _save_ask_window() -> void:
 
 static func _version_ok() -> bool:
 	var v := Engine.get_version_info()
-	return "%d.%d" % [v.major, v.minor] == SUPPORTED_VERSION
+	return "%d.%d" % [v.major, v.minor] in SUPPORTED_VERSIONS
 
 
 ## La lingua in cui l'editor gira davvero (la stessa che stampa il doctor).
@@ -473,14 +474,12 @@ func _on_finished() -> void:
 	_dock.show_finished()
 
 
-## Godot 4.5 non espone la schermata principale corrente: la si ricava dal
-## pulsante premuto nella barra delle schermate (2D, 3D, Script).
+## Godot non espone la schermata principale corrente: la si ricava dalla barra
+## delle schermate (2D, 3D, Script).
 func _seed_main_screen() -> void:
-	for id in MAIN_SCREEN_IDS:
-		var hit := _catalog.resolve(id, "")
-		if not hit.is_empty() and hit.control is BaseButton and (hit.control as BaseButton).button_pressed:
-			_snapshot.main_screen = MAIN_SCREEN_IDS[id]
-			return
+	var screen := TargetCatalog.current_main_screen(MAIN_SCREENS)
+	if screen != "":
+		_snapshot.main_screen = screen
 
 
 func _on_main_screen_changed(screen_name: String) -> void:

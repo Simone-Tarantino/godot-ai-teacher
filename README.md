@@ -2,7 +2,7 @@
 
 **English** · [Italiano](README.it.md)
 
-Learn Godot by doing. Type what you want to make, and this Godot 4.5 plugin turns it
+Learn Godot by doing. Type what you want to make, and this Godot plugin turns it
 into a step-by-step tutorial inside the editor.
 
 ![The plugin highlights the next control to click, and moves on when the step is done](docs/images/demo.gif)
@@ -25,11 +25,13 @@ into a step-by-step tutorial inside the editor.
 
 ## Install
 
-You need **Godot 4.5**, with the editor in English, and an **API key** from Anthropic,
-OpenAI, DeepSeek, Google Gemini or Z.ai. The provider bills you for what you use.
+You need **Godot 4.5 or newer** (tested up to 4.8), with the editor in English,
+and an **API key** from Anthropic, OpenAI, DeepSeek, Google Gemini or Z.ai. The provider bills you for what you use.
 
 1. Download the zip from [Releases](https://github.com/Simone-Tarantino/godot-ai-teacher/releases)
    and extract it into your project folder.
+   With Godot 4.6 or newer, use *Code → Download ZIP* on this page instead: the v0.1.0
+   zip misses some highlights there.
 2. Enable *Godot AI Teacher* in *Project → Project Settings → Plugins*.
 3. In the *Teacher* dock, on the right, open *Settings* and paste your API key.
 4. Type what you want to make, such as `a 2D character I can move`, and press

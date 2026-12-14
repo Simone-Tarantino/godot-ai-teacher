@@ -2,7 +2,7 @@
 
 [English](README.md) · **Italiano**
 
-Impara Godot facendo. Scrivi cosa vuoi realizzare e questo plugin per Godot 4.5 lo
+Impara Godot facendo. Scrivi cosa vuoi realizzare e questo plugin per Godot lo
 trasforma in un tutorial passo passo, dentro l'editor.
 
 ![Il plugin evidenzia il prossimo controllo da premere e va avanti quando il passo è fatto](docs/images/demo.gif)
@@ -26,11 +26,13 @@ modello AI.*
 
 ## Installazione
 
-Servono **Godot 4.5**, con l'editor in inglese, e una **API key** di Anthropic, OpenAI,
-DeepSeek, Google Gemini o Z.ai. Il fornitore ti fa pagare ciò che usi.
+Servono **Godot 4.5 o più recente** (provato fino alla 4.8), con l'editor in
+inglese, e una **API key** di Anthropic, OpenAI, DeepSeek, Google Gemini o Z.ai. Il fornitore ti fa pagare ciò che usi.
 
 1. Scarica lo zip dalle [Release](https://github.com/Simone-Tarantino/godot-ai-teacher/releases)
    ed estrailo nella cartella del tuo progetto.
+   Con Godot 4.6 o più recente usa invece *Code → Download ZIP* in questa pagina: allo
+   zip v0.1.0 lì mancano alcune evidenziazioni.
 2. Abilita *Godot AI Teacher* in *Project → Project Settings → Plugins*.
 3. Nel pannello *Tutor*, a destra, apri *Impostazioni* e incolla la tua API key. Se il
    sistema non è in italiano il pannello si chiama *Teacher*: la lingua si cambia lì.

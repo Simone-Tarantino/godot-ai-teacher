@@ -46,7 +46,7 @@ Fuori dal progetto tiene una cache delle risposte del modello (vedi
 
 ## Requisiti
 
-- Godot 4.5.
+- Godot 4.5, 4.6, 4.7 o 4.8 (provato su macOS con 4.5.1, 4.6.3, 4.7.2 e 4.8).
 - Editor in inglese (*Editor → Editor Settings → Interface → Editor → Editor
   Language*). I tutorial usano i nomi inglesi dell'interfaccia, e il plugin
   cerca i controlli da evidenziare in base a quell'interfaccia. Con un'altra
@@ -64,9 +64,10 @@ Fuori dal progetto tiene una cache delle risposte del modello (vedi
 3. Compare il pannello *Tutor* (*Teacher* in inglese), nella colonna di destra
    dell'editor (slot in basso).
 
-Se la versione di Godot non è la 4.5, il pannello avvisa: «Plugin provato con
-Godot 4.5: alcune evidenziazioni potrebbero mancare.» Il plugin funziona
-comunque.
+Con un'altra versione di Godot il pannello avvisa: «Plugin provato con Godot dalla
+4.5 alla 4.8: con questa versione alcune evidenziazioni potrebbero mancare.» Godot
+cambia la struttura interna dell'editor tra una versione e l'altra, e le
+evidenziazioni dipendono da quella.
 
 ## Dove mettere la API key
 
@@ -92,7 +93,7 @@ Nel pannello *Tutor* premi *Impostazioni*. Nella finestra:
   sotto) e permette di revocarlo togliendo la spunta.
 
 **La API key è salvata in chiaro**, non cifrata, nel file delle impostazioni
-dell'editor sul tuo computer, `editor_settings-4.5.tres` (su macOS in
+dell'editor sul tuo computer, `editor_settings-4.x.tres`, dove `4.x` è la tua versione di Godot (su macOS in
 `~/Library/Application Support/Godot/`, su Linux di solito in `~/.config/godot/`, su
 Windows in `%APPDATA%\Godot\`). Chi può leggere quel file può leggere la chiave: non
 condividerlo, non allegarlo a una segnalazione e non sincronizzarlo (cartelle cloud,

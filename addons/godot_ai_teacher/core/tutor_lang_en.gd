@@ -25,7 +25,7 @@ const PLURALS := {
 const TABLE := {
 	# Pannello
 	"Tutor": "Teacher",
-	"Plugin provato con Godot 4.5: alcune evidenziazioni potrebbero mancare.": "This plugin was made for Godot 4.5: some highlights may be missing.",
+	"Plugin provato con Godot dalla 4.5 alla 4.8: con questa versione alcune evidenziazioni potrebbero mancare.": "This plugin was tested with Godot 4.5 to 4.8: in this version some highlights may be missing.",
 	"L'editor non è in inglese: alcune evidenziazioni potrebbero mancare e le spiegazioni usano i nomi inglesi dell'interfaccia.": "The editor is not in English: some highlights may be missing, and explanations use the English interface names.",
 	"Evidenziazione non disponibile per questo passo.": "No highlight available for this step.",
 	"Vuoi davvero vedere la soluzione? Provare ancora o chiedere un suggerimento ti insegna di più.": "Do you really want to see the solution? You'll learn more by trying again or asking for a hint.",

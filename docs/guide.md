@@ -46,7 +46,7 @@ Outside the project it keeps a cache of the model's answers (see
 
 ## Requirements
 
-- Godot 4.5.
+- Godot 4.5, 4.6, 4.7 or 4.8 (tested on macOS with 4.5.1, 4.6.3, 4.7.2 and 4.8).
 - The editor in English (*Editor → Editor Settings → Interface → Editor → Editor
   Language*). Tutorials use the English interface names, and the plugin looks for
   the controls to highlight in that interface. With another language the dock
@@ -64,8 +64,9 @@ Outside the project it keeps a cache of the model's answers (see
 3. The *Teacher* dock appears in the right column of the editor (bottom slot). If
    your system is in Italian it is called *Tutor*: see [Language](#language).
 
-If your Godot version isn't 4.5, the dock warns you: "This plugin was made for
-Godot 4.5: some highlights may be missing." The plugin still works.
+With any other Godot version the dock warns you: "This plugin was tested with
+Godot 4.5 to 4.8: in this version some highlights may be missing." Godot changes
+the editor's internal structure between versions, and the highlights depend on it.
 
 ## Where to put the API key
 
@@ -89,7 +90,7 @@ In the *Teacher* dock press *Settings*. In the window:
   it to withdraw it.
 
 **The API key is stored in plain text**, not encrypted, in the editor's settings file
-on your computer, `editor_settings-4.5.tres` (on macOS in
+on your computer, `editor_settings-4.x.tres`, where `4.x` is your Godot version (on macOS in
 `~/Library/Application Support/Godot/`, on Linux usually in `~/.config/godot/`, on
 Windows in `%APPDATA%\Godot\`). Anyone who can read that file can read the key: don't
 share it, don't attach it to bug reports, and don't sync it (cloud folders, dotfiles

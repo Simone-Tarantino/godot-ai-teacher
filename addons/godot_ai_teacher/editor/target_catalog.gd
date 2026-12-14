@@ -245,14 +245,16 @@ static func _scene_dock_node() -> Control:
 	return _unique("SceneTreeDock") as Control
 
 
-## I pulsanti della barra in cima al pannello Scene.
+## I pulsanti della barra in cima al pannello Scene: le righe figlie dirette del
+## pannello (Godot 4.5) o della sua colonna (dalla 4.6).
 static func _scene_top_buttons() -> Array:
 	var out := []
 	var dock := _scene_dock_node()
 	if dock != null:
-		for bar in dock.get_children():
-			if bar is HBoxContainer:
-				out.append_array(bar.get_children())
+		for c in dock.get_children():
+			for bar in ([c] if c is HBoxContainer else c.get_children() if c is VBoxContainer else []):
+				if bar is HBoxContainer:
+					out.append_array(bar.get_children())
 	return out
 
 
@@ -282,17 +284,26 @@ func _scene_root_2d_button(_arg: String) -> Dictionary:
 	return _hit(_button_with_icon(buttons, "Node2D"))
 
 
-## L'albero dei nodi: il Tree del SceneTreeEditor figlio diretto del pannello
-## (gli altri SceneTreeEditor sono nelle finestre di dialogo del pannello).
+## L'albero dei nodi: il Tree dell'unico SceneTreeEditor del pannello nella sua
+## stessa finestra (gli altri sono nelle finestre di dialogo del pannello).
 static func _scene_tree() -> Tree:
 	var dock := _scene_dock_node()
 	if dock == null:
 		return null
-	var editors := dock.get_children().filter(func(c): return c.is_class("SceneTreeEditor"))
+	var editors := dock.find_children("*", "SceneTreeEditor", true, false).filter(func(c): return same_window(c, dock))
 	if editors.size() != 1:
 		return null
-	var trees := (editors[0] as Node).get_children().filter(func(c): return c is Tree)
+	var trees := (editors[0] as Node).find_children("*", "Tree", true, false).filter(func(c): return same_window(c, dock))
 	return trees[0] if trees.size() == 1 else null
+
+
+## Il nodo di una riga dell'albero: il percorso è assoluto fino a Godot 4.7, relativo alla
+## radice della scena aperta dalla 4.8.
+static func _node_of(path: Variant, tree: Node, scene_root: Node) -> Node:
+	if not path is NodePath or (path as NodePath).is_empty():
+		return null
+	var from := tree if (path as NodePath).is_absolute() else scene_root
+	return from.get_node_or_null(path) if from != null else null
 
 
 func _scene_tree_node(arg: String) -> Dictionary:
@@ -302,8 +313,7 @@ func _scene_tree_node(arg: String) -> Dictionary:
 	var hit_item: TreeItem = null
 	var it := tree.get_root()
 	while it != null:
-		var path = it.get_metadata(0)
-		var node: Node = tree.get_node_or_null(path) if path is NodePath else null
+		var node := _node_of(it.get_metadata(0), tree, EditorInterface.get_edited_scene_root())
 		if node != null and str(node.name) == arg:
 			if hit_item != null:
 				return {}
@@ -377,13 +387,42 @@ func _inspector_property(arg: String) -> Dictionary:
 
 # --- Schermate principali ----------------------------------------------------
 
-## Il pulsante della schermata principale: il nome del nodo è quello interno
-## del plugin ("2D", "3D", "Script"), non tradotto.
+## La schermata principale `name`: il nome del nodo è quello interno del plugin
+## ("2D", "3D", "Script"), non tradotto. È un pulsante della barra del titolo fino
+## a Godot 4.7, una scheda dalla 4.8.
 static func _main_screen(name: String) -> Dictionary:
+	var tabs := _unique("EditorMainScreen") as TabContainer
+	if tabs != null:
+		return _tab_of(tabs, tabs.get_node_or_null(name) as Control)
 	var bars := _all("HBoxContainer", "EditorMainScreenButtons")
 	if bars.size() != 1:
 		return {}
 	return _hit(bars[0].get_node_or_null(name) as Button)
+
+
+## La scheda di `page` in `tabs`, {} se è nascosta o fuori dalla parte visibile della barra.
+static func _tab_of(tabs: TabContainer, page: Control) -> Dictionary:
+	var bar := tabs.get_tab_bar()
+	var idx := tabs.get_tab_idx_from_control(page) if page != null else -1
+	if idx < 0 or bar == null or tabs.is_tab_hidden(idx):
+		return {}
+	var r := bar.get_tab_rect(idx)
+	if not r.has_area() or bar.get_tab_idx_at_point(r.get_center()) != idx:
+		return {}
+	return _hit(bar, r)
+
+
+## Il nome interno della schermata principale aperta fra `names`, "" se non si riconosce.
+static func current_main_screen(names: Array) -> String:
+	var tabs := _unique("EditorMainScreen") as TabContainer
+	if tabs != null:
+		var page := tabs.get_current_tab_control()
+		return str(page.name) if page != null and names.has(str(page.name)) else ""
+	for n in names:
+		var b: Variant = _main_screen(n).get("control")
+		if b is BaseButton and b.button_pressed:
+			return n
+	return ""
 
 
 func _main_screen_2d(_arg: String) -> Dictionary:
@@ -518,16 +557,7 @@ static func _add_action_row() -> HBoxContainer:
 func _input_map_tab(_arg: String) -> Dictionary:
 	var ame := _action_map_editor()
 	var tabs := ame.get_parent() as TabContainer if ame else null
-	if tabs == null:
-		return {}
-	var bar := tabs.get_tab_bar()
-	var idx := tabs.get_tab_idx_from_control(ame)
-	if idx < 0 or bar == null or tabs.is_tab_hidden(idx):
-		return {}
-	var r := bar.get_tab_rect(idx)
-	if not r.has_area() or bar.get_tab_idx_at_point(r.get_center()) != idx:
-		return {}
-	return _hit(bar, r)
+	return _tab_of(tabs, ame) if tabs != null else {}
 
 
 func _add_action_field(_arg: String) -> Dictionary:
@@ -561,8 +591,8 @@ func _run_stop(_arg: String) -> Dictionary:
 
 # --- Pannello in basso ------------------------------------------------------------
 
-## Il pannello Output se è aperto; altrimenti il pulsante in basso che lo apre
-## (quello il cui segnale `toggled` è legato al pannello Output).
+## Il pannello Output se è aperto; altrimenti ciò che lo apre in basso: la sua
+## scheda (da Godot 4.6) o il pulsante il cui segnale `toggled` gli è legato (4.5).
 func _bottom_output(_arg: String) -> Dictionary:
 	var log := _unique("EditorLog") as Control
 	if log == null:
@@ -572,6 +602,8 @@ func _bottom_output(_arg: String) -> Dictionary:
 	var panel := _unique("EditorBottomPanel")
 	if panel == null:
 		return {}
+	if panel is TabContainer:
+		return _tab_of(panel, log)
 	return _hit(_only_shown(panel.find_children("*", "Button", true, false), func(b):
 		for c in (b as Button).get_signal_connection_list("toggled"):
 			if (c.callable as Callable).get_bound_arguments().has(log):

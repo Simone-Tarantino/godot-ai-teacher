@@ -2,7 +2,7 @@ extends GutTest
 
 const TEXT_ONLY := "Evidenziazione non disponibile per questo passo."
 const HIDDEN := "Hai nascosto l'evidenziazione."
-const VERSION_WARNING := "Plugin provato con Godot 4.5: alcune evidenziazioni potrebbero mancare."
+const VERSION_WARNING := "Plugin provato con Godot dalla 4.5 alla 4.8: con questa versione alcune evidenziazioni potrebbero mancare."
 const SOLUTION_CONFIRM := "Vuoi davvero vedere la soluzione? Provare ancora o chiedere un suggerimento ti insegna di più."
 const CONSENT := "Per generare i tutorial e rispondere alle tue domande, il contenuto di questo progetto (scene, script, impostazioni) e le conversazioni con il tutor (le tue domande e le sue risposte) vengono inviati ad Anthropic tramite la tua API key. Se a una domanda alleghi screenshot o video dello schermo dell'editor o del gioco, o immagini dal disco, vengono inviate anche quelle immagini. Vuoi continuare?\n\nLa scelta vale per tutti i progetti aperti con questo editor; puoi revocarla in Impostazioni."
 const STEP_BUTTONS := ["verify", "different", "skip", "hint", "solution", "observed"]

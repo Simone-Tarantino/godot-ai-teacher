@@ -7,7 +7,10 @@ extends RefCounted
 ## qui lo si fa nello stesso riquadro, nella stessa posizione e con la stessa scheda in vista. Il
 ## nodo è sempre lo stesso, quindi contenuti e collegamenti restano.
 ##
-## Un pannello staccato in una finestra, o chiuso, non si tocca (riaggiungerlo lo riaggancerebbe o
+## Da Godot 4.6 l'editor avvolge il pannello in un EditorDock, che ha un titolo modificabile:
+## lì basta cambiare quello, e vale anche per un pannello staccato o chiuso.
+##
+## In Godot 4.5 un pannello staccato in una finestra, o chiuso, non si tocca (riaggiungerlo lo riaggancerebbe o
 ## lo riaprirebbe): resta da aggiornare, e `update` ci riesce quando torna in un riquadro.
 
 ## I riquadri dell'editor, nell'ordine di EditorPlugin.DockSlot (verificati in Godot 4.5.1).
@@ -33,7 +36,12 @@ func add(plugin, dock: Control, slot: int) -> void:
 func update() -> bool:
 	if not is_instance_valid(_dock) or _registered == str(_dock.name):
 		return false
-	var tabs := _dock.get_parent() as TabContainer
+	var parent := _dock.get_parent()
+	if parent != null and parent.is_class("EditorDock"):
+		_registered = _dock.name
+		parent.set("title", _registered)
+		return true
+	var tabs := parent as TabContainer
 	var slot := SLOTS.find(str(tabs.name)) if tabs != null else -1
 	if slot < 0:
 		return false

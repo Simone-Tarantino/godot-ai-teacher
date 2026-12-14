@@ -597,3 +597,8 @@ func test_feedback_with_too_many_bullets_is_retried():
 	var r = await p[0].code_review(_good_step(), {})
 	assert_true(r.ok); assert_eq(r.data, good)
 	assert_string_contains(p[1].calls[1].user, "at most 3 bullets")
+
+
+func test_system_prompt_names_the_running_godot_version():
+	var v := Engine.get_version_info()
+	assert_string_contains(TutorPrompts.system_prompt("beginner"), "Godot %d.%d:" % [v.major, v.minor])

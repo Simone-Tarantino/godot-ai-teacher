@@ -7,7 +7,7 @@ const PLACEHOLDER := "%[-+0-9.]*[a-z%]"
 const ROOT := "res://addons/godot_ai_teacher/"
 ## Letterali che sembrano testi ma non sono per la persona: parole tecniche, icone e nodi di
 ## Godot, nomi propri. Se un testo nuovo deve stare qui, non si traduce.
-const NOT_TEXT := ["api key", "arg ", "in dialog", " id=\"%s\"", "[tutor-probe] ", "English", "Italiano",
+const NOT_TEXT := ["EditorDock", "api key", "arg ", "in dialog", " id=\"%s\"", "[tutor-probe] ", "English", "Italiano",
 	"Anthropic (Claude)", "Anthropic", "OpenAI (GPT)", "OpenAI", "DeepSeek", "Google (Gemini)", "Google",
 	"Z.ai (GLM)", "Z.ai", "sk-ant-…", "sk-…", "AIza…", "GODOT_AI_TEACHER_DOCTOR", "TutorEscEar", "ExploreInterceptor",
 	"TutorGameProbe", "TutorOverlay", "TutorAskWindow", "TutorCropWindow", "TutorPreviewWindow",

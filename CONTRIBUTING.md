@@ -8,7 +8,7 @@ Windows and the providers other than Anthropic are untried.
 
 ## Run the tests
 
-You need Godot 4.5. The tests use GUT, already in `addons/gut/`; they make no
+You need Godot 4.5 or newer (tested with 4.5 to 4.8). The tests use GUT, already in `addons/gut/`; they make no
 network calls and need no API key. From the project folder (`godot` is your
 Godot executable):
 

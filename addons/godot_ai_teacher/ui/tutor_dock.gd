@@ -36,7 +36,7 @@ signal export_requested(state: TutorialState, index: int)
 
 ## Il nome del pannello: è anche il titolo della sua scheda nell'editor.
 const TITLE := "Tutor"
-const VERSION_WARNING := "Plugin provato con Godot 4.5: alcune evidenziazioni potrebbero mancare."
+const VERSION_WARNING := "Plugin provato con Godot dalla 4.5 alla 4.8: con questa versione alcune evidenziazioni potrebbero mancare."
 const LANGUAGE_WARNING := "L'editor non è in inglese: alcune evidenziazioni potrebbero mancare e le spiegazioni usano i nomi inglesi dell'interfaccia."
 const PADDING := 10.0
 const TEXT_ONLY := "Evidenziazione non disponibile per questo passo."

@@ -82,3 +82,37 @@ func test_identify_exact_matches_only_the_control_itself() -> void:
 	assert_eq(cat.identify_exact(dock), "scene_dock")
 	assert_eq(cat.identify_exact(field), "")
 	assert_eq(cat.identify(field), "scene_dock", "identify still matches the ancestor")
+
+
+func test_scene_rows_resolve_absolute_and_scene_relative_paths() -> void:
+	var tree := Node.new()
+	var scene := Node2D.new()
+	var child := Node2D.new()
+	child.name = "Player"
+	scene.add_child(child)
+	add_child_autofree(tree)
+	add_child_autofree(scene)
+	assert_eq(TargetCatalog._node_of(child.get_path(), tree, scene), child, "up to Godot 4.7")
+	assert_eq(TargetCatalog._node_of(NodePath("."), tree, scene), scene, "from Godot 4.8")
+	assert_eq(TargetCatalog._node_of(NodePath("Player"), tree, scene), child)
+	assert_null(TargetCatalog._node_of(NodePath("Player"), tree, null), "no open scene")
+	for bad in [null, "Player", NodePath("")]:
+		assert_null(TargetCatalog._node_of(bad, tree, scene))
+
+
+func test_tab_target_is_the_tab_of_the_page() -> void:
+	var tabs := TabContainer.new()
+	tabs.size = Vector2(600, 200)
+	for n in ["2D", "Script"]:
+		var page := Control.new()
+		page.name = n
+		tabs.add_child(page)
+	add_child_autofree(tabs)
+	await wait_process_frames(2)
+	var script: Control = tabs.get_node("Script")
+	var hit := TargetCatalog._tab_of(tabs, script)
+	assert_eq(hit.get("control"), tabs.get_tab_bar())
+	assert_eq(hit.get("rect"), tabs.get_tab_bar().get_tab_rect(1))
+	tabs.set_tab_hidden(1, true)
+	assert_eq(TargetCatalog._tab_of(tabs, script), {}, "a hidden tab has no target")
+	assert_eq(TargetCatalog._tab_of(tabs, null), {})

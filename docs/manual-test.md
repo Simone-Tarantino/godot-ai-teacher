@@ -550,8 +550,9 @@ controllare che nell'Output non compaiano errori di script.
   pannello dice che manca una scena aperta; la maschera, se il bersaglio
   sparisce, torna al solo testo.
 - [ ] **Lingua e versione.** Con l'editor in un'altra lingua il pannello
-  mostra l'avviso sulla lingua; con una versione di Godot diversa dalla 4.5
-  mostra «Plugin provato con Godot 4.5: alcune evidenziazioni potrebbero
+  mostra l'avviso sulla lingua; con una versione di Godot fuori da 4.5–4.8
+  mostra «Plugin provato con Godot dalla 4.5 alla 4.8: con questa versione
+  alcune evidenziazioni potrebbero
   mancare.» e il plugin funziona comunque.
 - [ ] **Disattivare e riattivare il plugin.** In *Project Settings →
   Plugins* disattivare e riattivare il plugin più volte. Atteso: un solo
