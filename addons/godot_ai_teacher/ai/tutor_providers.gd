@@ -3,7 +3,7 @@ class_name TutorProviders
 extends RefCounted
 ## The model providers the tutor can call. Anthropic keeps its native client (ClaudeClient);
 ## the others share one OpenAI-compatible adapter (OpenAICompat). A new provider is one entry here.
-## Values checked against each provider's official documentation on 2026-12-11 (see README,
+## Values checked against each provider's official documentation on 2026-12-11 (see docs/guide.md,
 ## "Providers"); the unverified ones are flagged there.
 ##
 ## Entry fields: label (menu), company (who receives the project), to_company (the same with its

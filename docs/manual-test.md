@@ -574,7 +574,7 @@ prova controllare che nell'Output non compaiano errori di script né la chiave.
   ancora lì. *Cancel* e riaprire: la chiave di OpenAI non c'è più. Ripetere e
   premere *Salva*: riaprendo, OpenAI è il fornitore scelto con la sua chiave.
 - [ ] **Modelli suggeriti.** Per ogni fornitore il menu *Suggeriti* elenca i
-  modelli della tabella del README e una voce riempie il campo *Modello*; il
+  modelli della tabella della guida e una voce riempie il campo *Modello*; il
   campo accetta anche un nome scritto a mano.
 - [ ] **Consenso separato.** Con il consenso dato ad Anthropic, passare a
   DeepSeek con una chiave e premere *Crea tutorial*. Atteso: la finestra del
@@ -809,7 +809,7 @@ Pannello Output aperto: nessun errore di script dopo ogni prova.
   il controllo della prima prova: atteso, si chiama di nuovo il modello.
 - [ ] **Il file non è nel progetto.** Dopo le prove sopra, il file
   `godot_ai_teacher_responses.json` esiste in `~/Library/Caches/Godot/` (su
-  Windows nella cartella della cache dell'editor, vedi README) e nella
+  Windows nella cartella della cache dell'editor, vedi `guide.it.md`) e nella
   cartella del progetto non c'è nessun file nuovo oltre a
   `.godot_ai_teacher/progress.json`.
 
@@ -1101,7 +1101,7 @@ cartella della cache nessun file nuovo con le immagini.
   croce, oppure premere *Chiedi*, oppure chiudere la chat con la X → si
   chiude. Ripetere apertura e chiusura in *Single Window Mode*.
 - [ ] **Invio con allegati** (per ogni fornitore che legge immagini, con un
-  modello della tabella del README): screenshot del gioco con un errore
+  modello della tabella della guida): screenshot del gioco con un errore
   visibile e la domanda `cosa vedi?`. Atteso: la risposta parla di ciò che si
   vede; dopo la risposta campo e miniature sono vuoti e la domanda nella
   conversazione mostra la miniatura. Solo allegati, senza testo: risposta a

@@ -196,13 +196,13 @@ func test_extended_never_sends_scripts_twice_and_respects_the_total():
 
 
 func test_limits_match_the_readme():
-	var english := FileAccess.get_file_as_string("res://README.md")
-	var italian := FileAccess.get_file_as_string("res://README.it.md")
+	var english := FileAccess.get_file_as_string("res://docs/guide.md")
+	var italian := FileAccess.get_file_as_string("res://docs/guide.it.md")
 	for n in [ProjectSnapshot.MAX_FILE_BYTES, ProjectSnapshot.MAX_SCRIPTS_BYTES, ProjectSnapshot.MAX_TOTAL_BYTES]:
 		var dotted := str(n).reverse()
 		var groups := []
 		for i in range(0, dotted.length(), 3):
 			groups.append(dotted.substr(i, 3).reverse())
 		groups.reverse()
-		assert_string_contains(english, ",".join(groups) + " bytes", "README.md states %d" % n)
-		assert_string_contains(italian, ".".join(groups) + " byte", "README.it.md states %d" % n)
+		assert_string_contains(english, ",".join(groups) + " bytes", "guide.md states %d" % n)
+		assert_string_contains(italian, ".".join(groups) + " byte", "guide.it.md states %d" % n)

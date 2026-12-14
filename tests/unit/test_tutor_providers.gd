@@ -1,5 +1,5 @@
 extends GutTest
-## TutorProviders: la tabella dei fornitori (valori verificati sulla documentazione, vedi README).
+## TutorProviders: la tabella dei fornitori (valori verificati sulla documentazione, vedi docs/guide.it.md).
 
 func test_ids_in_menu_order_and_anthropic_first():
 	assert_eq(TutorProviders.ids(), ["anthropic", "openai", "deepseek", "gemini", "zai"])
