@@ -39,7 +39,7 @@ Il plugin sta per diventare un repository pubblico su GitHub. Il nome diventa
 
 ## Documenti e licenza
 - `README.md` in inglese, completo; `README.it.md` in italiano; link reciproci.
-- `LICENSE` MIT, `Copyright (c) 2026 Simone Tarantino`, anche dentro
+- `LICENSE` MIT, `Copyright (c) 2026 STH`, anche dentro
   `addons/godot_ai_teacher/`. `CONTRIBUTING.md` breve in inglese (test, stile, come
   aggiungere una lingua). `author` in `plugin.cfg`.
 - Lo stato è sperimentale: cosa non è stato provato va detto nel README.

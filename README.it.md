@@ -31,8 +31,6 @@ inglese, e una **API key** di Anthropic, OpenAI, DeepSeek, Google Gemini o Z.ai.
 
 1. Scarica lo zip dalle [Release](https://github.com/Simone-Tarantino/godot-ai-teacher/releases)
    ed estrailo nella cartella del tuo progetto.
-   Con Godot 4.6 o più recente usa invece *Code → Download ZIP* in questa pagina: allo
-   zip v0.1.0 lì mancano alcune evidenziazioni.
 2. Abilita *Godot AI Teacher* in *Project → Project Settings → Plugins*.
 3. Nel pannello *Tutor*, a destra, apri *Impostazioni* e incolla la tua API key. Se il
    sistema non è in italiano il pannello si chiama *Teacher*: la lingua si cambia lì.

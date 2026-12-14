@@ -30,8 +30,6 @@ and an **API key** from Anthropic, OpenAI, DeepSeek, Google Gemini or Z.ai. The 
 
 1. Download the zip from [Releases](https://github.com/Simone-Tarantino/godot-ai-teacher/releases)
    and extract it into your project folder.
-   With Godot 4.6 or newer, use *Code → Download ZIP* on this page instead: the v0.1.0
-   zip misses some highlights there.
 2. Enable *Godot AI Teacher* in *Project → Project Settings → Plugins*.
 3. In the *Teacher* dock, on the right, open *Settings* and paste your API key.
 4. Type what you want to make, such as `a 2D character I can move`, and press
