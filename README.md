@@ -750,5 +750,5 @@ To contribute (tests, style, translations) see [`CONTRIBUTING.md`](CONTRIBUTING.
 
 ## License
 
-[MIT](LICENSE), © 2026 Simone Tarantino. GUT, in `addons/gut/`, has its own license
+[MIT](LICENSE), © 2026 STH. GUT, in `addons/gut/`, has its own license
 ([`addons/gut/LICENSE.md`](addons/gut/LICENSE.md)).
