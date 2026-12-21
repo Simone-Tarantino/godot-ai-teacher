@@ -44,7 +44,9 @@ nasconde un'evidenziazione.
 
 Per aiutarti, il plugin invia **parti del tuo progetto** al fornitore AI che scegli:
 l'albero della scena, i nomi dei file, gli script e, quando chiedi una soluzione, anche
-altri file di testo. Gli screenshot partono solo se li alleghi. Prima ti chiede il consenso.
+altri file di testo. Gli screenshot partono solo se li alleghi. Quando crei un tutorial invia
+anche i concetti imparati in quelli precedenti, **anche di altri tuoi progetti**; puoi
+cancellarli in *Impostazioni*. Prima ti chiede il consenso.
 
 La API key è salvata **in chiaro** nelle impostazioni dell'editor di Godot, mai nel
 progetto. Non condividere quel file.

@@ -42,7 +42,8 @@ The documents from [Exporting a step or the tutorial](#exporting-a-step-or-the-t
 are written only when you ask, where you choose.
 
 Outside the project it keeps a cache of the model's answers (see
-[Answer cache](#answer-cache)).
+[Answer cache](#answer-cache)) and the concepts you learned (see
+[What the teacher remembers](#what-the-teacher-remembers)).
 
 ## Requirements
 
@@ -236,6 +237,12 @@ requests the plugin makes:
   the game. The contents of those files are not sent. These requests also start by
   themselves: the next step is prepared when one closes, and the outline may be revised
   after a step is skipped or done differently.
+- **Concepts you already learned.** Only when creating a tutorial: the "What you'll learn"
+  sentences of the steps you completed in the past, **in other projects too** (at most 60).
+  See [What the teacher remembers](#what-the-teacher-remembers).
+- ***Suggest a challenge* and its *Check*.** Only if you press them: the outline with the
+  status of the steps and the previous challenge (to suggest one), or the challenge (to check
+  it), plus the project with its scripts, as for a code review.
 - ***Regenerate* in the step card.** The outline, the current step (its texts, check,
   highlights and code data), your comment and the light view of the project, so the
   scene tree and the file paths too. Not the contents of the files.
@@ -297,15 +304,21 @@ requests the plugin makes:
 **Permission.** The first time you press *Create tutorial* (or *Ask*) a window
 appears: "To create tutorials and answer your questions, the contents of this
 project (scenes, scripts, settings) and your conversations with the teacher (your
-questions and its answers) are sent to Anthropic using your API key. If you attach
+questions and its answers) are sent to Anthropic using your API key. When you create a
+tutorial, the concepts you learned in earlier tutorials, including those from other
+projects, are sent too. If you attach
 screenshots or videos of the editor or the game, or images from disk, to a question,
 those images are sent too. Do you want to continue?" (with another provider the
 window names its company). Permission is separate for each provider: giving it to
 Anthropic doesn't cover OpenAI. With *No, don't send* (or by closing the window)
 nothing is sent. With *Continue* your choice is remembered in the editor settings
-(`godot_ai_teacher/consent` for Anthropic, `godot_ai_teacher/<provider>/consent` for
+(`godot_ai_teacher/consent_v2` for Anthropic, `godot_ai_teacher/<provider>/consent_v2` for
 the others); it is stored in the editor's settings file, not in the project, so it
 applies to every project opened with this editor (the window says so).
+
+If you gave permission with an earlier version, the plugin **asks you once more**: the old
+one didn't mention concepts learned in other projects. Until you answer, nothing is sent and
+steps don't close by themselves.
 
 To **see or withdraw permission**: press *Settings* in the *Teacher* dock, choose the
 provider and look at the *Allow sending to …* check box. When it's unchecked the
@@ -314,6 +327,21 @@ teacher sends nothing; at the next request it shows the permission window again.
 The plugin never prints the key, the headers or the body of requests. What the
 provider does with the data is governed by its terms: read them before using a
 project with confidential content.
+
+## What the teacher remembers
+
+When you complete a step (done, done differently or seen, not skipped) the plugin remembers its
+"What you'll learn" sentence. When you create the next tutorial it sends them to the model, which
+can then recall concepts you have met instead of explaining them from scratch.
+
+- **It belongs to you, not to the project**: concepts from one project reach the model while you
+  work on another.
+- Only those sentences are saved: no requests, code or paths. The model writes them, so a
+  sentence may mention a name from your project.
+- The last 60 are kept, in plain text, in `godot_ai_teacher_memory.json` in the editor's data
+  folder, outside every project: on macOS `~/Library/Application Support/Godot/`, on Linux
+  usually `~/.local/share/godot/`, on Windows `%APPDATA%\Godot\`.
+- *Settings* shows how many there are; ***Forget everything*** deletes them at once.
 
 ## Answer cache
 
@@ -648,7 +676,8 @@ editor. If the game closes during a video, the frames that arrived are kept.
    example after you open the indicated window by hand) they appear.
 7. If you close Godot halfway, when you reopen it the dock shows the same outline and resumes
    from the current step.
-8. At the end: "Tutorial complete! You can type a new request." If you press *Create tutorial*
+8. At the end: "Tutorial complete! You can type a new request.", with the
+   [recap and the challenge](#recap-and-challenge). If you press *Create tutorial*
    while a tutorial is in progress, the plugin first asks whether to replace it.
 
 **Effort.** Next to *Create tutorial* is the *Effort* menu: *Low*, *Medium* (default) or
@@ -706,6 +735,19 @@ if it was running; if the step closes by itself, the review stays open and the c
 steps can't be opened. A step closed before it was prepared shows only its title and "What you'll
 learn". When the tutorial is finished, its steps can still be viewed until you create another one
 or close Godot.
+
+### Recap and challenge
+
+When the tutorial ends, the card is replaced by **What you learned**: the "What you'll learn" of
+each completed step, with the **Skipped steps** listed separately. It doesn't call the model.
+
+Below is the **Optional challenge**. *Suggest a challenge* asks the model for a small exercise on
+your project, based on the steps you completed: it says what to achieve and how to tell it's done,
+not how to do it. When you have finished and saved, *Check* has the model judge the project; it says
+what is missing without giving the solution. *Suggest another challenge* replaces it. If you press
+nothing, no request is made; if you use it, its tokens are added to the tutorial's.
+
+The recap and the challenge aren't saved: they stay until you create another tutorial or close Godot.
 
 ### Exporting a step or the tutorial
 

@@ -13,6 +13,8 @@ extends ConfirmationDialog
 signal saved(values: Dictionary)
 ## *Svuota la cache*: il plugin la svuota e richiama `set_cache_count`.
 signal clear_cache_requested()
+## *Dimentica tutto*: il plugin cancella la memoria e richiama `set_memory_count`.
+signal forget_requested()
 
 const LEVEL_LABELS := {"beginner": "Parto da zero", "programmer": "So già programmare"}
 
@@ -27,6 +29,8 @@ var level_option := OptionButton.new()
 var consent_check := CheckBox.new()
 var cache_label := Label.new()
 var clear_cache_button := Button.new()
+var memory_label := Label.new()
+var forget_button := Button.new()
 
 ## id fornitore -> {"api_key", "model", "consent"}, comprese le modifiche non salvate.
 var _values := {}
@@ -34,11 +38,15 @@ var _current := TutorProviders.DEFAULT
 ## Etichetta -> testo italiano.
 var _labels := {}
 var _cache_count := 0
+var _memory_count := 0
 
-const CONSENT_LABEL := "Consento l'invio del progetto, delle conversazioni con il tutor e delle immagini dello schermo e del gioco che allego, %s"
+const CONSENT_LABEL := "Consento l'invio del progetto, delle conversazioni con il tutor, dei concetti imparati anche in altri progetti e delle immagini dello schermo e del gioco che allego, %s"
 const CONSENT_NOTE := "Vale per tutti i progetti aperti con questo editor. Togli la spunta per revocarlo: il tutor non invierà più nulla finché non lo concedi di nuovo."
 const CACHE_LABEL := "Risposte salvate in cache: %d"
 const CLEAR_CACHE := "Svuota la cache"
+const MEMORY_LABEL := "Concetti che il tutor ricorda: %d"
+const MEMORY_NOTE := "Vengono dai passi completati in tutti i progetti e servono a richiamarli nei tutorial nuovi."
+const FORGET := "Dimentica tutto"
 const LANGUAGE_AUTO := "Automatica (lingua del sistema)"
 const SUGGESTED := "Suggeriti"
 
@@ -85,6 +93,13 @@ func _init() -> void:
 	cache_row.add_child(cache_label)
 	cache_row.add_child(clear_cache_button)
 	box.add_child(cache_row)
+	var memory_row := HBoxContainer.new()
+	memory_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	memory_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	forget_button.pressed.connect(forget_requested.emit)
+	memory_row.add_child(memory_label)
+	memory_row.add_child(forget_button)
+	box.add_child(memory_row)
 	add_child(box)
 	confirmed.connect(_on_confirmed)
 	_load_values({})
@@ -110,10 +125,13 @@ func retranslate() -> void:
 	model_suggest.text = TutorLang.t(SUGGESTED)
 	clear_cache_button.text = TutorLang.t(CLEAR_CACHE)
 	set_cache_count(_cache_count)
+	memory_label.tooltip_text = TutorLang.t(MEMORY_NOTE)
+	forget_button.text = TutorLang.t(FORGET)
+	set_memory_count(_memory_count)
 	_set_consent_label()
 
 
-## `values`: {"provider", "providers": {id: {"api_key", "model", "consent"}}, "level", "language", "cache_size"}.
+## `values`: {"provider", "providers": {id: {"api_key", "model", "consent"}}, "level", "language", "cache_size", "memory_size"}.
 ## Senza "providers", "api_key" / "model" / "consent" valgono per il fornitore attivo.
 ## Prepara i campi e apre la finestra.
 func open_with(values: Dictionary) -> void:
@@ -129,6 +147,7 @@ func open_with(values: Dictionary) -> void:
 	level_option.select(maxi(TutorSettings.LEVELS.find(str(values.get("level", ""))), 0))
 	language_option.select(maxi(languages().find(values.get("language", TutorLang.AUTO)), 0))
 	set_cache_count(int(values.get("cache_size", 0)))
+	set_memory_count(int(values.get("memory_size", 0)))
 	if is_inside_tree():
 		popup_centered()
 
@@ -137,6 +156,12 @@ func set_cache_count(n: int) -> void:
 	_cache_count = n
 	cache_label.text = TutorLang.t(CACHE_LABEL) % n
 	clear_cache_button.disabled = n <= 0
+
+
+func set_memory_count(n: int) -> void:
+	_memory_count = n
+	memory_label.text = TutorLang.t(MEMORY_LABEL) % n
+	forget_button.disabled = n <= 0
 
 
 func _load_values(providers: Dictionary) -> void:

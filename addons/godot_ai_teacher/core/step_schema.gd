@@ -27,6 +27,8 @@ const MAX_BULLETS := 3
 const MAX_WHY_CHARS := 400
 const MAX_NOTES_CHARS := 1200
 const MAX_CHAT_SUMMARY_CHARS := 2000
+const MAX_GOAL_CHARS := 300
+const MAX_CRITERIA := 3
 
 
 static func _obj(props: Dictionary) -> Dictionary:
@@ -114,6 +116,30 @@ static func question_schema() -> Dictionary:
 ## Riepilogo di compattazione di una chat di «Chiedi al tutor».
 static func chat_summary_schema() -> Dictionary:
 	return _obj({"summary": _str()})
+
+
+## La sfida a fine tutorial: cosa ottenere e come si riconosce che è fatta, mai come arrivarci.
+static func challenge_schema() -> Dictionary:
+	return _obj({"title": _str(), "goal": _str(), "done_when": _arr(_str())})
+
+
+static func validate_challenge(d: Dictionary) -> Array[String]:
+	var errors: Array[String] = []
+	for f in [["title", MAX_TITLE_CHARS], ["goal", MAX_GOAL_CHARS]]:
+		if not _is_filled(d.get(f[0])):
+			errors.append("%s must be a non-empty string" % f[0])
+		else:
+			_cap(errors, f[0], d[f[0]], f[1])
+	var criteria: Variant = d.get("done_when")
+	if not criteria is Array or criteria.is_empty() or criteria.size() > MAX_CRITERIA:
+		errors.append("done_when must be an array of 1 to %d strings" % MAX_CRITERIA)
+		return errors
+	for i in criteria.size():
+		if not _is_filled(criteria[i]):
+			errors.append("done_when[%d] must be a non-empty string" % i)
+		else:
+			_cap(errors, "done_when[%d]" % i, criteria[i], MAX_POINT_CHARS)
+	return errors
 
 
 static func validate_chat_summary(d: Dictionary) -> Array[String]:

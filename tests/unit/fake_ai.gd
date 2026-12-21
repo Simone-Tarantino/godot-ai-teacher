@@ -44,7 +44,13 @@ func cancel() -> void:
 		_pending_cancel = true
 
 
-func outline(_request: String, _snap: Dictionary, effort := "medium") -> Dictionary:
+## The concepts the last outline call received, and the previous challenge of the last challenge call.
+var known: Array = []
+var previous := {}
+
+
+func outline(_request: String, _snap: Dictionary, effort := "medium", the_known: Array = []) -> Dictionary:
+	known = the_known
 	return await _next("outline", effort)
 
 
@@ -70,6 +76,15 @@ func judge_different(_step: Dictionary, _description: String, _snap_full: Dictio
 
 func revise_outline(_outline: Dictionary, _statuses: Dictionary, _snap: Dictionary, effort := "medium") -> Dictionary:
 	return await _next("revise_outline", effort)
+
+
+func challenge(_outline: Dictionary, _statuses: Dictionary, the_previous: Dictionary, _snap_full: Dictionary, effort := "medium") -> Dictionary:
+	previous = the_previous
+	return await _next("challenge", effort)
+
+
+func judge_challenge(_challenge: Dictionary, _snap_full: Dictionary, effort := "medium") -> Dictionary:
+	return await _next("judge_challenge", effort)
 
 
 func explain(_info: Dictionary, _deep: bool, effort := "medium") -> Dictionary:

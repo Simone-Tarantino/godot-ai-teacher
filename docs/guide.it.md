@@ -42,7 +42,8 @@ I documenti di [Esportare un passo o il tutorial](#esportare-un-passo-o-il-tutor
 si scrivono solo quando lo chiedi e dove scegli tu.
 
 Fuori dal progetto tiene una cache delle risposte del modello (vedi
-[Cache delle risposte](#cache-delle-risposte)).
+[Cache delle risposte](#cache-delle-risposte)) e i concetti che hai imparato (vedi
+[Cosa ricorda il tutor](#cosa-ricorda-il-tutor)).
 
 ## Requisiti
 
@@ -87,9 +88,9 @@ Nel pannello *Tutor* premi *Impostazioni*. Nella finestra:
   `claude-haiku-5-5`. Lasciato vuoto vale il primo suggerito;
 - *Livello*: *Parto da zero* (predefinito) oppure *So già programmare*. Serve a
   calibrare le spiegazioni.
-- *Consento l'invio del progetto, delle conversazioni con il tutor e delle immagini
-  dello schermo e del gioco che allego, ad Anthropic* (o *a OpenAI*, *a DeepSeek*,
-  *a Google*, *a Z.ai*): mostra se hai dato il consenso a quel fornitore (vedi
+- *Consento l'invio del progetto, delle conversazioni con il tutor, dei concetti
+  imparati anche in altri progetti e delle immagini dello schermo e del gioco che
+  allego, ad Anthropic* (o *a OpenAI*, *a DeepSeek*, *a Google*, *a Z.ai*): mostra se hai dato il consenso a quel fornitore (vedi
   sotto) e permette di revocarlo togliendo la spunta.
 
 **La API key è salvata in chiaro**, non cifrata, nel file delle impostazioni
@@ -243,6 +244,12 @@ sono tutte le richieste che il plugin fa:
   e se hai già avviato il gioco. Di quei file non viene inviato il contenuto. Queste
   richieste partono anche da sole: il passo successivo si prepara quando uno si chiude, e
   la scaletta può essere rivista dopo un passo saltato o fatto diversamente.
+- **Concetti già imparati.** Solo alla creazione di un tutorial: le frasi «Cosa impari»
+  dei passi che hai completato in passato, **anche in altri progetti** (al massimo 60).
+  Vedi [Cosa ricorda il tutor](#cosa-ricorda-il-tutor).
+- ***Proponi una sfida* e la sua *Verifica*.** Solo se le premi: la scaletta con lo stato
+  dei passi e la sfida precedente (per proporla), o la sfida (per verificarla), più il
+  progetto con gli script, come per la revisione del codice.
 - ***Rigenera* nella scheda del passo.** La scaletta, il passo corrente (testi, verifica,
   evidenziazioni e dati del codice), il tuo commento e la fotografia leggera del
   progetto, quindi anche l'albero della scena e i percorsi dei file. Non il contenuto dei
@@ -313,16 +320,21 @@ sono tutte le richieste che il plugin fa:
 «Per generare i tutorial e rispondere alle tue domande, il contenuto di
 questo progetto (scene, script, impostazioni) e le conversazioni con il tutor
 (le tue domande e le sue risposte) vengono inviati ad Anthropic tramite la tua
-API key. Se a una domanda alleghi screenshot o video dello
+API key. Quando crei un tutorial vengono inviati anche i concetti che hai imparato
+nei tutorial precedenti, compresi quelli di altri progetti. Se a una domanda alleghi screenshot o video dello
 schermo dell'editor o del gioco, o immagini dal disco, vengono inviate anche
 quelle immagini. Vuoi continuare?» (con un altro fornitore la finestra nomina
 la sua azienda). Il
 consenso è separato per ogni fornitore: averlo dato ad Anthropic non vale per
 OpenAI. Con *No, non inviare* (o chiudendo la finestra) non parte nulla.
 Con *Continua* la scelta è ricordata nelle impostazioni dell'editor
-(`godot_ai_teacher/consent` per Anthropic, `godot_ai_teacher/<fornitore>/consent`
+(`godot_ai_teacher/consent_v2` per Anthropic, `godot_ai_teacher/<fornitore>/consent_v2`
 per gli altri); la voce sta nel file delle impostazioni dell'editor, non nel progetto,
 quindi vale per tutti i progetti aperti con questo editor (la finestra lo dice).
+
+Se avevi dato il consenso con una versione precedente, il plugin **te lo richiede una
+volta**: quello vecchio non parlava dei concetti imparati in altri progetti. Finché non
+rispondi non parte nulla e i passi non si chiudono da soli.
 
 Per **vedere o revocare il consenso**: *Impostazioni* nel pannello *Tutor*,
 scegli il fornitore e guarda la spunta *Consento l'invio del progetto, …*. Senza spunta il tutor non
@@ -331,6 +343,22 @@ invia nulla; alla richiesta successiva ripropone la finestra del consenso.
 Il plugin non stampa mai la chiave, gli header o il corpo delle richieste.
 Cosa il fornitore fa dei dati inviati è regolato dai suoi termini: leggili prima
 di usare un progetto con contenuti riservati.
+
+## Cosa ricorda il tutor
+
+Quando completi un passo (fatto, fatto diversamente o visto, non saltato) il plugin ricorda
+la sua frase «Cosa impari». Alla creazione del tutorial successivo le manda al modello, che
+così richiama i concetti già visti invece di rispiegarli da capo.
+
+- **Vale per te, non per il progetto**: i concetti di un progetto arrivano al modello anche
+  quando lavori a un altro.
+- Si salvano solo quelle frasi: né richieste, né codice, né percorsi. Le scrive il modello,
+  quindi una frase può citare un nome del tuo progetto.
+- Restano gli ultimi 60, in chiaro, in `godot_ai_teacher_memory.json` nella cartella dei
+  dati dell'editor, fuori da ogni progetto: su macOS
+  `~/Library/Application Support/Godot/`, su Linux di solito `~/.local/share/godot/`, su
+  Windows `%APPDATA%\Godot\`.
+- *Impostazioni* dice quanti sono; ***Dimentica tutto*** li cancella subito.
 
 ## Cache delle risposte
 
@@ -711,7 +739,8 @@ arrivati.
    (per esempio dopo che hai aperto a mano la finestra indicata) compaiono.
 7. Se chiudi Godot a metà, alla riapertura il pannello mostra la stessa
    scaletta e riprende dal passo corrente.
-8. Alla fine: «Tutorial completato! Puoi scrivere una nuova richiesta.» Se
+8. Alla fine: «Tutorial completato! Puoi scrivere una nuova richiesta.», con il
+   [riepilogo e la sfida](#riepilogo-e-sfida). Se
    premi *Crea tutorial* con un tutorial in corso, il plugin chiede prima se
    sostituirlo.
 
@@ -779,6 +808,20 @@ chiude da solo, la revisione resta aperta e la scheda lo dice. I passi futuri
 non si aprono. Un passo chiuso prima di essere preparato mostra solo titolo e
 «Cosa impari». A tutorial finito i passi restano consultabili finché non
 ne crei un altro o chiudi Godot.
+
+### Riepilogo e sfida
+
+Quando il tutorial finisce, al posto della scheda compare **Cosa hai imparato**: il «Cosa
+impari» di ogni passo completato, e a parte i **Passi saltati**. Non chiama il modello.
+
+Sotto c'è la **Sfida facoltativa**. *Proponi una sfida* chiede al modello un piccolo
+esercizio sul tuo progetto, basato sui passi completati: dice cosa ottenere e come si
+riconosce che è fatto, non come farlo. Quando hai finito e salvato, *Verifica* fa
+giudicare il progetto al modello, che dice cosa manca senza dare la soluzione. *Proponi
+un'altra sfida* la sostituisce. Se non premi nulla non parte nessuna richiesta; se la usi,
+i token si sommano a quelli del tutorial.
+
+Riepilogo e sfida non si salvano: restano finché non crei un altro tutorial o chiudi Godot.
 
 ### Esportare un passo o il tutorial
 

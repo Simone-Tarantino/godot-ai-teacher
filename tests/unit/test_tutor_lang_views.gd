@@ -158,6 +158,14 @@ func _dock_finished() -> Node:
 	st.current = 5
 	dock.show_outline(st)
 	dock.show_finished()
+	dock.recap.show_challenge({"title": "Two keys", "goal": "Add a jump.", "done_when": ["It jumps."]})
+	dock.recap.show_feedback("No jump.", false)
+	return tabs
+
+
+func _dock_finished_plain() -> Node:
+	var tabs := _dock_finished()
+	(tabs.get_child(0) as TutorDock).recap.show_challenge({})
 	return tabs
 
 
@@ -223,7 +231,7 @@ func _window_news() -> Node:
 func _settings() -> Node:
 	var d := TutorSettingsDialog.new()
 	add_child_autofree(d)
-	d.open_with({"provider": "openai", "level": "programmer", "cache_size": 7, "language": "it"})
+	d.open_with({"provider": "openai", "level": "programmer", "cache_size": 7, "memory_size": 3, "language": "it"})
 	return d
 
 
@@ -269,7 +277,7 @@ func _explore() -> Node:
 
 func _views() -> Dictionary:
 	return {"dock empty": _dock_empty, "dock step": _dock_step, "dock review": _dock_review, "dock waiting": _dock_waiting,
-		"dock finished": _dock_finished, "window chat": _window_chat, "window empty": _window_empty, "window news": _window_news,
+		"dock finished": _dock_finished, "dock recap": _dock_finished_plain, "window chat": _window_chat, "window empty": _window_empty, "window news": _window_news,
 		"settings": _settings, "consent": _consent, "crop": _crop, "bubble": _bubble, "explore": _explore}
 
 

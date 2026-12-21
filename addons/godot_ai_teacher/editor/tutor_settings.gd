@@ -5,11 +5,14 @@ extends RefCounted
 ## Outside the editor (unit tests) getters return defaults and setters do nothing.
 ## API key, model and consent are kept per provider (TutorProviders); `api_key()`, `model()` and
 ## `consent()` are those of the active one. Anthropic uses the plain names (`api_key`, `model`,
-## `consent`), the others `<provider>/<name>`.
+## `consent_v2`), the others `<provider>/<name>`.
 
 const PREFIX := "godot_ai_teacher/"
 const MODELS := TutorProviders.ANTHROPIC_MODELS
 const LEVELS := ["beginner", "programmer"]
+## Changes when what the plugin sends grows beyond what the old consent said: everyone is asked
+## again, once. "consent" (the first name) did not mention the concepts learned in other projects.
+const CONSENT := "consent_v2"
 
 
 static func _es() -> EditorSettings:
@@ -64,11 +67,11 @@ static func set_model_of(p: String, v: String) -> void:
 
 
 static func consent_of(p: String) -> bool:
-	return bool(_read(setting_name(p, "consent"), false))
+	return bool(_read(setting_name(p, CONSENT), false))
 
 
 static func set_consent_of(p: String, v: bool) -> void:
-	_write(setting_name(p, "consent"), v)
+	_write(setting_name(p, CONSENT), v)
 
 
 ## Writes only the values that differ from the stored ones: a provider never configured leaves
