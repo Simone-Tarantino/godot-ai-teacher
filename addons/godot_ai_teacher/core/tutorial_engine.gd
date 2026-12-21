@@ -34,9 +34,16 @@ signal cancelled(retry: bool)
 signal attempt_started(n: int)
 ## The tokens spent on the tutorial in `state` changed.
 signal usage_changed(usage: TokenUsage)
+## The optional exercise after a finished tutorial: {title, goal, done_when}.
+signal challenge_ready(challenge: Dictionary)
+signal challenge_judged(text: String, passed: bool)
 
 var state: TutorialState
 var busy := false
+## The challenge proposed after the tutorial in `state` ({} if none); in memory only.
+var challenge := {}
+## LearnerMemory, or null: nothing is remembered nor sent.
+var memory: LearnerMemory = null
 
 var _ai
 var _snap
@@ -148,19 +155,34 @@ func rephrase(comment: String) -> void:
 	await _run(_do_rephrase.bind(comment))
 
 
+## Only after the tutorial is finished: a small exercise on what it taught; again, for another one.
+func propose_challenge() -> void:
+	if busy or state == null or not state.is_finished():
+		return
+	await _run(_do_propose_challenge)
+
+
+func verify_challenge() -> void:
+	if busy or challenge.is_empty() or state == null or not state.is_finished():
+		return
+	await _run(_do_verify_challenge)
+
+
 # --- Bodies run under busy ---
 
 
 func _do_start(request: String, effort: String) -> void:
 	var spent := TokenUsage.new()
 	_counting = spent
-	var result: Variant = await _ai.outline(request, _snap.light(), TutorProviders.normalize_effort(effort))
+	var result: Variant = await _ai.outline(request, _snap.light(), TutorProviders.normalize_effort(effort),
+		memory.concepts() if memory != null else [])
 	_counting = null
 	var data: Variant = _unwrap(result, false)
 	if data == null:
 		return
 	state = TutorialState.from_outline(request, data, effort)
 	state.usage = spent
+	challenge = {}
 	_save()
 	outline_changed.emit(state)
 	await _advance()
@@ -237,6 +259,19 @@ func _do_rephrase(comment: String) -> void:
 	step_reworded.emit(step)
 
 
+func _do_propose_challenge() -> void:
+	var data: Variant = _unwrap(await _ai.challenge(state.outline(), state.statuses(), challenge, _full(), state.effort))
+	if data != null:
+		challenge = data
+		challenge_ready.emit(data)
+
+
+func _do_verify_challenge() -> void:
+	var data: Variant = _unwrap(await _ai.judge_challenge(challenge, _full(), state.effort))
+	if data != null:
+		challenge_judged.emit(str(data.get("feedback", "")), data.get("achieved") == true)
+
+
 # --- Helpers ---
 
 
@@ -288,7 +323,7 @@ func _unwrap(result: Variant, can_retry := true) -> Variant:
 	if result is Dictionary and result.get("cancelled") == true:
 		cancelled.emit(can_retry and _active() and not TutorialState.has_detail(state.current_step()))
 		return null
-	if state != null:
+	if _active():  # A finished tutorial has no progress file any more.
 		_save()
 	var message := str(result.get("error", "")) if result is Dictionary else ""
 	error.emit(message if message != "" else TutorLang.t(MSG_UNKNOWN_ERROR))
@@ -298,6 +333,8 @@ func _unwrap(result: Variant, can_retry := true) -> Variant:
 ## Closes the current step, revises the rest of the outline if asked (and if any is left),
 ## then details the next step or finishes.
 func _close(status: String, revise: bool) -> void:
+	if memory != null and status != "skipped":
+		memory.add(str(state.current_step().get("learn", "")))
 	state.close_current(status)
 	_save()
 	step_closed.emit(status)

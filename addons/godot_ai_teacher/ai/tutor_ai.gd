@@ -29,8 +29,9 @@ func _init(client) -> void:
 	_client = client
 
 
-func outline(request: String, snap: Dictionary, effort := "medium") -> Dictionary:
-	return await _validated(TutorPrompts.outline_user(request, snap), StepSchema.outline_schema(), _outline_errors, false, false,
+## `known`: the concepts the learner already met (LearnerMemory).
+func outline(request: String, snap: Dictionary, effort := "medium", known: Array = []) -> Dictionary:
+	return await _validated(TutorPrompts.outline_user(request, snap, known), StepSchema.outline_schema(), _outline_errors, false, false,
 		effort)
 
 
@@ -69,6 +70,19 @@ func revise_outline(tutorial_outline: Dictionary, statuses: Dictionary, snap: Di
 			closed[id] = true
 	return await _typed(TutorPrompts.revise_outline_user(tutorial_outline, statuses, snap), StepSchema.revise_schema(),
 		func(d: Dictionary) -> bool: return _are_new_steps(d.get("steps"), closed), false, effort)
+
+
+## An optional exercise on what the finished tutorial taught: {title, goal, done_when}. Never cached:
+## asking again means wanting another one; `previous` is the one to avoid ({} if none).
+func challenge(tutorial_outline: Dictionary, statuses: Dictionary, previous: Dictionary, snap_full: Dictionary,
+		effort := "medium") -> Dictionary:
+	return await _validated(TutorPrompts.challenge_user(tutorial_outline, statuses, previous, snap_full),
+		StepSchema.challenge_schema(), _challenge_errors, false, false, effort, ClaudeClient.ERR_UNREADABLE)
+
+
+func judge_challenge(the_challenge: Dictionary, snap_full: Dictionary, effort := "medium") -> Dictionary:
+	return await _validated(TutorPrompts.judge_challenge_user(the_challenge, snap_full), StepSchema.judge_schema(),
+		_judge_errors, false, true, effort, ClaudeClient.ERR_UNREADABLE)
 
 
 ## Structured: {title, summary, points, try_it} (see StepSchema.explain_schema).
@@ -299,6 +313,10 @@ static func _solution_errors(d: Dictionary) -> Array[String]:
 
 static func _judge_errors(d: Dictionary) -> Array[String]:
 	return StepSchema.validate_judge(d)
+
+
+static func _challenge_errors(d: Dictionary) -> Array[String]:
+	return StepSchema.validate_challenge(d)
 
 
 static func _explain_errors(deep: bool) -> Callable:

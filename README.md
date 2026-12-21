@@ -41,7 +41,9 @@ Stuck on a step? Use *Hint*, *I did it differently* or *Skip step*. `Esc` hides 
 
 To help you, the plugin sends **parts of your project** to the AI provider you choose:
 the scene tree, file names, scripts and, when you ask for a solution, other text files
-too. Screenshots are sent only if you attach them. It asks for your permission first.
+too. Screenshots are sent only if you attach them. When you create a tutorial it also sends
+the concepts you learned in earlier ones, **from your other projects too**; you can erase them
+in *Settings*. It asks for your permission first.
 
 Your API key is stored **in plain text** in Godot's editor settings, never in your
 project. Don't share that file.

@@ -8,7 +8,7 @@ extends EditorPlugin
 ## quando il plugin viene disattivato: serve a catturare il gioco per gli
 ## allegati di «Chiedi al tutor»). Le preferenze vanno nelle impostazioni
 ## dell'editor (TutorSettings), le risposte del modello nella cache
-## dell'editor, fuori dal progetto (ResponseCache). Gli allegati restano in memoria.
+## dell'editor, fuori dal progetto (ResponseCache), come i concetti imparati (LearnerMemory). Gli allegati restano in memoria.
 
 ## Le versioni di Godot su cui il plugin è stato provato (docs/guide.md, «Godot versions»).
 const SUPPORTED_VERSIONS := ["4.5", "4.6", "4.7", "4.8"]
@@ -19,6 +19,8 @@ var _snapshot := ProjectSnapshot.new()
 var _dev_tools: TutorDevTools
 var _client: ClaudeClient
 var _cache: ResponseCache
+## I concetti imparati, di tutti i progetti (fuori da ognuno).
+var _memory: LearnerMemory
 var _engine: TutorialEngine
 var _flow: TutorFlow
 var _runner: HighlightRunner
@@ -79,6 +81,8 @@ func _build_tutor() -> void:
 	add_child(_client)
 	_engine = TutorialEngine.new()
 	_engine.setup(TutorAI.new(_client), _snapshot)
+	_memory = LearnerMemory.new(LearnerMemory.editor_path())
+	_engine.memory = _memory
 	add_child(_engine)
 	_dock = TutorDock.new()
 	_runner = HighlightRunner.new()
@@ -139,6 +143,10 @@ func _build_tutor() -> void:
 	_dock.different_requested.connect(func(d: String) -> void: _flow.request(_engine.did_differently.bind(d)))
 	_dock.rephrase_requested.connect(func(c: String) -> void: _flow.request(_engine.rephrase.bind(c)))
 	_dock.retry_requested.connect(_flow.retry)
+	_dock.challenge_requested.connect(_flow.request.bind(_engine.propose_challenge))
+	_dock.challenge_verify_requested.connect(_flow.request.bind(_engine.verify_challenge))
+	_engine.challenge_ready.connect(_dock.recap.show_challenge)
+	_engine.challenge_judged.connect(_dock.recap.show_feedback)
 	_dock.settings_requested.connect(_open_settings)
 	_dock.hide_highlight_requested.connect(_highlights.hide)
 	_dock.show_highlight_requested.connect(_highlights.show)
@@ -154,6 +162,7 @@ func _build_tutor() -> void:
 	_settings_dialog.saved.connect(_on_settings_saved)
 	_settings_dialog.canceled.connect(_flow.settings_canceled)
 	_settings_dialog.clear_cache_requested.connect(func() -> void: _cache.clear(); _settings_dialog.set_cache_count(0))
+	_settings_dialog.forget_requested.connect(func() -> void: _memory.clear(); _settings_dialog.set_memory_count(_memory.size()))
 	_consent_dialog.answered.connect(_flow.consent_answered)
 	main_screen_changed.connect(_on_main_screen_changed)
 
@@ -366,6 +375,7 @@ func _free_tutor() -> void:
 	if _cache != null:
 		_cache.flush()
 	_cache = null
+	_memory = null
 
 
 ## La maschera viene liberata con la finestra che la contiene se quella
@@ -418,7 +428,8 @@ func _open_settings() -> void:
 		providers[id] = {"api_key": TutorSettings.api_key_of(id), "model": TutorSettings.model_of(id),
 			"consent": TutorSettings.consent_of(id)}
 	_settings_dialog.open_with({"provider": TutorSettings.provider(), "providers": providers,
-		"level": TutorSettings.level(), "language": TutorSettings.language(), "cache_size": _cache.size()})
+		"level": TutorSettings.level(), "language": TutorSettings.language(), "cache_size": _cache.size(),
+		"memory_size": _memory.size()})
 
 
 func _on_settings_saved(values: Dictionary) -> void:

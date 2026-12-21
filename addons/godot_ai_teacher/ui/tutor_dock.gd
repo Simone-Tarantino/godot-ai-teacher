@@ -24,6 +24,9 @@ signal skip_requested()
 signal hint_requested()
 signal solution_requested()
 signal retry_requested()
+## A tutorial finito: chiedere una sfida (o un'altra) e farla verificare.
+signal challenge_requested()
+signal challenge_verify_requested()
 signal settings_requested()
 signal hide_highlight_requested()
 signal show_highlight_requested()
@@ -109,6 +112,8 @@ var outline_list: VBoxContainer
 var card: TutorStepCard
 ## La scheda in sola lettura del passo che si rivede (nascosta se non se ne rivede nessuno).
 var review_card: TutorStepCard
+## Riepilogo e sfida, a tutorial finito.
+var recap: TutorRecapView
 var step_title: Label
 var explanation: RichTextLabel
 var code_info: Label
@@ -167,6 +172,8 @@ var _step_on := false
 var _step_available := false
 # C'è un passo corrente da mostrare (anche se la revisione ne nasconde la scheda).
 var _card_wanted := false
+# Il tutorial è finito: c'è il riepilogo (nascosto mentre si rivede un passo).
+var _recap_wanted := false
 # Il passo che si rivede (-1 nessuno), il passo corrente quando si è aperta la revisione.
 var _review := -1
 var _review_from := 0
@@ -246,6 +253,7 @@ func _init() -> void:
 	_build_card()
 	_content.add_child(card)
 	_content.add_child(review_card)
+	_content.add_child(recap)
 
 	for w in [message_label, error_label]:
 		_wrap(w)
@@ -301,6 +309,7 @@ func retranslate() -> void:
 	outline_box.retranslate()
 	card.retranslate()
 	review_card.retranslate()
+	recap.retranslate()
 	_refresh_undetailed()
 	if not _solution.is_empty():
 		show_solution(_solution)
@@ -325,6 +334,11 @@ func _build_card() -> void:
 		_buttons[id] = b
 	card.reword_field.text_submitted.connect(func(_t: String) -> void: _on_reword_send())
 	review_card = TutorStepCard.new(palette)
+	recap = TutorRecapView.new(palette)
+	recap.propose_button.pressed.connect(challenge_requested.emit)
+	recap.verify_button.pressed.connect(challenge_verify_requested.emit)
+	_buttons["challenge"] = recap.propose_button
+	_buttons["challenge_verify"] = recap.verify_button
 	card.prev_button.pressed.connect(func() -> void: open_review(_state.current - 1, review_card.prev_button))
 	review_card.prev_button.pressed.connect(func() -> void: open_review(_review - 1, review_card.prev_button))
 	review_card.next_button.pressed.connect(_on_review_next)
@@ -355,6 +369,7 @@ func _apply_style() -> void:
 	outline_box.apply_style(palette)
 	card.apply_style(palette)
 	review_card.apply_style(palette)
+	recap.apply_style(palette)
 
 
 ## Il tema dell'editor è cambiato (per esempio da scuro a chiaro): si rilegge.
@@ -399,7 +414,7 @@ func _wrap(label: Label) -> void:
 
 ## Pulsanti per id: create, settings, highlight_toggle, ask, record_stop, retry, detail_retry,
 ## verify, observed, different, hint, solution, skip, outline_toggle,
-## reword, reword_send.
+## reword, reword_send, challenge, challenge_verify.
 func get_button(id: String) -> Button:
 	return _buttons[id]
 
@@ -457,6 +472,8 @@ func show_outline(state) -> void:
 	if not keep_review:
 		close_review()
 	_has_tutorial = not state.is_finished()
+	_recap_wanted = _recap_wanted and not _has_tutorial
+	_refresh_cards()
 	outline_box.show_state(state)
 	outline_box.visible = true
 	show_usage(state.usage)
@@ -639,6 +656,9 @@ func show_finished() -> void:
 	_has_tutorial = false
 	_clear_step()
 	_card_wanted = false
+	_recap_wanted = _state != null
+	if _recap_wanted:
+		recap.show_recap(_state)
 	_refresh_cards()
 	_set_message(message_label, TutorLang.t(FINISHED))
 
@@ -678,10 +698,11 @@ func is_reviewing() -> bool:
 # --- Internals ---
 
 
-## La scheda corrente e quella rivista non si vedono mai insieme.
+## La scheda corrente, quella rivista e il riepilogo non si vedono mai insieme.
 func _refresh_cards() -> void:
 	card.visible = _card_wanted and _review < 0
 	review_card.visible = _review >= 0
+	recap.visible = _recap_wanted and _review < 0
 
 
 func _render_review(focus: Button = null) -> void:
@@ -886,6 +907,7 @@ func _reset_view() -> void:
 	close_review()
 	_clear_step()
 	_card_wanted = false
+	_recap_wanted = false
 	_refresh_cards()
 	_set_message(message_label, "")
 	_set_message(error_label, "")

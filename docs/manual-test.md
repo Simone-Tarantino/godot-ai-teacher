@@ -363,7 +363,7 @@ Windows.
   (mai «Evidenziazione non disponibile»).
 - [ ] **Finestre del plugin sopra la maschera (finestre separate).** Con
   un'evidenziazione attiva aprire una alla volta: *Impostazioni*, la finestra
-  del consenso (prima volta, o dopo aver tolto `godot_ai_teacher/consent` da
+  del consenso (prima volta, o dopo aver tolto `godot_ai_teacher/consent_v2` da
   *Editor Settings*), la conferma di *Mostra soluzione*, il dialogo di *L'ho
   fatto diversamente* e la conferma di sostituzione (*Crea tutorial* con un
   tutorial in corso). Atteso per ciascuna: compare sopra la parte scurita, non
@@ -526,13 +526,13 @@ controllare che nell'Output non compaiano errori di script.
   progressi: …»; il tutorial continua. (Su Windows provare anche con
   `progress.json` aperto in un altro programma.)
 - [ ] **Consenso negato.** Su un'installazione nuova (o dopo aver tolto
-  l'impostazione `godot_ai_teacher/consent` da *Editor Settings*), premere *Crea
+  l'impostazione `godot_ai_teacher/consent_v2` da *Editor Settings*), premere *Crea
   tutorial* e nella finestra del consenso scegliere *No, non inviare* (o
   chiuderla). Atteso: il pannello dice «Non è stato inviato nulla: senza il tuo
   consenso il tutor non può chiamare il modello.» e non parte nessuna richiesta
   (nessun indicatore di attesa).
 - [ ] **Tutorial ripreso senza consenso.** A metà tutorial chiudere Godot,
-  togliere `godot_ai_teacher/consent` da *Editor Settings* (o metterlo a
+  togliere `godot_ai_teacher/consent_v2` da *Editor Settings* (o metterlo a
   `false`) e riaprire il progetto. Atteso: nessuna finestra all'avvio; il
   pannello mostra la scaletta salvata. Premere *Verifica* (passo già
   preparato) o *Riprova* (passo da preparare, con l'avviso «Tutorial ripreso.
@@ -1224,6 +1224,20 @@ rete (attesa, Annulla, effort) richiedono chiavi vere.
 - [ ] Chiudi e riapri Godot a metà tutorial: il totale riparte da dov'era.
 - [ ] *Chiedi al tutor*: «Questa chat: … token» sotto il campo; una chat nuova non lo mostra,
       una chat riaperta mostra il suo.
+
+## Riepilogo, sfida e memoria
+
+- [ ] Con un consenso dato a una versione precedente: alla prima richiesta la finestra del
+      consenso ricompare una volta e parla dei concetti di altri progetti.
+- [ ] Finisci un tutorial saltando un passo: «Cosa hai imparato» elenca i passi completati,
+      «Passi saltati» quello saltato. Nessuna richiesta parte da sola (i token non cambiano).
+- [ ] *Proponi una sfida*: dice cosa ottenere, senza istruzioni né codice. *Verifica* senza
+      aver fatto nulla dice «Non ancora:»; dopo averla fatta e salvata dice «Fatto:».
+- [ ] Rivedi un passo chiuso: riepilogo e sfida spariscono e tornano con *Chiudi il passo*.
+- [ ] In un altro progetto crea un tutorial su un tema vicino: la scaletta richiama un
+      concetto già visto invece di rispiegarlo.
+- [ ] *Impostazioni*: il numero dei concetti è giusto; *Dimentica tutto* lo porta a 0 e
+      `godot_ai_teacher_memory.json` non c'è più.
 
 ## Pulsanti a icona
 
