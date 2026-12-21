@@ -40,7 +40,7 @@ func before_each() -> void:
 	client = ClaudeClient.new()
 	add_child_autofree(client)
 	client.settings_reader = func(): return {"api_key": "k", "model": "claude-opus-5-5", "consent": true}
-	client.transport = func(req: Dictionary) -> Array:
+	client.transport = func(req: Dictionary, _handle = null) -> Array:
 		sent.append(req)
 		if replies.is_empty():
 			return [HTTPRequest.RESULT_CANT_CONNECT, 0, ""]

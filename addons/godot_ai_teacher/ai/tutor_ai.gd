@@ -10,6 +10,14 @@ extends RefCounted
 const ERR_INVALID := "Il modello ha prodotto un passo non valido. Riprova."
 
 var _client
+## The request in flight (null before the first send); `cancel` aborts it.
+var _current: ClaudeRequest = null
+var _cancel_requested := false
+var _second_announced := false
+
+## 1 at the start of every public call, 2 when the second attempt starts (the one that reports the
+## validation errors, or the client's second json_object send); at most once per call.
+signal attempt_started(n: int)
 
 
 ## client: any object with an awaitable ask(system, user, schema, use_cache) -> {"ok", "data", "error"}
@@ -18,60 +26,64 @@ func _init(client) -> void:
 	_client = client
 
 
-func outline(request: String, snap: Dictionary) -> Dictionary:
-	return await _validated(TutorPrompts.outline_user(request, snap), StepSchema.outline_schema(), _outline_errors, false, false)
+func outline(request: String, snap: Dictionary, effort := "medium") -> Dictionary:
+	return await _validated(TutorPrompts.outline_user(request, snap), StepSchema.outline_schema(), _outline_errors, false, false,
+		effort)
 
 
-func step_detail(tutorial_outline: Dictionary, step_id: String, statuses: Dictionary, snap: Dictionary) -> Dictionary:
-	return await _validated(TutorPrompts.step_detail_user(tutorial_outline, step_id, statuses, snap), StepSchema.step_schema(), _step_errors, true, true)
+func step_detail(tutorial_outline: Dictionary, step_id: String, statuses: Dictionary, snap: Dictionary,
+		effort := "medium") -> Dictionary:
+	return await _validated(TutorPrompts.step_detail_user(tutorial_outline, step_id, statuses, snap), StepSchema.step_schema(),
+		_step_errors, true, true, effort)
 
 
 ## Texts the learner reads are validated (shape and length caps) like steps: a wall of text is
 ## retried once with the errors, and a second failure is an unreadable answer.
-func code_review(step: Dictionary, snap_full: Dictionary) -> Dictionary:
+func code_review(step: Dictionary, snap_full: Dictionary, effort := "medium") -> Dictionary:
 	return await _validated(TutorPrompts.code_review_user(step, snap_full), StepSchema.review_schema(),
-		_review_errors, false, true, ClaudeClient.ERR_UNREADABLE)
+		_review_errors, false, true, effort, ClaudeClient.ERR_UNREADABLE)
 
 
-func hint(step: Dictionary, level: int, snap_full: Dictionary) -> Dictionary:
+func hint(step: Dictionary, level: int, snap_full: Dictionary, effort := "medium") -> Dictionary:
 	return await _validated(TutorPrompts.hint_user(step, level, snap_full), StepSchema.hint_schema(),
-		_hint_errors, false, true, ClaudeClient.ERR_UNREADABLE)
+		_hint_errors, false, true, effort, ClaudeClient.ERR_UNREADABLE)
 
 
-func solution(step: Dictionary, snap_ext: Dictionary) -> Dictionary:
+func solution(step: Dictionary, snap_ext: Dictionary, effort := "medium") -> Dictionary:
 	return await _validated(TutorPrompts.solution_user(step, snap_ext), StepSchema.solution_schema(),
-		_solution_errors, false, true, ClaudeClient.ERR_UNREADABLE)
+		_solution_errors, false, true, effort, ClaudeClient.ERR_UNREADABLE)
 
 
-func judge_different(step: Dictionary, description: String, snap_full: Dictionary) -> Dictionary:
+func judge_different(step: Dictionary, description: String, snap_full: Dictionary, effort := "medium") -> Dictionary:
 	return await _validated(TutorPrompts.judge_different_user(step, description, snap_full), StepSchema.judge_schema(),
-		_judge_errors, false, true, ClaudeClient.ERR_UNREADABLE)
+		_judge_errors, false, true, effort, ClaudeClient.ERR_UNREADABLE)
 
 
-func revise_outline(tutorial_outline: Dictionary, statuses: Dictionary, snap: Dictionary) -> Dictionary:
+func revise_outline(tutorial_outline: Dictionary, statuses: Dictionary, snap: Dictionary, effort := "medium") -> Dictionary:
 	var closed := {}
 	for id in statuses:
 		if statuses[id] != "pending":
 			closed[id] = true
 	return await _typed(TutorPrompts.revise_outline_user(tutorial_outline, statuses, snap), StepSchema.revise_schema(),
-		func(d: Dictionary) -> bool: return _are_new_steps(d.get("steps"), closed), false)
+		func(d: Dictionary) -> bool: return _are_new_steps(d.get("steps"), closed), false, effort)
 
 
 ## Structured: {title, summary, points, try_it} (see StepSchema.explain_schema).
-func explain(info: Dictionary, deep: bool) -> Dictionary:
+func explain(info: Dictionary, deep: bool, effort := "medium") -> Dictionary:
 	return await _validated(TutorPrompts.explain_user(info, deep), StepSchema.explain_schema(),
-		_explain_errors(deep), false, true, ClaudeClient.ERR_UNREADABLE)
+		_explain_errors(deep), false, true, effort, ClaudeClient.ERR_UNREADABLE)
 
 
 ## A new explanation of the control `info` (what `explain` got; with "id" for a catalog control),
 ## given the `previous` one and the learner's comment. Never served from the cache (it must be new);
 ## once accepted it replaces the remembered one: the answer of the original request (`explain(info,
 ## deep)`) or, for a catalog control's built-in description, its override (`explanation_override`).
-func regenerate_explanation(info: Dictionary, deep: bool, previous: String, comment: String) -> Dictionary:
+func regenerate_explanation(info: Dictionary, deep: bool, previous: String, comment: String,
+		effort := "medium") -> Dictionary:
 	# Adesso: se durante l'attesa la lingua cambia, la risposta resta di quella di partenza.
-	var key := _remembered_key(info, deep)
+	var key := _remembered_key(info, deep, effort)
 	var r := await _validated(TutorPrompts.regenerate_explain_user(info, deep, previous, comment),
-		StepSchema.explain_schema(), _explain_errors(deep), false, false, ClaudeClient.ERR_UNREADABLE)
+		StepSchema.explain_schema(), _explain_errors(deep), false, false, effort, ClaudeClient.ERR_UNREADABLE)
 	if r.ok and _client.has_method("remember"):
 		_client.remember(key, r.data)
 	return r
@@ -85,17 +97,23 @@ func explanation_override(id: String) -> Dictionary:
 	return d if d is Dictionary and TutorText.explain_plain(d) != "" else {}
 
 
+## Frozen on purpose: regenerated descriptions saved by the user must stay valid when
+## ClaudeClient.CACHE_VERSION moves, so this never follows it.
+const OVERRIDE_KEY_VERSION := 1
+
+
 static func explain_override_key(id: String, level: String) -> String:
-	var key := "explain-override|%s|%s|%d" % [id, level, ClaudeClient.CACHE_VERSION]
+	var key := "explain-override|%s|%s|%d" % [id, level, OVERRIDE_KEY_VERSION]
 	# Ogni lingua ha le sue; l'italiano tiene la chiave senza suffisso.
 	return (key if TutorLang.current == TutorLang.SOURCE else key + "|" + TutorLang.current).sha256_text()
 
 
 ## The step's explanation and instructions in clearer words; nothing else of the step is asked for.
 ## Never read from nor written to the cache: it must be new, and the step lives in the progress file.
-func rephrase_step(tutorial_outline: Dictionary, step: Dictionary, comment: String, snap: Dictionary) -> Dictionary:
+func rephrase_step(tutorial_outline: Dictionary, step: Dictionary, comment: String, snap: Dictionary,
+		effort := "medium") -> Dictionary:
 	return await _validated(TutorPrompts.rephrase_step_user(tutorial_outline, step, comment, snap),
-		StepSchema.rephrase_schema(), _wording_errors, false, false)
+		StepSchema.rephrase_schema(), _wording_errors, false, false, effort)
 
 
 ## «Chiedi al tutor»: a free question (may be empty when there are attachments), the current step
@@ -105,19 +123,28 @@ func rephrase_step(tutorial_outline: Dictionary, step: Dictionary, comment: Stri
 ## `history` (TutorChat.history): the earlier turns when the question continues a chat. Then the
 ## message says so, and neither the cache nor the plain call is used; the first question of a chat is
 ## the same request as before chats existed.
-func question(text: String, step: Dictionary, snap: Dictionary, attachments: Array, history: Array = []) -> Dictionary:
+func question(text: String, step: Dictionary, snap: Dictionary, attachments: Array, history: Array = [],
+		effort := "medium") -> Dictionary:
 	var user := TutorPrompts.question_user(text, step, snap, TutorAttachments.describe(attachments),
 		TutorPrompts.native_menu_bar(), not history.is_empty())
 	var images := TutorAttachments.images(attachments)
 	return await _validated(user, StepSchema.question_schema(), StepSchema.validate_question, false,
-		images.is_empty() and history.is_empty(), ClaudeClient.ERR_UNREADABLE, images, history)
+		images.is_empty() and history.is_empty(), effort, ClaudeClient.ERR_UNREADABLE, images, history)
 
 
 ## «Chiedi al tutor»: one summary of the chat's older `turns` (TutorChat messages) that also covers the
 ## `previous` summary. Never cached: {"ok", "data": {"summary"}, "error"}.
-func compact_chat(previous: String, turns: Array) -> Dictionary:
+func compact_chat(previous: String, turns: Array, effort := "medium") -> Dictionary:
 	return await _validated(TutorPrompts.chat_summary_user(previous, turns), StepSchema.chat_summary_schema(),
-		StepSchema.validate_chat_summary, false, false, ClaudeClient.ERR_UNREADABLE)
+		StepSchema.validate_chat_summary, false, false, effort, ClaudeClient.ERR_UNREADABLE)
+
+
+## Cancels this instance's request in flight (no-op when none): the call returns the client's
+## cancelled result, without the second attempt. Other instances sharing the client are untouched.
+func cancel() -> void:
+	_cancel_requested = true  # Also honoured by the next send of the same call (and when called from attempt_started(1)).
+	if _current != null and _client.has_method("cancel"):
+		_client.cancel(_current)
 
 
 # --- Call plumbing ---
@@ -133,17 +160,19 @@ static func _fail(msg: String) -> Dictionary:
 
 ## One call. A successful answer always comes back with Dictionary data ({} if it was anything else)
 ## and the client's cache "key" ("" if none), which `_reject` uses and `_done` removes.
-## `images` (TutorAttachments.images) reach the client only when there are some, so clients that
-## know nothing about images keep working.
+## Every send gets its own ClaudeRequest (kept in `_current` for `cancel`); the client's second
+## attempt is forwarded as our own `attempt_started(2)`.
 ## `system` is built once per call, with `user`: a retry keeps the language the call started in.
-func _ask(system: String, user: String, schema: Dictionary, use_cache: bool, images: Array = [], history: Array = []) -> Dictionary:
-	var r: Variant
-	if not history.is_empty():
-		r = await _client.ask(system, user, schema, false, images, history)
-	elif images.is_empty():
-		r = await _client.ask(system, user, schema, use_cache)
-	else:
-		r = await _client.ask(system, user, schema, false, images)
+func _ask(system: String, user: String, schema: Dictionary, use_cache: bool, effort: String, images: Array = [],
+		history: Array = []) -> Dictionary:
+	if _cancel_requested:
+		return _cancelled()
+	var handle := ClaudeRequest.new()
+	handle.attempt_started.connect(_on_handle_attempt)
+	_current = handle
+	var r: Variant = await _client.ask(system, user, schema, use_cache and images.is_empty() and history.is_empty(),
+		images, history, effort, handle)
+	_current = null  # Finished: keeps no reference to the handle (cancel between sends uses the flag).
 	if not r is Dictionary:
 		return _fail(ClaudeClient.ERR_UNREADABLE)
 	if r.get("ok") != true:
@@ -152,6 +181,28 @@ func _ask(system: String, user: String, schema: Dictionary, use_cache: bool, ima
 	var ok := _ok(data if data is Dictionary else {})
 	ok["key"] = str(r.get("key", ""))
 	return ok
+
+
+func _on_handle_attempt(n: int) -> void:
+	if n >= 2:
+		_announce_second()
+
+
+static func _cancelled() -> Dictionary:
+	return {"ok": false, "data": {}, "error": TutorLang.t(ClaudeClient.ERR_CANCELLED), "cancelled": true}
+
+
+## Start of a public call.
+func _begin() -> void:
+	_cancel_requested = false
+	_second_announced = false
+	attempt_started.emit(1)
+
+
+func _announce_second() -> void:
+	if not _second_announced:
+		_second_announced = true
+		attempt_started.emit(2)
 
 
 ## The answer was well formed for the client but not for us: the client must not serve it again.
@@ -166,8 +217,9 @@ static func _done(r: Dictionary) -> Dictionary:
 	return r
 
 
-func _typed(user: String, schema: Dictionary, is_well_formed: Callable, use_cache := true) -> Dictionary:
-	var r := await _ask(TutorPrompts.system_prompt(TutorSettings.level()), user, schema, use_cache)
+func _typed(user: String, schema: Dictionary, is_well_formed: Callable, use_cache: bool, effort: String) -> Dictionary:
+	_begin()
+	var r := await _ask(TutorPrompts.system_prompt(TutorSettings.level()), user, schema, use_cache, effort)
 	if r.ok and not is_well_formed.call(r.data):
 		_reject(r)
 		return _fail(ClaudeClient.ERR_UNREADABLE)
@@ -175,16 +227,18 @@ func _typed(user: String, schema: Dictionary, is_well_formed: Callable, use_cach
 
 
 func _validated(user: String, schema: Dictionary, errors_of: Callable, is_step: bool, use_cache: bool,
-		fail_message := ERR_INVALID, images: Array = [], history: Array = []) -> Dictionary:
+		effort: String, fail_message := ERR_INVALID, images: Array = [], history: Array = []) -> Dictionary:
+	_begin()
 	var system := TutorPrompts.system_prompt(TutorSettings.level())
-	var r := await _ask(system, user, schema, use_cache, images, history)
+	var r := await _ask(system, user, schema, use_cache, effort, images, history)
 	if not r.ok:
 		return r
 	var errors: Array[String] = errors_of.call(r.data)
 	if errors.is_empty():
 		return _done(r)
 	_reject(r)
-	r = await _ask(system, TutorPrompts.retry_user(user, r.data, errors), schema, use_cache, images, history)
+	_announce_second()
+	r = await _ask(system, TutorPrompts.retry_user(user, r.data, errors), schema, use_cache, effort, images, history)
 	if not r.ok:
 		return r
 	errors = errors_of.call(r.data)
@@ -243,13 +297,13 @@ static func _explain_errors(deep: bool) -> Callable:
 	return func(d: Dictionary) -> Array[String]: return StepSchema.validate_explain(d, deep)
 
 
-func _remembered_key(info: Dictionary, deep: bool) -> String:
+func _remembered_key(info: Dictionary, deep: bool, effort: String) -> String:
 	if not deep and TutorIds.TARGETS.has(str(info.get("id", ""))):
 		return explain_override_key(str(info.id), TutorSettings.level())
 	if not _client.has_method("key_for"):
 		return ""
 	return _client.key_for(TutorPrompts.system_prompt(TutorSettings.level()), TutorPrompts.explain_user(info, deep),
-		StepSchema.explain_schema())
+		StepSchema.explain_schema(), effort)
 
 
 ## Revised steps: objects with string id/title/learn, ids non-empty, unique and not those of closed steps.

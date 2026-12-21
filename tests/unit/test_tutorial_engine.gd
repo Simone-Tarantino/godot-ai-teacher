@@ -32,6 +32,11 @@ class FakeSnap:
 		s["omitted"] = omitted
 		return s
 
+	var script_source: Variant = null
+
+	func read_script_source(_node_name: String) -> Variant:
+		return script_source
+
 	func read_property(_node_name: String, _property: String) -> Variant:
 		return null
 
@@ -144,6 +149,27 @@ func test_code_step_review_fail_then_pass():
 	await engine.verify()
 	assert_signal_emitted_with_parameters(engine, "step_closed", ["done"])
 	assert_eq(engine.state.steps[0].status, "done")
+
+
+func _precheck_code() -> Dictionary:
+	return _detail("code", {"type": "ai_code", "node_name": "Player", "method": "_physics_process"})
+
+
+func test_code_precheck_missing_method_skips_the_model():
+	await _start_with(_precheck_code())
+	snap.script_source = "func _ready():\n\tpass"
+	await engine.verify()
+	assert_signal_emitted_with_parameters(engine, "feedback", ["Nello script di Player non trovo la funzione _physics_process: scrivila e salva lo script, poi premi Verifica."])
+	assert_false(ai.calls.has("code_review"))
+
+
+func test_code_precheck_with_method_calls_the_model():
+	await _start_with(_precheck_code())
+	snap.script_source = "func _physics_process(delta):\n\tpass"
+	_q("code_review", _ok({"passed": false, "feedback": "manca X"}))
+	await engine.verify()
+	assert_eq(ai.calls.count("code_review"), 1)
+	assert_signal_emitted_with_parameters(engine, "feedback", ["manca X"])
 
 
 func test_hint_levels_progress_and_cap_at_three():
@@ -480,3 +506,130 @@ func test_rephrase_ignored_while_busy_or_without_a_detailed_step():
 	await wait_until(func(): return not engine.busy, 2)
 	assert_eq(ai.calls.count("rephrase_step"), 1)
 	assert_eq(ai.rephrase_args.comment, "uno")
+
+
+# --- Effort e annullamento ---
+
+
+func _cancel_during(call: Callable) -> void:
+	call.call()
+	engine.cancel()
+	for i in 4:
+		await get_tree().process_frame
+
+
+## Waits until the AI has received `n` calls (the last one in flight), then cancels.
+func _cancel_at_call(n: int) -> void:
+	var guard := 0
+	while ai.calls.size() < n and guard < 30:
+		await get_tree().process_frame
+		guard += 1
+	engine.cancel()
+	for i in 4:
+		await get_tree().process_frame
+
+
+func _saved_text() -> String:
+	return FileAccess.get_file_as_string(P)
+
+
+func test_every_call_gets_the_state_effort():
+	_q("outline", _ok(OUTLINE))
+	_q("step_detail", _ok(_code()))
+	await engine.start("voglio un personaggio", "high")
+	assert_eq(engine.state.effort, "high")
+	_q("code_review", _ok({"passed": false, "feedback": "no"}))
+	await engine.verify()
+	_q("hint", _ok({"text": "idea"}))
+	await engine.hint()
+	_q("solution", _ok({"explanation": "e"}))
+	await engine.solution()
+	_q("rephrase_step", _ok(_wording()))
+	await engine.rephrase("meglio")
+	_q("judge_different", _ok({"achieved": true, "feedback": ""}))
+	_q("revise_outline", _ok({"steps": [{"id": "x", "title": "Nuovo", "learn": "altro"}]}))
+	_q("step_detail", _ok(_observe()))
+	await engine.did_differently("altro")
+	assert_eq(ai.calls, ["outline", "step_detail", "code_review", "hint", "solution", "rephrase_step",
+		"judge_different", "revise_outline", "step_detail"])
+	for e in ai.efforts:
+		assert_eq(e, "high")
+
+
+func test_cancel_during_outline_keeps_everything_and_asks_no_retry():
+	_q("outline", _ok(OUTLINE))
+	await _cancel_during(func(): engine.start("voglio"))
+	assert_signal_emitted_with_parameters(engine, "cancelled", [false])
+	assert_signal_not_emitted(engine, "error")
+	assert_null(engine.state)
+	assert_false(engine.busy)
+	assert_false(FileAccess.file_exists(P))
+
+
+func test_cancel_during_first_step_detail_keeps_the_outline_and_stops():
+	_q("outline", _ok(OUTLINE))
+	_q("step_detail", _ok(_action()))
+	engine.start("voglio")
+	await _cancel_at_call(2)
+	assert_signal_emitted_with_parameters(engine, "cancelled", [true])
+	assert_signal_not_emitted(engine, "error")
+	assert_signal_not_emitted(engine, "step_ready")
+	assert_eq(ai.calls, ["outline", "step_detail"])
+	assert_eq(engine.state.steps.size(), 3)
+	assert_true(ProgressStore.load_state(P).state != null)
+	assert_false(engine.busy)
+	# Riprova: il passo senza dettaglio si chiede di nuovo.
+	_q("step_detail", _ok(_action()))
+	await engine.verify()
+	assert_signal_emitted(engine, "step_ready")
+	assert_eq(_last_step_id(), "a")
+
+
+func test_cancel_during_step_calls_leaves_step_and_file_untouched():
+	await _start_with(_code())
+	_q("code_review", _ok({"passed": true}))
+	var calls := {
+		"code_review": func(): engine.verify(),
+		"hint": func(): engine.hint(),
+		"solution": func(): engine.solution(),
+		"judge_different": func(): engine.did_differently("altro"),
+		"rephrase_step": func(): engine.rephrase("meglio"),
+	}
+	ai.responses.clear()
+	var before := _saved_text()
+	var step_before := JSON.stringify(engine.state.to_dict())
+	var n := 0
+	for method in calls:
+		await _cancel_during(calls[method])
+		n += 1
+		assert_signal_emit_count(engine, "cancelled", n, method)
+		assert_eq(get_signal_parameters(engine, "cancelled", n - 1), [false], method)
+		assert_eq(_saved_text(), before, method)
+		assert_eq(JSON.stringify(engine.state.to_dict()), step_before, method)
+		assert_false(engine.busy, method)
+	assert_signal_not_emitted(engine, "error")
+	assert_signal_not_emitted(engine, "step_reworded")
+
+
+func test_cancel_during_revision_keeps_old_outline_and_does_not_advance():
+	await _start_with(_action())
+	_q("judge_different", _ok({"achieved": true, "feedback": ""}))
+	engine.did_differently("altro")
+	await _cancel_at_call(4)
+	assert_signal_emitted_with_parameters(engine, "step_closed", ["done_differently"])
+	assert_signal_emitted_with_parameters(engine, "cancelled", [true])
+	assert_signal_not_emitted(engine, "error")
+	assert_eq(ai.calls, ["outline", "step_detail", "judge_different", "revise_outline"])
+	assert_eq(engine.state.steps.size(), 3)
+	assert_eq(engine.state.current, 1)
+	assert_false(engine.busy)
+	assert_eq(ProgressStore.load_state(P).state.current, 1)
+
+
+func test_cancel_when_idle_is_harmless_and_attempts_are_forwarded():
+	engine.cancel()
+	assert_signal_not_emitted(engine, "cancelled")
+	_q("outline", _ok(OUTLINE))
+	_q("step_detail", _ok(_action()))
+	await engine.start("voglio")
+	assert_signal_emitted_with_parameters(engine, "attempt_started", [1])

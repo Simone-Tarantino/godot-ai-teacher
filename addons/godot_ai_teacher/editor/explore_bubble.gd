@@ -15,12 +15,17 @@ signal regenerate_requested(comment: String)
 ## La spiegazione: BBCode prodotto solo da TutorText (titolo, frase, punti, «Prova:»).
 var label := RichTextLabel.new()
 var status := Label.new()
+## «Attendi la risposta… N s» mentre Claude risponde.
+var wait_label := Label.new()
 var deep_button := Button.new()
 var regen_button := Button.new()
 var close_button := Button.new()
 var comment_row := HBoxContainer.new()
 var comment_field := LineEdit.new()
 var send_button := Button.new()
+
+var _timer := Timer.new()
+var _seconds := 0
 
 
 func _init() -> void:
@@ -35,7 +40,7 @@ func _init() -> void:
 	visible = false
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
-	for l in [label, status]:
+	for l in [label, status, wait_label]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(l)
 	label.bbcode_enabled = true
@@ -45,6 +50,11 @@ func _init() -> void:
 	label.add_theme_color_override("default_color", TutorOverlay.BUBBLE_FG)
 	label.add_theme_constant_override("line_separation", 3)
 	label.add_theme_font_override("bold_font", TutorStyle.palette().bold)
+	wait_label.add_theme_color_override("font_color", Color(TutorOverlay.BUBBLE_FG, 0.7))
+	wait_label.visible = false
+	_timer.wait_time = 1.0
+	_timer.timeout.connect(_tick)
+	add_child(_timer)
 	status.add_theme_color_override("font_color", TutorStyle.FALLBACK.warning)
 	var buttons := HBoxContainer.new()
 	deep_button.pressed.connect(deep_pressed.emit)
@@ -77,6 +87,7 @@ func retranslate() -> void:
 	send_button.text = TutorLang.t("Rigenera")
 	comment_field.placeholder_text = TutorLang.t(TutorStyle.COMMENT_PLACEHOLDER)
 	status.text = TutorLang.again(status.text)
+	_show_wait()
 
 
 ## Un controllo nuovo: niente campo, niente errore, niente da rigenerare.
@@ -129,6 +140,28 @@ func set_waiting(on: bool) -> void:
 	for b in [deep_button, regen_button, send_button]:
 		b.disabled = on
 	comment_field.editable = not on
+	_set_counter(on)
+
+
+## Il tempo trascorso, in una riga propria (nessun *Annulla*: la richiesta è breve).
+func _set_counter(on: bool) -> void:
+	_seconds = 0
+	wait_label.visible = on
+	if on:
+		if _timer.is_inside_tree():
+			_timer.start()
+		_show_wait()
+	else:
+		_timer.stop()
+
+
+func _tick() -> void:
+	_seconds += 1
+	_show_wait()
+
+
+func _show_wait() -> void:
+	wait_label.text = "%s %d s" % [TutorLang.t(TutorWaitRow.WAITING), _seconds]
 
 
 ## Larghezza massima, non fissa: un testo breve fa un fumetto stretto; con il

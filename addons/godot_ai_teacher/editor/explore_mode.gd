@@ -296,10 +296,11 @@ func _ask(info: Dictionary, deep: bool, serial: int, previous := "", comment := 
 	_bubble.show_status("")
 	_bubble.set_waiting(true)
 	var r: Variant
+	var effort := "high" if deep else "low"
 	if previous != "":
-		r = await _ai.regenerate_explanation(info, deep, previous, comment)
+		r = await _ai.regenerate_explanation(info, deep, previous, comment, effort)
 	else:
-		r = await _ai.explain(info, deep)
+		r = await _ai.explain(info, deep, effort)
 	if serial != _serial or not active:
 		return
 	_bubble.set_waiting(false)

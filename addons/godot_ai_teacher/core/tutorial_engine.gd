@@ -28,6 +28,10 @@ signal solution_ready(data: Dictionary)
 signal error(message: String)
 signal finished()
 signal notice(text: String)
+## The request in flight was cancelled; `retry` is true when the current step still lacks its detail.
+signal cancelled(retry: bool)
+## Forwarded from the AI: a (re)attempt of the request in flight began.
+signal attempt_started(n: int)
 
 var state: TutorialState
 var busy := false
@@ -46,15 +50,23 @@ func setup(ai, snapshot, store_path := ProgressStore.DEFAULT_PATH) -> void:
 	_ai = ai
 	_snap = snapshot
 	_store_path = store_path
+	if _ai.has_signal("attempt_started") and not _ai.is_connected("attempt_started", _on_attempt_started):
+		_ai.connect("attempt_started", _on_attempt_started)
 
 
 # --- Public actions ---
 
 
-func start(request: String) -> void:
+func start(request: String, effort := "medium") -> void:
 	if busy or request.strip_edges() == "":
 		return
-	await _run(_do_start.bind(request))
+	await _run(_do_start.bind(request, effort))
+
+
+## Cancels the request in flight (no-op when idle): the chain of requests stops.
+func cancel() -> void:
+	if busy and _ai != null and _ai.has_method("cancel"):
+		_ai.cancel()
 
 
 ## Restores saved progress. Returns true when a tutorial was restored.
@@ -132,11 +144,11 @@ func rephrase(comment: String) -> void:
 # --- Bodies run under busy ---
 
 
-func _do_start(request: String) -> void:
-	var data: Variant = _unwrap(await _ai.outline(request, _snap.light()))
+func _do_start(request: String, effort: String) -> void:
+	var data: Variant = _unwrap(await _ai.outline(request, _snap.light(), TutorProviders.normalize_effort(effort)), false)
 	if data == null:
 		return
-	state = TutorialState.from_outline(request, data)
+	state = TutorialState.from_outline(request, data, effort)
 	_save()
 	outline_changed.emit(state)
 	await _advance()
@@ -154,7 +166,12 @@ func _do_verify() -> void:
 			else:
 				feedback.emit(result.message)
 		"code":
-			var data: Variant = _unwrap(await _ai.code_review(step, _full()))
+			var check: Variant = step.get("detail", {}).get("check", {})
+			var pre := TutorChecks.code_precheck(check if check is Dictionary else {}, _snap.read_script_source)
+			if not pre.passed:
+				feedback.emit(pre.message)
+				return
+			var data: Variant = _unwrap(await _ai.code_review(step, _full(), state.effort))
 			if data == null:
 				return
 			if data.get("passed") == true:
@@ -166,7 +183,7 @@ func _do_verify() -> void:
 
 
 func _do_did_differently(description: String) -> void:
-	var data: Variant = _unwrap(await _ai.judge_different(state.current_step(), description, _full()))
+	var data: Variant = _unwrap(await _ai.judge_different(state.current_step(), description, _full(), state.effort))
 	if data == null:
 		return
 	if data.get("achieved") == true:
@@ -177,7 +194,7 @@ func _do_did_differently(description: String) -> void:
 
 func _do_hint() -> void:
 	var level := mini(state.hint_level + 1, 3)
-	var data: Variant = _unwrap(await _ai.hint(state.current_step(), level, _full()))
+	var data: Variant = _unwrap(await _ai.hint(state.current_step(), level, _full(), state.effort))
 	if data == null:
 		return
 	state.hint_level = level
@@ -188,7 +205,7 @@ func _do_hint() -> void:
 func _do_solution() -> void:
 	var ext: Dictionary = _snap.extended(_script_path())
 	_report_omitted(ext)
-	var data: Variant = _unwrap(await _ai.solution(state.current_step(), ext))
+	var data: Variant = _unwrap(await _ai.solution(state.current_step(), ext, state.effort))
 	if data != null:
 		solution_ready.emit(data)
 
@@ -196,7 +213,7 @@ func _do_solution() -> void:
 ## Only the wording changes: the step must keep verifying the same thing.
 func _do_rephrase(comment: String) -> void:
 	var step := state.current_step()
-	var data: Variant = _unwrap(await _ai.rephrase_step(state.outline(), step, comment, _snap.light()))
+	var data: Variant = _unwrap(await _ai.rephrase_step(state.outline(), step, comment, _snap.light(), state.effort))
 	if data == null:
 		return
 	if not StepSchema.validate_wording(data).is_empty():
@@ -249,10 +266,14 @@ func _set_busy(value: bool) -> void:
 		busy_changed.emit(value)
 
 
-## Returns the call's data, or null after saving the unchanged state and emitting `error`.
-func _unwrap(result: Variant) -> Variant:
+## Returns the call's data, or null. On failure the unchanged state is saved and `error` emitted;
+## a cancelled call saves nothing and emits `cancelled` instead (`can_retry`: false for the outline).
+func _unwrap(result: Variant, can_retry := true) -> Variant:
 	if result is Dictionary and result.get("ok") == true and result.get("data") is Dictionary:
 		return result["data"]
+	if result is Dictionary and result.get("cancelled") == true:
+		cancelled.emit(can_retry and _active() and not TutorialState.has_detail(state.current_step()))
+		return null
 	if state != null:
 		_save()
 	var message := str(result.get("error", "")) if result is Dictionary else ""
@@ -267,7 +288,11 @@ func _close(status: String, revise: bool) -> void:
 	_save()
 	step_closed.emit(status)
 	if revise and not state.is_finished():
-		var result: Variant = await _ai.revise_outline(state.outline(), state.statuses(), _snap.light())
+		var result: Variant = await _ai.revise_outline(state.outline(), state.statuses(), _snap.light(), state.effort)
+		if result is Dictionary and result.get("cancelled") == true:
+			# The step is already closed and saved; the old outline stays and the next step waits for a retry.
+			cancelled.emit(true)
+			return
 		var data: Variant = result.get("data") if result is Dictionary and result.get("ok") == true else null
 		# No steps left would end the tutorial as "completato" without a word: treat it as a failure.
 		if data is Dictionary and data.get("steps") is Array and not data.steps.is_empty():
@@ -289,7 +314,7 @@ func _advance() -> void:
 ## Asks the AI to detail the current step; on success stores it, saves and emits step_ready.
 func _detail_current() -> void:
 	var step := state.current_step()
-	var data: Variant = _unwrap(await _ai.step_detail(state.outline(), step.id, state.statuses(), _snap.light()))
+	var data: Variant = _unwrap(await _ai.step_detail(state.outline(), step.id, state.statuses(), _snap.light(), state.effort))
 	if data == null:
 		return
 	step["detail"] = data
@@ -316,6 +341,10 @@ func _save() -> void:
 	elif not _save_failure_reported:
 		_save_failure_reported = true
 		notice.emit(TutorLang.message(MSG_SAVE_FAILED, [error_string(err), ProjectSettings.globalize_path(_store_path)]))
+
+
+func _on_attempt_started(n: int) -> void:
+	attempt_started.emit(n)
 
 
 func _active() -> bool:

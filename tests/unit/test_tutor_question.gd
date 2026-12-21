@@ -138,9 +138,9 @@ class ImageClient:
 	var queue := []
 	var calls := []
 	var forgotten := []
-	func ask(system, user, schema, use_cache := true, images: Array = [], history: Array = []):
+	func ask(system, user, schema, use_cache := true, images: Array = [], history: Array = [], effort := "medium", _handle = null):
 		calls.append({"system": system, "user": user, "schema": schema, "use_cache": use_cache, "images": images,
-			"history": history})
+			"history": history, "effort": effort})
 		await Engine.get_main_loop().process_frame
 		return queue.pop_front()
 	func forget(key):
@@ -151,7 +151,7 @@ class PlainClient:
 	## Un client che non conosce le immagini (come quelli dei test esistenti).
 	var queue := []
 	var calls := []
-	func ask(system, user, schema, use_cache := true):
+	func ask(system, user, schema, use_cache := true, _images: Array = [], _history: Array = [], _effort := "medium", _handle = null):
 		calls.append({"user": user, "use_cache": use_cache})
 		return queue.pop_front()
 
@@ -220,14 +220,26 @@ class FakeAsker:
 	var args := []
 	var summaries := []
 	var compactions := []
-	func question(text, step, snap, attachments, history := []):
-		args.append({"text": text, "step": step, "snap": snap, "attachments": attachments, "history": history})
+	var cancels := 0
+	var cancel_pending := false  # cancel() fa rispondere «annullata» alla richiesta in volo
+	signal attempt_started(n: int)
+	func _reply(fallback: Dictionary):
+		if cancel_pending:
+			cancel_pending = false
+			return {"ok": false, "data": {}, "error": "Richiesta annullata.", "cancelled": true}
+		return fallback
+	func cancel() -> void:
+		cancels += 1
+		cancel_pending = true
+	func question(text, step, snap, attachments, history := [], effort := "medium"):
+		args.append({"text": text, "step": step, "snap": snap, "attachments": attachments, "history": history,
+			"effort": effort})
 		await Engine.get_main_loop().process_frame
-		return queue.pop_front() if not queue.is_empty() else {"ok": false, "data": {}, "error": "no response"}
-	func compact_chat(previous, turns):
-		compactions.append({"previous": previous, "turns": turns})
+		return _reply(queue.pop_front() if not queue.is_empty() else {"ok": false, "data": {}, "error": "no response"})
+	func compact_chat(previous, turns, effort := "medium"):
+		compactions.append({"previous": previous, "turns": turns, "effort": effort})
 		await Engine.get_main_loop().process_frame
-		return summaries.pop_front() if not summaries.is_empty() else {"ok": false, "data": {}, "error": "no"}
+		return _reply(summaries.pop_front() if not summaries.is_empty() else {"ok": false, "data": {}, "error": "no"})
 
 
 var _gate: GateSpy
@@ -555,6 +567,77 @@ func test_manual_compaction_goes_through_the_gate_and_keeps_the_last_exchange():
 	await wait_for_signal(_q.compacted, 1)
 	assert_eq(_q.chat.compacted, 2)
 
+
+
+func test_send_passes_the_effort_to_the_model():
+	_ai.queue = [{"ok": true, "data": _answer(), "error": ""}]
+	_q.send("Cos'è?", [], "high")
+	await wait_for_signal(_q.answered, 1)
+	assert_eq(_ai.args[0].effort, "high")
+
+
+func test_effort_survives_the_gate_hold():
+	_gate.mode = "hold"
+	_ai.queue = [{"ok": true, "data": _answer(), "error": ""}]
+	_q.send("Cos'è?", [], "high")
+	_gate.held.call()
+	await wait_for_signal(_q.answered, 1)
+	assert_eq(_ai.args[0].effort, "high")
+
+
+func test_send_defaults_to_medium_effort():
+	_ai.queue = [{"ok": true, "data": _answer(), "error": ""}]
+	_q.send("Cos'è?", [])
+	await wait_for_signal(_q.answered, 1)
+	assert_eq(_ai.args[0].effort, "medium")
+
+
+func test_compaction_always_uses_low_effort():
+	await _ask("Uno")
+	await _ask("Due")
+	_ai.summaries = [{"ok": true, "data": {"summary": "R."}, "error": ""}]
+	_q.compact_now()
+	await wait_for_signal(_q.compacted, 1)
+	assert_eq(_ai.compactions[0].effort, "low")
+
+
+func test_cancel_does_nothing_when_idle():
+	_q.cancel()
+	assert_eq(_ai.cancels, 0)
+
+
+func test_cancelling_a_question_emits_cancelled_and_leaves_the_chat_alone():
+	_use_store()
+	_ai.queue = [{"ok": true, "data": _answer(), "error": ""}]
+	_q.send("Cos'è?", [])
+	_q.cancel()
+	assert_eq(_ai.cancels, 1)
+	await wait_for_signal(_q.cancelled, 1)
+	assert_false(_q.busy)
+	assert_signal_not_emitted(_q, "failed")
+	assert_signal_not_emitted(_q, "answered")
+	assert_eq(_q.chat.exchanges(), 0)
+	assert_eq(ChatStore.list(_dir).size(), 0, "nothing saved")
+
+
+func test_cancelling_a_compaction_leaves_the_chat_and_raises_no_notice():
+	_use_store()
+	await _ask("Uno")
+	await _ask("Due")
+	_ai.summaries = [{"ok": true, "data": {"summary": "R."}, "error": ""}]
+	_q.compact_now()
+	_q.cancel()
+	await wait_for_signal(_q.cancelled, 1)
+	assert_false(_q.busy)
+	assert_eq(_q.chat.compacted, 0)
+	assert_eq(_q.chat.summary, "")
+	assert_signal_not_emitted(_q, "notice")
+	assert_signal_emitted_with_parameters(_q, "compacting_changed", [false])
+
+
+func test_attempt_started_is_forwarded():
+	_ai.attempt_started.emit(2)
+	assert_signal_emitted_with_parameters(_q, "attempt_started", [2])
 
 
 func test_without_vision_the_old_images_stay_home():

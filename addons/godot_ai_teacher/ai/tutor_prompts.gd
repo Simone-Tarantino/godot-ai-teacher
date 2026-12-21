@@ -42,10 +42,14 @@ const CHECK_NOTES := {
 	"script_attached": "Passa se il nodo chiamato node_name nella scena aperta ha uno script allegato, qualunque esso sia.",
 	"input_action_exists": "Passa se nella Input Map c'è l'azione action e ha almeno un tasto o evento assegnato: l'obiettivo del passo comprende quindi anche l'assegnazione del tasto.",
 	"property_equals": "Passa se la proprietà property del nodo chiamato node_name (cercato in tutta la scena aperta) vale value. value è un letterale Godot: null, true o false, un numero (300, 1.5), una stringa tra virgolette doppie (\"Player\"), oppure Vector2, Vector2i, Vector3, Vector3i, Vector4, Vector4i, Color, Rect2 o Rect2i con soli numeri (Vector2(10, 20), Color(1, 0, 0, 1)); ogni altra forma viene rifiutata. Interi e decimali sono intercambiabili e vettori e decimali si confrontano con tolleranza.",
+	"signal_connected": "Passa se il segnale signal del nodo node_name è collegato, dal pannello Node o dal codice con CONNECT_PERSIST, a un metodo del nodo target_name. Facoltativo: method, il nome esatto del metodo; preferiscilo a manual_seen quando il collegamento si vede nella scena.",
+	"node_in_group": "Passa se il nodo node_name appartiene al gruppo group, assegnato dal pannello Node > Groups. Preferiscilo a manual_seen quando il risultato si vede nella scena.",
+	"node_child_of": "Passa se il nodo node_name è figlio diretto del nodo parent_name. Preferiscilo a manual_seen quando il risultato si vede nella scena.",
+	"property_set": "Passa se la proprietà property del nodo node_name, che deve essere un Object o una Resource (per esempio shape, texture, script, material), è impostata, cioè non è vuota. Facoltativo: value_type, la classe attesa (per esempio Shape2D, CircleShape2D); vale anche una sua sottoclasse. Per numeri, stringhe e vettori NON usarla: usa property_equals. Preferiscila a manual_seen quando il risultato si vede nella scena.",
 	"file_exists": "Passa se nel progetto esiste il file path, un percorso res:// esatto (per esempio res://player.gd).",
 	"scene_saved": "Passa se la scena aperta è stata salvata almeno una volta su file. Una scena già salvata la soddisfa subito, quindi serve solo per il primo salvataggio di una scena nuova.",
 	"game_ran": "Passa se il gioco viene avviato dopo che il passo è comparso; se è già in esecuzione va fermato e avviato di nuovo.",
-	"ai_code": "Solo per i passi code: verifichi tu leggendo lo script, quando la persona preme «⟦Verifica⟧».",
+	"ai_code": "Solo per i passi code: verifichi tu leggendo lo script, quando la persona preme «⟦Verifica⟧». Facoltativi, ma sempre insieme: node_name e method; se il nodo node_name non ha uno script che definisce la funzione method, la persona viene avvisata prima che tu legga lo script. Usali quando il passo richiede una funzione precisa (per esempio _physics_process). Lascia entrambi vuoti altrimenti.",
 	"manual_seen": "Solo per i passi observe: la persona chiude il passo premendo «⟦Ho visto⟧».",
 }
 

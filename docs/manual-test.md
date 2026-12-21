@@ -1136,6 +1136,84 @@ cartella della cache nessun file nuovo con le immagini.
 - [ ] **Gioco esportato o avviato da terminale** (senza editor): nessun
   messaggio o errore dello script del tutor nell'Output del gioco.
 
+## Verifiche nuove, attesa con Annulla, effort
+
+Pannello Output aperto: nessun errore di script dopo ogni prova. Le prove di
+rete (attesa, Annulla, effort) richiedono chiavi vere.
+
+### Verifiche nuove (in una scena reale)
+
+- [ ] **`signal_connected`.** In una scena con un `Area2D` e un `Player` con
+  script, un passo che chiede di collegare `body_entered` a `Player`. Prima
+  del collegamento *Verifica* dice «Il segnale body_entered di «Area2D» non è
+  collegato a «Player».»; dopo il collegamento dal pannello *Node* il passo si
+  chiude da solo. Provare anche con un metodo preciso (`method`) sbagliato e
+  giusto.
+- [ ] **`node_in_group`.** Un passo che chiede di mettere un nodo nel gruppo
+  `enemies` (*Node > Groups*): non si chiude prima, si chiude dopo.
+- [ ] **`node_child_of`.** Un passo che chiede di spostare un nodo sotto un
+  altro: non si chiude se è figlio di un nodo diverso o nipote, si chiude
+  quando il genitore diretto è quello giusto.
+- [ ] **`property_set`.** Un passo che chiede di scegliere una *Shape* in un
+  `CollisionShape2D`: non si chiude con la proprietà vuota, si chiude dopo
+  averla scelta; con un tipo atteso (per esempio `CircleShape2D`) non si chiude
+  con una `RectangleShape2D`.
+- [ ] **Nodo mancante.** Per ognuna delle quattro verifiche, rinominare il
+  nodo: *Verifica* dà un messaggio chiaro e non lascia errori nell'Output.
+- [ ] **Pre-verifica di un passo di codice.** In un passo `code` che chiede
+  `_physics_process` in `Player`: con lo script senza la funzione, *Verifica*
+  mostra «Nello script di Player non trovo la funzione _physics_process:
+  scrivila e salva lo script, poi premi Verifica.» e **non** compare
+  l'attesa del modello. Scrivere la funzione e salvare: *Verifica* chiama il
+  modello. Provare anche senza script sul nodo («Non trovo lo script di
+  Player…») e con la funzione scritta ma non salvata, per vedere cosa succede.
+
+### Attesa, tempo trascorso e Annulla
+
+- [ ] **Pannello.** *Crea tutorial*: compare «Attendi la risposta… N s» con N
+  che sale ogni secondo e *Annulla*. Premere *Annulla*: il pannello torna allo
+  stato iniziale con il testo ancora nel campo, nessun errore rosso.
+- [ ] **Dettaglio di un passo.** Annullare durante la preparazione di un passo:
+  il passo mostra «Richiesta annullata.» (non rosso) con *Riprova*, e nessuna
+  richiesta parte da sola. *Riprova* funziona. `progress.json` non cambia.
+- [ ] **Altre richieste del passo.** Annullare una revisione del codice, un
+  *Suggerimento*, *Mostra soluzione* e *L'ho fatto diversamente*: il passo
+  resta com'era, senza messaggi, e i pulsanti tornano attivi.
+- [ ] **Chat.** In *Chiedi al tutor* inviare una domanda con un allegato e
+  premere *Annulla*: il messaggio non compare nella conversazione, testo e
+  allegato tornano nel campo e si possono reinviare. Con *Compatta*, annullare:
+  la chat resta com'era.
+- [ ] **Secondo tentativo.** Se capita una risposta non valida, accanto al
+  tempo compare «· secondo tentativo».
+- [ ] **Richieste sovrapposte.** Con il tutorial in attesa, fare una domanda in
+  *Chiedi al tutor* e annullare solo quella: il tutorial continua ad aspettare
+  e riceve la sua risposta (e viceversa). Ogni vista ha il proprio contatore.
+- [ ] **«Cos'è questo?».** Su una spiegazione fuori catalogo il fumetto mostra
+  il tempo trascorso ma non *Annulla*.
+- [ ] **Cache.** Una risposta già in cache non mostra l'attesa.
+
+### Effort
+
+- [ ] **Anthropic.** Con *Basso*, *Medio* e *Alto* la richiesta parte e la
+  risposta arriva (con *Alto* più lenta di *Basso*, di norma).
+- [ ] **OpenAI e Gemini.** Con una chiave vera, i tre livelli funzionano con
+  `reasoning_effort`: nessun errore HTTP 400. Un modello scritto a mano che lo
+  rifiuta funziona comunque, senza messaggi (la richiesta è rifatta senza
+  effort).
+- [ ] **DeepSeek e Z.ai.** Il menu *Effort* è visibile ma disattivato, con il
+  tooltip «Questo fornitore non permette di scegliere l'effort.»; le richieste
+  funzionano. Tornando ad Anthropic il menu si riattiva.
+- [ ] **Menu in due posti.** Il menu c'è accanto a *Crea tutorial* e accanto a
+  *Chiedi*, parte da *Medio* a ogni avvio dell'editor e ricorda l'ultima scelta
+  fino alla chiusura dell'editor.
+- [ ] **Tutorial ripreso.** Creare un tutorial con *Alto*, chiudere Godot e
+  riaprirlo: l'intestazione mostra «Effort: Alto» e le richieste usano *Alto*
+  anche se il menu dice *Medio*. Un `progress.json` vecchio senza effort mostra
+  «Effort: Medio».
+- [ ] **Cache e effort.** La stessa domanda di «Chiedi al tutor» con *Basso* e
+  poi con *Alto* chiama il modello due volte; ripetuta con *Basso* arriva
+  subito. Le risposte salvate prima dell'aggiornamento non vengono riusate.
+
 ## Pulsanti a icona
 
 - [ ] **Icone riconoscibili.** Barra del pannello (libro «DOC», punto di

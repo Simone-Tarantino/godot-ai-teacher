@@ -62,7 +62,7 @@ func test_the_question_is_in_the_panel_with_or_without_a_tutorial():
 	assert_ne(box.field.placeholder_text, dock.request_field.placeholder_text, "distinct from Crea tutorial")
 	assert_eq(box.message_count(), 0, "no answer yet")
 	assert_false(box.recording_row.visible)
-	assert_false(box.busy_label.visible)
+	assert_false(box.wait_row.visible)
 	var st := TutorialState.from_outline("r", {"title": "T", "steps": [{"id": "s0", "title": "A", "learn": "a"},
 		{"id": "s1", "title": "B", "learn": "b"}, {"id": "s2", "title": "C", "learn": "c"}]})
 	dock.show_outline(st)
@@ -81,7 +81,7 @@ func test_engine_busy_does_not_block_the_question():
 func test_send_emits_the_text_and_the_attachments():
 	box.field.text = "  Perché il personaggio cade?  "
 	box.send_button.pressed.emit()
-	assert_signal_emitted_with_parameters(box, "ask_requested", ["  Perché il personaggio cade?  ", []])
+	assert_signal_emitted_with_parameters(box, "ask_requested", ["  Perché il personaggio cade?  ", [], "medium"])
 
 
 func test_enter_in_the_field_sends():
@@ -100,20 +100,20 @@ func test_attachments_alone_can_be_sent():
 	var a := _att()
 	box.add_attachment(a)
 	box.send_button.pressed.emit()
-	assert_signal_emitted_with_parameters(box, "ask_requested", ["", [a]])
+	assert_signal_emitted_with_parameters(box, "ask_requested", ["", [a], "medium"])
 
 
 func test_waiting_for_the_answer():
 	box.set_busy(true)
 	assert_true(box.send_button.disabled)
-	assert_true(box.busy_label.visible)
-	assert_eq(box.busy_label.text, "Il tutor sta pensando…")
+	assert_true(box.wait_row.visible)
+	assert_eq(box.busy_label.text, "Il tutor sta pensando… 0 s")
 	box.field.text = "Cos'è?"
 	_enter()
 	assert_signal_not_emitted(box, "ask_requested")
 	box.set_busy(false)
 	assert_false(box.send_button.disabled)
-	assert_false(box.busy_label.visible)
+	assert_false(box.wait_row.visible)
 
 
 # --- Riga di scrittura: un'unica cornice ---
@@ -278,7 +278,7 @@ func test_the_question_shows_up_at_once_with_the_tutor_thinking_below():
 	assert_eq(box.attachments.count(), 0)
 	assert_eq(box.thumbs.get_child_count(), 0)
 	box.set_busy(true)
-	assert_true(box.busy_label.visible)
+	assert_true(box.wait_row.visible)
 	assert_true(box.conversation.is_ancestor_of(box.busy_label), "under the question, in the conversation")
 
 
@@ -456,10 +456,10 @@ func test_reading_an_old_answer_the_view_stays_put():
 func test_compacting_says_so_while_waiting():
 	box.set_compacting(true)
 	box.set_busy(true)
-	assert_eq(box.busy_label.text, TutorAskBox.COMPACTING)
+	assert_eq(box.busy_label.text, TutorAskBox.COMPACTING + " 0 s")
 	box.set_compacting(false)
 	box.set_busy(true)
-	assert_eq(box.busy_label.text, TutorAskBox.BUSY)
+	assert_eq(box.busy_label.text, TutorAskBox.BUSY + " 0 s")
 
 
 func test_a_notice_is_shown_until_the_next_question():
@@ -680,3 +680,32 @@ func test_a_new_answer_a_new_question_or_another_chat_drop_the_highlight() -> vo
 	assert_signal_emit_count(box, "links_dropped", 2)
 	box.show_chat(TutorChat.create(1))
 	assert_signal_emit_count(box, "links_dropped", 3)
+
+
+# --- Effort e annullamento ---
+
+
+func test_ask_carries_the_chosen_effort():
+	box.effort_picker.select(2)
+	box.effort_picker.item_selected.emit(2)
+	box.field.text = "Perché?"
+	box.send_button.pressed.emit()
+	assert_signal_emitted_with_parameters(box, "ask_requested", ["Perché?", [], "high"])
+	box.effort_picker.select(1)
+	box.effort_picker.item_selected.emit(1)
+
+
+func test_cancel_button_while_waiting_asks_to_cancel():
+	box.set_busy(true)
+	assert_true(box.wait_row.cancel_button.is_visible_in_tree())
+	box.wait_row.cancel_button.pressed.emit()
+	assert_signal_emitted(box, "cancel_requested")
+
+
+func test_waiting_counter_advances_and_compacting_keeps_it():
+	box.set_busy(true)
+	box.wait_row._tick()
+	box.wait_row._tick()
+	assert_eq(box.busy_label.text, "Il tutor sta pensando… 2 s")
+	box.set_compacting(true)
+	assert_eq(box.busy_label.text, TutorAskBox.COMPACTING + " 2 s")

@@ -31,6 +31,10 @@ signal compacting_changed(on: bool)
 signal compacted()
 ## Un avviso che non è un errore della domanda (compattazione non riuscita, salvataggio).
 signal notice(message: String)
+## La richiesta in volo è stata annullata (domanda o compattazione): niente errore, niente avviso.
+signal cancelled()
+## Inoltrato dall'AI: parte un (nuovo) tentativo della richiesta in volo.
+signal attempt_started(n: int)
 
 const COMPACT_FAILED := "Non sono riuscito a compattare la conversazione: continuo con la cronologia intera."
 const NOTHING_TO_COMPACT := "La conversazione è ancora corta: non c'è niente da compattare."
@@ -61,17 +65,25 @@ func setup(ai, gate: Callable, snapshot: Callable, current_step: Callable) -> vo
 	_gate = gate
 	_snapshot = snapshot
 	_step = current_step
+	if ai != null and ai.has_signal("attempt_started") and not ai.is_connected("attempt_started", _on_attempt_started):
+		ai.connect("attempt_started", _on_attempt_started)
 
 
 ## false se non parte niente: già occupata, oppure né testo né allegati.
-func send(text: String, attachments: Array) -> bool:
+func send(text: String, attachments: Array, effort := "medium") -> bool:
 	if busy or _ai == null:
 		return false
 	var q := TutorPrompts.clean_question(text)
 	if q == "" and attachments.is_empty():
 		return false
-	_through_gate(_run.bind(q, attachments.duplicate()))
+	_through_gate(_run.bind(q, attachments.duplicate(), effort))
 	return true
+
+
+## Annulla la richiesta in volo (domanda o compattazione); non fa niente se non c'è.
+func cancel() -> void:
+	if busy and _ai != null and _ai.has_method("cancel"):
+		_ai.cancel()
 
 
 ## Compatta subito la chat (lascia intero l'ultimo scambio). false se non parte niente.
@@ -140,7 +152,7 @@ func _through_gate(intent: Callable) -> void:
 		intent.call()
 
 
-func _run(q: String, attachments: Array) -> void:
+func _run(q: String, attachments: Array, effort := "medium") -> void:
 	if busy:
 		return
 	if not attachments.is_empty() and image_check.is_valid():
@@ -157,7 +169,7 @@ func _run(q: String, attachments: Array) -> void:
 	var vision := not (image_check.is_valid() and str(image_check.call()) != "")
 	var history := c.history(TutorAttachments.images(attachments).size(), vision)
 	var r: Variant = await _ai.question(q, step if step is Dictionary else {}, snap if snap is Dictionary else {},
-		attachments, history)
+		attachments, history, effort)
 	_set_busy(false)
 	if r is Dictionary and r.get("ok") == true and r.get("data") is Dictionary and TutorText.explain_plain(r.data) != "":
 		c.add_exchange(q, attachments, r.data)
@@ -165,6 +177,8 @@ func _run(q: String, attachments: Array) -> void:
 		answered.emit(r.data)
 		if c == chat and c.needs_compaction():
 			await _compact(TutorChat.KEEP_EXCHANGES)
+	elif _was_cancelled(r):
+		cancelled.emit()
 	else:
 		var e: Variant = r.get("error") if r is Dictionary else null
 		failed.emit(e if e is String and e != "" else TutorLang.t(ClaudeClient.ERR_UNREADABLE))
@@ -180,7 +194,7 @@ func _compact(keep: int) -> void:
 		return
 	compacting_changed.emit(true)
 	_set_busy(true)
-	var r: Variant = await _ai.compact_chat(c.summary, c.to_compact(until))
+	var r: Variant = await _ai.compact_chat(c.summary, c.to_compact(until), "low")
 	_set_busy(false)
 	compacting_changed.emit(false)
 	var s: Variant = r.get("data", {}).get("summary") if r is Dictionary and r.get("ok") == true \
@@ -190,8 +204,18 @@ func _compact(keep: int) -> void:
 		_save(c)
 		if c == chat:
 			compacted.emit()
+	elif _was_cancelled(r):
+		cancelled.emit()
 	else:
 		notice.emit(TutorLang.t(COMPACT_FAILED))
+
+
+static func _was_cancelled(r: Variant) -> bool:
+	return r is Dictionary and r.get("cancelled") == true
+
+
+func _on_attempt_started(n: int) -> void:
+	attempt_started.emit(n)
 
 
 func _save(c: TutorChat) -> void:

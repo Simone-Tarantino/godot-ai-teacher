@@ -96,7 +96,7 @@ func test_closing_keeps_question_attachments_answer_and_link() -> void:
 	win.open()
 	assert_eq(win.ask_box.field.text, "E poi?")
 	assert_eq(win.ask_box.message_count(), 1)
-	assert_true(win.ask_box.busy_label.visible, "the question in flight is still in flight")
+	assert_true(win.ask_box.wait_row.visible, "the question in flight is still in flight")
 	assert_signal_emit_count(win.ask_box, "links_dropped", 1, "only the answer itself; closing does not drop the link")
 
 
@@ -462,10 +462,38 @@ func test_a_compaction_is_shown_with_its_divider() -> void:
 	win.show_chat(c)
 	win.set_compacting(true)
 	win.set_busy(true)
-	assert_eq(win.ask_box.busy_label.text, TutorAskBox.COMPACTING)
+	assert_eq(win.ask_box.busy_label.text, TutorAskBox.COMPACTING + " 0 s")
 	c.apply_summary("riassunto", 2)
 	win.set_busy(false)
 	win.set_compacting(false)
 	win.show_compacted()
 	assert_true(win.ask_box.messages.get_child(2).has_meta("divider"))
 	assert_eq(win.ask_box.message_count(), 8)
+
+
+# --- Annullamento ---
+
+
+func test_the_cancel_of_the_wait_row_is_forwarded() -> void:
+	win.set_busy(true)
+	win.ask_box.wait_row.cancel_button.pressed.emit()
+	assert_signal_emitted(win, "cancel_requested")
+
+
+func test_show_cancelled_puts_the_question_back() -> void:
+	win.ask_box.field.text = "Perché cade?"
+	win.ask_box.send_button.pressed.emit()
+	win.set_busy(true)
+	win.show_cancelled()
+	win.set_busy(false)
+	assert_eq(win.ask_box.field.text, "Perché cade?")
+
+
+func test_show_cancelled_after_the_answer_is_harmless() -> void:
+	win.ask_box.field.text = "Perché cade?"
+	win.ask_box.send_button.pressed.emit()
+	win.show_answer({"answer": "Perché sì.", "key_points": [], "try_next": ""})
+	var count := win.ask_box.message_count()
+	win.show_cancelled()
+	assert_eq(win.ask_box.field.text, "")
+	assert_eq(win.ask_box.message_count(), count)

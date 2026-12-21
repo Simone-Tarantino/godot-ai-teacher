@@ -36,7 +36,25 @@ static func node_to_dict(n: Node, scene_root: Node) -> Dictionary:
 	for c in n.get_children():
 		if c.owner == scene_root:
 			children.append(node_to_dict(c, scene_root))
-	return {"name": str(n.name), "type": n.get_class(), "script": script_path, "children": children}
+	var d := {"name": str(n.name), "type": n.get_class(), "script": script_path, "children": children}
+	var groups: Array[String] = []
+	for g in n.get_groups():
+		if not str(g).begins_with("_"):
+			groups.append(str(g))
+	if not groups.is_empty():
+		d["groups"] = groups
+	var connections: Array = []
+	for sig in n.get_signal_list():
+		for c in n.get_signal_connection_list(sig.name):
+			if not (int(c.flags) & CONNECT_PERSIST):
+				continue
+			var target: Object = (c.callable as Callable).get_object()
+			if target is Node and (target == scene_root or (target as Node).owner == scene_root):
+				connections.append({"signal": str(sig.name), "target": str((target as Node).name),
+					"method": str((c.callable as Callable).get_method())})
+	if not connections.is_empty():
+		d["connections"] = connections
+	return d
 
 
 ## All files under root_dir (recursive, sorted, EXCLUDE_DIRS and EXCLUDE_EXT skipped) as res://
@@ -182,6 +200,20 @@ func read_property(node_name: String, property: String) -> Variant:
 		if p.name == property:
 			return node.get(property)
 	return null
+
+
+## Source of the script attached to the node, or null when the node or script is missing or empty.
+func read_script_source(node_name: String) -> Variant:
+	var root := _scene_root()
+	if root == null:
+		return null
+	var node: Node = root if str(root.name) == node_name else root.find_child(node_name, true, true)
+	if node == null:
+		return null
+	var script: Script = node.get_script()
+	if script == null or script.source_code.is_empty():
+		return null
+	return script.source_code
 
 
 func _input_actions() -> Dictionary:

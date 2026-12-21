@@ -12,8 +12,11 @@ class FakeEngine:
 	## Se valorizzato, start() crea questo stato (scaletta arrivata).
 	var next_state: TutorialState = null
 
-	func start(text: String) -> void:
+	var efforts: Array = []
+
+	func start(text: String, effort := "medium") -> void:
 		calls.append("start:" + text)
+		efforts.append(effort)
 		if next_state != null:
 			state = next_state
 
@@ -43,12 +46,16 @@ class FakeEngine:
 class FakeDock:
 	var notices: Array = []
 	var outlines: Array = []
+	var efforts: Array = []
 
 	func show_notice(text: String) -> void:
 		notices.append(text)
 
 	func show_outline(state) -> void:
 		outlines.append(state)
+
+	func show_effort(effort: String) -> void:
+		efforts.append(effort)
 
 
 var engine: FakeEngine
@@ -301,6 +308,7 @@ func test_resume_needing_detail_without_consent_waits_and_shows_outline() -> voi
 	assert_eq(engine.calls, [])
 	assert_eq(consent_opened, 0, "no dialog at editor startup")
 	assert_eq(dock.outlines, [saved_state])
+	assert_eq(dock.efforts, [saved_state.effort], "the effort header shows on the resume-waiting path too")
 	flow.retry()
 	assert_eq(consent_opened, 1)
 	flow.consent_answered(true)
@@ -444,3 +452,10 @@ func test_rephrase_without_consent_or_key_sends_nothing() -> void:
 	flow.settings_canceled()
 	assert_eq(engine.calls, [])
 	assert_eq(dock.notices, [MSG_NO_CONSENT, MSG_NO_KEY, MSG_KEY_CANCELED])
+
+
+func test_create_passes_the_effort_to_the_engine() -> void:
+	settings = {"api_key": "k", "consent": true}
+	await flow.create("x", "high")
+	assert_eq(engine.calls, ["start:x"])
+	assert_eq(engine.efforts, ["high"])

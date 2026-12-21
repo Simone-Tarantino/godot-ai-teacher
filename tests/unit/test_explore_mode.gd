@@ -24,15 +24,15 @@ class FakeExplainAI:
 	var regen_responses: Array = []
 	var overrides := {}
 
-	func explain(info: Dictionary, deep: bool):
-		calls.append({"info": info, "deep": deep})
+	func explain(info: Dictionary, deep: bool, effort := "medium"):
+		calls.append({"info": info, "deep": deep, "effort": effort})
 		await Engine.get_main_loop().process_frame
 		if responses.is_empty():
 			return {"ok": false, "data": {}, "error": "no response"}
 		return responses.pop_front()
 
-	func regenerate_explanation(info: Dictionary, deep: bool, previous: String, comment: String):
-		regen_calls.append({"info": info, "deep": deep, "previous": previous, "comment": comment})
+	func regenerate_explanation(info: Dictionary, deep: bool, previous: String, comment: String, effort := "medium"):
+		regen_calls.append({"info": info, "deep": deep, "previous": previous, "comment": comment, "effort": effort})
 		await Engine.get_main_loop().process_frame
 		if regen_responses.is_empty():
 			return {"ok": false, "data": {}, "error": "no response"}
@@ -299,6 +299,7 @@ func test_unknown_control_asks_ai_with_description() -> void:
 	assert_eq(ai.calls.size(), 1)
 	assert_eq(ai.calls[0].info, ExploreMode.describe_control(unknown))
 	assert_false(ai.calls[0].deep)
+	assert_eq(ai.calls[0].effort, "low")
 	await _frames()
 	assert_eq(mode.get_bubble_text(), "Un pulsante di prova.")
 
@@ -318,6 +319,7 @@ func test_deeper_asks_ai_deep_with_id_when_known() -> void:
 	mode.get_deep_button().pressed.emit()
 	assert_eq(ai.calls.size(), 1)
 	assert_true(ai.calls[0].deep)
+	assert_eq(ai.calls[0].effort, "high")
 	assert_eq(ai.calls[0].info.get("id"), KNOWN_ID)
 	assert_eq(ai.calls[0].info["class"], "Button")
 	await _frames()
@@ -548,11 +550,28 @@ func test_regenerate_catalog_control_sends_id_description_and_trimmed_comment() 
 	assert_eq(call.info.get("id"), KNOWN_ID)
 	assert_eq(call.info["class"], "Button")
 	assert_false(call.deep)
+	assert_eq(call.effort, "low")
 	assert_eq(mode.get_bubble_text(), MSG_ASKING)
 	await _frames()
 	assert_eq(mode.get_bubble_text(), "Il + detto meglio.")
 	assert_false(b.comment_row.visible, "done: the field closes")
 	assert_eq(ai.calls.size(), 0)
+
+
+func test_regenerating_a_deep_explanation_uses_high_effort() -> void:
+	ai.responses = [_ok_text("Più a fondo.")]
+	ai.regen_responses = [_ok_text("Più a fondo, meglio.")]
+	mode.active = true
+	_click(known)
+	mode.get_deep_button().pressed.emit()
+	await _frames()
+	var b := _bubble()
+	b.regen_button.pressed.emit()
+	b.comment_field.text = "non capisco"
+	b.send_button.pressed.emit()
+	assert_eq(ai.regen_calls.size(), 1)
+	assert_true(ai.regen_calls[0].deep)
+	assert_eq(ai.regen_calls[0].effort, "high")
 
 
 func test_enter_in_the_field_regenerates_a_claude_explanation() -> void:

@@ -146,6 +146,23 @@ no longer exists, type another one in the *Model* field.
 | Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` | `gemini-3.8-flash`, `gemini-4-hydrogen`, `gemini-3.1-pro-preview` | `json_schema` (strict) | `max_tokens` 32000 |
 | Z.ai | `https://api.z.ai/api/paas/v4/chat/completions` | `glm-5.4`, `glm-5.3`, `glm-5.3-flash` | `json_object` + schema in the prompt | `max_tokens` 32000 |
 
+**Effort per request.** The level you choose (*Low*, *Medium*, *High*) goes to the
+provider in these parameters:
+
+| Provider | Effort parameter |
+|---|---|
+| Anthropic | `output_config.effort` |
+| OpenAI | `reasoning_effort` |
+| Google Gemini | `reasoning_effort` |
+| DeepSeek | none: the *Effort* menu stays visible but disabled, with the tooltip "This provider doesn't let you choose the effort." |
+| Z.ai | none: like DeepSeek |
+
+The chosen level is saved in the tutorial anyway, so it applies if you change provider
+later. If you type a model that rejects the parameter (an HTTP 400 answer), the plugin
+silently sends the request once more without the effort. The `reasoning_effort` parameter
+of OpenAI and Gemini hasn't been tried with real keys yet (see `docs/manual-test.md`).
+The provider may still charge for a request you stopped with *Cancel*.
+
 Notes and checks:
 
 - **OpenAI**: `max_tokens` is deprecated and reasoning models don't accept it, so
@@ -213,7 +230,7 @@ requests the plugin makes:
 - **Creating the tutorial, preparing a step, revising the outline.** Your request (only
   when creating), then the outline (title, and each step's title and what you learn) and
   the status of every step, plus a *light view* of the project: the open scene (its path
-  and its tree, with name, type and script of each node), the input actions you defined
+  and its tree, with name, type, script, groups and signal connections of each node), the input actions you defined
   (not the `ui_*` ones; only the name and how many keys they have), the list of paths of
   all project files, the active workspace, the selected nodes and whether you have run
   the game. The contents of those files are not sent. These requests also start by
@@ -320,6 +337,11 @@ question:
   means you want another one), its revision after a step was skipped or done
   differently, and the rewording of a step. Errors, refusals and invalid answers
   aren't cached either, so *Retry* after one of them asks the model again.
+
+**The effort is part of the key.** The same question asked with *Low* and with *High* has
+two separate answers: an answer given with *Low* is never served to someone who chose
+*High*. This changed the key (version 2 of the cache): **answers saved before this update
+are no longer reused** and stay in the file until the limit or *Clear cache* removes them.
 
 The cache is **shared between providers and models**: the key used to find an answer
 contains neither. An answer from Claude is reused even after you switch to OpenAI,
@@ -449,6 +471,16 @@ title, one sentence, a few points and "Try it:" in a single box with an accent
 border). It doesn't change the tutorial or do the work for you: if you ask for a
 step's code, it points you to *Hint* and *Show solution*.
 
+**Effort and Cancel.** Next to *Ask* is the *Effort* menu (*Low*, *Medium*, *High*): it
+applies to the message you send. It starts at *Medium* each time the editor starts and
+remembers your last choice only for the session. While the teacher is thinking, the window
+shows the elapsed time (and "· second attempt") and *Cancel*: the message doesn't enter the
+conversation, and its text and attachments go back to the field, ready to be sent again.
+The same goes for compaction, which always uses *Low*; if you cancel it the chat stays as it
+was. The provider may still charge for a canceled request. "What's this?" has no menu: the
+short explanation uses *Low*, *Tell me more* uses *High*; the bubble shows the elapsed time
+but no *Cancel* (just close it).
+
 **Chats.** In the window's header, after the title of the current chat (taken from the
 first answer, "New chat" until there is one), you find: *Compact* (a word: no icon says
 it clearly), *New chat* (sheet with a plus), *Saved chats* (clock with an arrow: the
@@ -565,11 +597,23 @@ editor. If the game closes during a video, the frames that arrived are kept.
 3. Do the action. There are three types of step:
    - **`action`**: an action in the editor (create a node, attach a script, define an input
      action...). The plugin checks it by itself, about every second, and when it's done the
-     step closes (✓) and the next one arrives. *Check* checks right away.
+     step closes (✓) and the next one arrives. *Check* checks right away. The checks look at
+     the open scene, without calling the model. Besides node present, script attached, input
+     action, property with an exact value, file, scene saved and game run, the plugin can check
+     that **a signal is connected** to a method of another node (from the *Node* dock or with
+     `CONNECT_PERSIST`), that **a node is in a group**, that **a node is a direct child of
+     another**, and that **a property is set** (for example a *Shape* or *Texture* chosen in the
+     *Inspector*, optionally of a given type). If a check fails it says what's missing, for
+     example "The signal body_entered of “Area2D” is not connected to “Player”." Groups and
+     connections are those saved with the scene: ones made only by code at runtime don't count.
    - **`code`**: you write a script. The step says what the code must do, in which script and
      which functions or concepts you need, without the code. When you've finished and saved,
      press *Check*: the model reads the script and says whether it reaches the goal; if not,
-     it explains what's wrong without giving you the solution.
+     it explains what's wrong without giving you the solution. If the step asks for a function
+     with an exact name (for example `_physics_process`), the plugin first checks that the script
+     of that node defines it: if it's missing, the step stays open with "In the script of Player I
+     can't find the function _physics_process: write it and save the script, then press Check.",
+     without spending a request. Save the script before pressing *Check*.
    - **`observe`**: something to look at (for example the Output panel). It only has *I've
      seen it* and *Skip step*. The step is marked "(seen)".
 4. The step's buttons depend on its type: `action` has *Check*, *I did it differently* and
@@ -606,6 +650,26 @@ editor. If the game closes during a video, the frames that arrived are kept.
    from the current step.
 8. At the end: "Tutorial complete! You can type a new request." If you press *Create tutorial*
    while a tutorial is in progress, the plugin first asks whether to replace it.
+
+**Effort.** Next to *Create tutorial* is the *Effort* menu: *Low*, *Medium* (default) or
+*High*. It applies to all the requests of that tutorial (outline, step details, code review,
+hints, solution...) and is saved with it: a resumed tutorial uses its own value, and an old
+`progress.json` without an effort counts as *Medium*. While the tutorial is in progress,
+"Effort: High" appears above the card (read-only). The menu starts at *Medium* each time the
+editor starts and remembers your choice only while the editor stays open. *Low* is faster and
+cheaper; *High* gives better quality on hard tutorials. Not every provider allows it: see
+[Providers](#providers).
+
+**Waiting and Cancel.** While the teacher waits for the model, the dock shows "Waiting for the
+answer… 23 s" with the elapsed time, updated every second, and the *Cancel* button. If the first
+answer wasn't valid and the plugin asks once more, "· second attempt" appears too. *Cancel* stops
+only the request of that dock or window (the chat and the tutorial each have their own) and also
+the chain: no further request starts by itself. If you were creating the tutorial, the dock goes
+back to how it was, with your text still in the field; if it was a step's details, the step shows
+"Request canceled." with *Retry*; if it was the code review, a hint, the solution or "I did it
+differently", the step stays as it was. It isn't an error (nothing in red) and doesn't change
+`progress.json`. **The provider may still charge for a canceled request**: *Cancel* stops
+waiting, it doesn't guarantee you won't pay.
 
 If a request fails (network, invalid key, no credit left...) the dock shows the error in red
 with *Retry*. If the plugin can't save your progress (read-only folder, locked file) it says so

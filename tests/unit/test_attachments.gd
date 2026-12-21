@@ -206,7 +206,7 @@ var _sent := []
 var _replies := []
 
 
-func _transport(req: Dictionary) -> Array:
+func _transport(req: Dictionary, _handle = null) -> Array:
 	_sent.append(req)
 	return _replies.pop_front() if not _replies.is_empty() else [HTTPRequest.RESULT_CANT_CONNECT, 0, ""]
 

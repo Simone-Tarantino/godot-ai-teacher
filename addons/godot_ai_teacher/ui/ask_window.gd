@@ -28,6 +28,8 @@ signal new_chat_requested()
 signal chat_open_requested(id: String)
 signal chat_delete_requested(id: String)
 signal compact_requested()
+## Annulla durante l'attesa: la richiesta in volo (domanda o compattazione) va fermata.
+signal cancel_requested()
 
 const TITLE := "Chiedi al tutor"
 const HEADER_TEXT := "Tutor"
@@ -179,6 +181,7 @@ func _build() -> void:
 	add_child(preview)
 	ask_box.preview_requested.connect(preview.open)
 	ask_box.attachments_changed.connect(_on_attachments_changed)
+	ask_box.cancel_requested.connect(cancel_requested.emit)
 	preview.remove_requested.connect(_remove_attachment)
 	_set_texts()
 	_apply_style()
@@ -366,6 +369,13 @@ func show_notice(message: String) -> void:
 func show_answer(data: Dictionary) -> void:
 	ask_box.show_answer(data)
 	_note_news()
+
+
+## La richiesta è stata annullata: la domanda torna nel campo con i suoi allegati. Se non
+## ce n'è una in volo (si è annullata una compattazione automatica, a risposta già data)
+## non cambia nulla. Non è una novità da vedere: l'ha voluto la persona.
+func show_cancelled() -> void:
+	ask_box.fail_question("")
 
 
 ## Un errore della domanda: come la risposta, va visto.

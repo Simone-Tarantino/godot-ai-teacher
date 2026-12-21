@@ -96,7 +96,7 @@ func after_all() -> void:
 
 
 ## Fake HTTP: records each request and answers with the next queued [result, code, body].
-func _transport(req: Dictionary) -> Array:
+func _transport(req: Dictionary, _handle = null) -> Array:
 	_sent.append(req)
 	return _replies.pop_front() if not _replies.is_empty() else [HTTPRequest.RESULT_CANT_CONNECT, 0, ""]
 
@@ -154,11 +154,11 @@ func test_key_changes_with_each_component():
 	assert_eq(ClaudeClient.cache_key("s", "u", schema), ClaudeClient.cache_key("s", "u", reordered), "schema key order")
 	var base := ClaudeClient.cache_key("s", "u", schema)
 	assert_eq(base.length(), 64)
-	assert_eq(base, JSON.stringify([ClaudeClient.CACHE_VERSION, "s", "u", schema]).sha256_text())
+	assert_eq(base, JSON.stringify([ClaudeClient.CACHE_VERSION, "s", "u", schema, "medium"]).sha256_text())
 	assert_ne(base, ClaudeClient.cache_key("s2", "u", schema))
 	assert_ne(base, ClaudeClient.cache_key("s", "u2", schema))
 	assert_ne(base, ClaudeClient.cache_key("s", "u", {"type": "array"}))
-	assert_ne(base, ClaudeClient.cache_key("s", "u", schema, ClaudeClient.CACHE_VERSION + 1))
+	assert_ne(base, ClaudeClient.cache_key("s", "u", schema, "medium", ClaudeClient.CACHE_VERSION + 1))
 	# Through ask: every changed component is a new request.
 	for i in 4:
 		_replies.append(_ok('{"text":"%d"}' % i))
@@ -444,3 +444,182 @@ func test_a_follow_up_reaches_compatible_providers_with_the_history():
 	assert_true(r.ok)
 	var roles: Array = JSON.parse_string(_sent[0].body).messages.map(func(m): return m.role)
 	assert_eq(roles, ["system", "user", "assistant", "user", "assistant", "user"])
+
+
+# --- Effort ---
+
+
+func test_build_request_uses_effort():
+	var b: Dictionary = JSON.parse_string(ClaudeClient.build_request("k", "claude-opus-5-5", "S", "U", {}, [], [], "high").body)
+	assert_eq(b.output_config.effort, "high")
+	b = JSON.parse_string(ClaudeClient.build_request("k", "claude-opus-5-5", "S", "U", {}).body)
+	assert_eq(b.output_config.effort, "medium")
+
+
+func test_unknown_effort_falls_back_to_medium():
+	var b: Dictionary = JSON.parse_string(ClaudeClient.build_request("k", "claude-opus-5-5", "S", "U", {}, [], [], "max").body)
+	assert_eq(b.output_config.effort, "medium")
+	var o: Dictionary = JSON.parse_string(OpenAICompat.build_request(TutorProviders.entry("openai"), "k", "m", "S", "U", {}, [], [], "max").body)
+	assert_eq(o.reasoning_effort, "medium")
+
+
+func test_cache_key_depends_on_effort():
+	assert_eq(ClaudeClient.CACHE_VERSION, 2)
+	assert_ne(ClaudeClient.cache_key("s", "u", {}, "low"), ClaudeClient.cache_key("s", "u", {}, "high"))
+	assert_eq(ClaudeClient.cache_key("s", "u", {}, "low"), ClaudeClient.cache_key("s", "u", {}, "low"))
+	assert_eq(ClaudeClient.cache_key("s", "u", {}, "max"), ClaudeClient.cache_key("s", "u", {}))
+	assert_ne(_cached_client().key_for("s", "u", {}, "low"), _cached_client().key_for("s", "u", {}, "high"))
+
+
+func test_low_then_high_is_not_a_cache_hit():
+	var c := _cached_client()
+	_replies = [_ok('{"text":"a"}'), _ok('{"text":"b"}')]
+	await c.ask("s", "u", {}, true, [], [], "low")
+	var r: Dictionary = await c.ask("s", "u", {}, true, [], [], "high")
+	assert_eq(_sent.size(), 2); assert_false(r.get("cached", false))
+	var again: Dictionary = await c.ask("s", "u", {}, true, [], [], "low")
+	assert_true(again.cached); assert_eq(_sent.size(), 2)
+
+
+func test_400_with_effort_retries_once_without():
+	var c := _compat_client("openai")
+	_replies = [[HTTPRequest.RESULT_SUCCESS, 400, '{"error":{"message":"bad reasoning_effort"}}'],
+		[HTTPRequest.RESULT_SUCCESS, 200, _compat_body('{"text":"ok"}')]]
+	var r: Dictionary = await c.ask("s", "u", {}, true, [], [], "high")
+	assert_true(r.ok); assert_eq(_sent.size(), 2)
+	assert_true(JSON.parse_string(_sent[0].body).has("reasoning_effort"))
+	assert_false(JSON.parse_string(_sent[1].body).has("reasoning_effort"))
+	# A second 400 is not retried again.
+	c = _compat_client("openai")
+	_replies = [[HTTPRequest.RESULT_SUCCESS, 400, "{}"], [HTTPRequest.RESULT_SUCCESS, 400, "{}"], _ok("{}")]
+	r = await c.ask("s", "u", {})
+	assert_false(r.ok); assert_eq(_sent.size(), 2)
+
+
+func test_400_with_anthropic_effort_retries_without_it():
+	var c := _cached_client()
+	_replies = [[HTTPRequest.RESULT_SUCCESS, 400, "{}"], _ok('{"text":"ok"}')]
+	var r: Dictionary = await c.ask("s", "u", {})
+	assert_true(r.ok); assert_eq(_sent.size(), 2)
+	var b: Dictionary = JSON.parse_string(_sent[1].body)
+	assert_false(b.output_config.has("effort")); assert_true(b.output_config.has("format"))
+
+
+func test_400_without_effort_param_is_not_retried():
+	var c := _compat_client("deepseek")
+	_replies = [[HTTPRequest.RESULT_SUCCESS, 400, "{}"], [HTTPRequest.RESULT_SUCCESS, 200, _compat_body('{"text":"ok"}')]]
+	var r: Dictionary = await c.ask("s", "u", {})
+	assert_false(r.ok); assert_eq(_sent.size(), 1)
+
+
+func test_provider_without_effort_ignores_saved_value():
+	var c := _compat_client("deepseek")
+	_replies = [[HTTPRequest.RESULT_SUCCESS, 200, _compat_body('{"text":"ok"}')]]
+	var r: Dictionary = await c.ask("s", "u", {}, true, [], [], "high")
+	assert_true(r.ok)
+	var b: Dictionary = JSON.parse_string(_sent[0].body)
+	assert_false(b.has("reasoning_effort")); assert_false(b.has("effort"))
+
+
+# --- Cancelling a request (ClaudeRequest) ---
+
+## Slow fake transport: waits two frames, then answers with the next queued reply.
+func _slow_transport(req: Dictionary, _handle = null) -> Array:
+	_sent.append(req)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	return _replies.pop_front() if not _replies.is_empty() else [HTTPRequest.RESULT_CANT_CONNECT, 0, ""]
+
+
+func test_cancel_during_request_returns_cancelled():
+	var c := _cached_client()
+	c.transport = _slow_transport
+	_replies = [_ok('{"text":"tardi"}')]
+	var h := ClaudeRequest.new()
+	var pending := [{}]
+	var run := func() -> void: pending[0] = await c.ask("s", "u", {}, true, [], [], "medium", h)
+	run.call()
+	await get_tree().process_frame
+	c.cancel(h)
+	for _i in 4:
+		await get_tree().process_frame
+	var r: Dictionary = pending[0]
+	assert_true(r.get("cancelled", false)); assert_false(r.ok)
+	assert_eq(r.error, "Richiesta annullata.")
+	assert_null(c.recall(ClaudeClient.cache_key("s", "u", {})), "a cancelled answer is never cached")
+
+
+## The caller's code after `await ask(...)` runs after `cancel` has returned, never inside it.
+func test_cancel_delivers_the_answer_deferred():
+	var c := _cached_client()
+	c.transport = func(_req: Dictionary, h = null) -> Array:
+		return await h._done
+	var h := ClaudeRequest.new()
+	var after := [false]
+	var run := func() -> void:
+		await c.ask("s", "u", {}, true, [], [], "medium", h)
+		after[0] = true
+	run.call()
+	await get_tree().process_frame
+	c.cancel(h)
+	assert_false(after[0], "the code after the await has not run when cancel returns")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_true(after[0])
+
+
+func test_cancel_after_completion_is_a_noop():
+	var c := _cached_client()
+	_replies = [_ok('{"text":"fatto"}')]
+	var h := ClaudeRequest.new()
+	var r: Dictionary = await c.ask("s", "u", {}, true, [], [], "medium", h)
+	assert_true(r.ok)
+	c.cancel(h)
+	assert_false(h.cancelled)
+	assert_eq(c.recall(r.key), {"text": "fatto"})
+
+
+## Ruling: a cancel in the frame of a cache hit wins; the caller gets "cancelled", not the cached answer.
+func test_cancel_on_cache_hit():
+	var c := _cached_client()
+	_replies = [_ok('{"text":"a"}')]
+	await c.ask("s", "u", {})
+	var h := ClaudeRequest.new()
+	var pending := [{}]
+	var run := func() -> void: pending[0] = await c.ask("s", "u", {}, true, [], [], "medium", h)
+	run.call()
+	c.cancel(h)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_true(pending[0].get("cancelled", false))
+	assert_eq(pending[0].error, "Richiesta annullata.")
+	assert_eq(_sent.size(), 1)
+
+
+func test_attempt_started_emitted():
+	var c := _compat_client("deepseek")
+	_replies = [[HTTPRequest.RESULT_SUCCESS, 200, _compat_body("non json")],
+		[HTTPRequest.RESULT_SUCCESS, 200, _compat_body('{"text":"ok"}')]]
+	var h := ClaudeRequest.new()
+	var seen := []
+	h.attempt_started.connect(func(n: int) -> void: seen.append(n))
+	var r: Dictionary = await c.ask("s", "u", {}, true, [], [], "medium", h)
+	assert_true(r.ok)
+	assert_eq(seen, [1, 2])
+
+
+func test_cancelled_stops_json_object_retry():
+	var c := _compat_client("deepseek")
+	c.transport = _slow_transport
+	_replies = [[HTTPRequest.RESULT_SUCCESS, 200, _compat_body("non json")],
+		[HTTPRequest.RESULT_SUCCESS, 200, _compat_body('{"text":"ok"}')]]
+	var h := ClaudeRequest.new()
+	var pending := [{}]
+	var run := func() -> void: pending[0] = await c.ask("s", "u", {}, true, [], [], "medium", h)
+	run.call()
+	await get_tree().process_frame
+	c.cancel(h)
+	for _i in 4:
+		await get_tree().process_frame
+	assert_true(pending[0].get("cancelled", false))
+	assert_eq(_sent.size(), 1, "no second attempt after a cancel")

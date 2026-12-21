@@ -13,6 +13,8 @@ var title: String = ""
 var steps: Array[Dictionary] = []
 var current: int = 0
 var hint_level: int = 0
+## Impegno di ragionamento scelto per questo tutorial (uno di TutorProviders.EFFORTS).
+var effort: String = "medium"
 
 
 static func _make_step(s: Dictionary) -> Dictionary:
@@ -25,9 +27,10 @@ static func _make_step(s: Dictionary) -> Dictionary:
 	}
 
 
-static func from_outline(req: String, outline: Dictionary) -> TutorialState:
+static func from_outline(req: String, outline: Dictionary, effort := "medium") -> TutorialState:
 	var st := TutorialState.new()
 	st.request = req
+	st.effort = TutorProviders.normalize_effort(effort)
 	st.title = str(outline.get("title", ""))
 	var raw: Variant = outline.get("steps", [])
 	if raw is Array:
@@ -116,6 +119,7 @@ func to_dict() -> Dictionary:
 		"steps": out_steps,
 		"current": current,
 		"hint_level": hint_level,
+		"effort": effort,
 	}
 
 
@@ -165,4 +169,5 @@ static func from_dict(d: Variant) -> TutorialState:
 		return null
 	st.current = cur
 	st.hint_level = hint
+	st.effort = TutorProviders.normalize_effort(str(d.get("effort", "medium")))
 	return st

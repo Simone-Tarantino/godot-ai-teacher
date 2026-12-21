@@ -58,6 +58,8 @@ static func step_schema() -> Dictionary:
 		"check": _obj({
 			"type": _str(), "node_type": _str(), "node_name": _str(), "parent_type": _str(),
 			"action": _str(), "property": _str(), "value": _str(), "path": _str(),
+			"signal": _str(), "target_name": _str(), "method": _str(), "group": _str(),
+			"parent_name": _str(), "value_type": _str(),
 		}),
 		"code": _obj({"script_path": _str(), "goal": _str(), "concepts": _arr(_str())}),
 	})
@@ -166,6 +168,8 @@ static func validate_step(d: Dictionary) -> Array[String]:
 		"code":
 			if check_type != "ai_code":
 				errors.append("code steps need check.type 'ai_code'")
+			elif _is_filled(check_d.get("node_name")) != _is_filled(check_d.get("method")):
+				errors.append("ai_code needs both node_name and method, or neither")
 			var code = d.get("code")
 			var code_d: Dictionary = code if code is Dictionary else {}
 			var path = code_d.get("script_path")
