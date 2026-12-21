@@ -14,6 +14,14 @@ static func run(check: Dictionary, snap: Dictionary, read_property: Callable) ->
 			return _input_action_exists(check, snap)
 		"property_equals":
 			return _property_equals(check, snap, read_property)
+		"signal_connected":
+			return _signal_connected(check, snap)
+		"node_in_group":
+			return _node_in_group(check, snap)
+		"node_child_of":
+			return _node_child_of(check, snap)
+		"property_set":
+			return _property_set(check, snap, read_property)
 		"file_exists":
 			return _file_exists(check, snap)
 		"scene_saved":
@@ -50,6 +58,31 @@ static func parse_value(text: String) -> Dictionary:
 	if typeof(value) not in VALUE_TYPES or (value == null and text.strip_edges() != "null"):
 		return {"ok": false, "value": null}
 	return {"ok": true, "value": value}
+
+
+## True when `source` defines `func <method>(` at the start of a line (optionally `static`, indented).
+## Comments and longer names do not count. Anything but a plain identifier yields false.
+static func defines_method(source: String, method: String) -> bool:
+	if RegEx.create_from_string("^[A-Za-z0-9_]+$").search(method) == null:
+		return false
+	var re := RegEx.create_from_string("(?m)^[ \\t]*(?:static[ \\t]+)?func[ \\t]+%s[ \\t]*\\(" % method)
+	return re.search(source) != null
+
+
+## Pre-check of a code step before the model is called: when the check names a node and a method,
+## the node's script must define that method. `read_source` takes the node name and returns the
+## script text or null. Without node_name/method the pre-check passes and the reader is not called.
+static func code_precheck(check: Dictionary, read_source: Callable) -> Dictionary:
+	var node_name := str(check.get("node_name", "")).strip_edges()
+	var method := str(check.get("method", "")).strip_edges()
+	if node_name.is_empty() or method.is_empty():
+		return _ok("")
+	var source: Variant = read_source.call(node_name)
+	if not source is String:
+		return _fail(TutorLang.message("Non trovo lo script di %s: allegalo e salvalo, poi premi Verifica.", [node_name]))
+	if not defines_method(source, method):
+		return _fail(TutorLang.message("Nello script di %s non trovo la funzione %s: scrivila e salva lo script, poi premi Verifica.", [node_name, method]))
+	return _ok("")
 
 
 static func _ok(message: String) -> Dictionary:
@@ -177,6 +210,88 @@ static func _values_match(a: Variant, b: Variant) -> bool:
 			var ia: Variant = b if ta == f else a
 			return fa.is_equal_approx(type_convert(ia, f))
 	return false
+
+
+static func _msg_no_node(node_name: String) -> String:
+	return TutorLang.message("Nella scena non c'è nessun nodo chiamato «%s».", [node_name])
+
+
+static func _named(root: Dictionary, node_name: String) -> Variant:
+	return _find(root, func(n: Dictionary, _p) -> bool: return str(n.get("name", "")) == node_name)
+
+
+static func _signal_connected(check: Dictionary, snap: Dictionary) -> Dictionary:
+	var root: Variant = _root(snap)
+	if root == null:
+		return _fail(TutorLang.t("Non c'è nessuna scena aperta: creane o aprine una."))
+	var node_name := str(check.get("node_name", ""))
+	var sig := str(check.get("signal", ""))
+	var target := str(check.get("target_name", ""))
+	var method := str(check.get("method", ""))
+	var node: Variant = _named(root, node_name)
+	if node == null:
+		return _fail(_msg_no_node(node_name))
+	var conns: Variant = node.get("connections", [])
+	if conns is Array:
+		for c in conns:
+			if c is Dictionary and str(c.get("signal", "")) == sig and str(c.get("target", "")) == target \
+					and (method == "" or str(c.get("method", "")) == method):
+				return _ok(TutorLang.t("Il segnale è collegato."))
+	return _fail(TutorLang.message("Il segnale %s di «%s» non è collegato a «%s».", [sig, node_name, target]))
+
+
+static func _node_in_group(check: Dictionary, snap: Dictionary) -> Dictionary:
+	var root: Variant = _root(snap)
+	if root == null:
+		return _fail(TutorLang.t("Non c'è nessuna scena aperta: creane o aprine una."))
+	var node_name := str(check.get("node_name", ""))
+	var group := str(check.get("group", ""))
+	var node: Variant = _named(root, node_name)
+	if node == null:
+		return _fail(_msg_no_node(node_name))
+	var groups: Variant = node.get("groups", [])
+	if groups is Array and group in groups:
+		return _ok(TutorLang.t("Il nodo è nel gruppo."))
+	return _fail(TutorLang.message("Il nodo «%s» non è nel gruppo «%s».", [node_name, group]))
+
+
+static func _node_child_of(check: Dictionary, snap: Dictionary) -> Dictionary:
+	var root: Variant = _root(snap)
+	if root == null:
+		return _fail(TutorLang.t("Non c'è nessuna scena aperta: creane o aprine una."))
+	var node_name := str(check.get("node_name", ""))
+	var parent_name := str(check.get("parent_name", ""))
+	var pred := func(n: Dictionary, p: Variant) -> bool:
+		return str(n.get("name", "")) == node_name and p is Dictionary and str(p.get("name", "")) == parent_name
+	if _find(root, pred) != null:
+		return _ok(TutorLang.t("Il nodo è figlio di quello giusto."))
+	if _named(root, node_name) == null:
+		return _fail(_msg_no_node(node_name))
+	return _fail(TutorLang.message("Il nodo «%s» non è figlio di «%s».", [node_name, parent_name]))
+
+
+static func _property_set(check: Dictionary, snap: Dictionary, read_property: Callable) -> Dictionary:
+	if _root(snap) == null:
+		return _fail(TutorLang.t("Non c'è nessuna scena aperta: creane o aprine una."))
+	if not read_property.is_valid():
+		return _fail(TutorLang.t("Non riesco a leggere le proprietà dei nodi in questo momento."))
+	var node_name := str(check.get("node_name", ""))
+	var property := str(check.get("property", ""))
+	var value_type := str(check.get("value_type", ""))
+	var value: Variant = read_property.call(node_name, property)
+	if value == null:
+		if _named(_root(snap), node_name) == null:
+			return _fail(_msg_no_node(node_name))
+		# The reader returns null both for an empty Object property and for an unknown one.
+		return _fail(TutorLang.message("La proprietà «%s» di «%s» non è ancora impostata.", [property, node_name]))
+	if not value is Object and value_type == "":
+		# A value-type property is never null, so without a type the check cannot tell "set" from default.
+		return _fail(TutorLang.t(MSG_INVALID_CHECK))
+	if value_type != "":
+		var ok: bool = value.is_class(value_type) if value is Object else type_string(typeof(value)) == value_type
+		if not ok:
+			return _fail(TutorLang.message("La proprietà «%s» di «%s» non è di tipo %s.", [property, node_name, value_type]))
+	return _ok(TutorLang.t("La proprietà è impostata."))
 
 
 static func _file_exists(check: Dictionary, snap: Dictionary) -> Dictionary:

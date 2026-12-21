@@ -24,6 +24,19 @@ func test_code_step_needs_gd_script_path_and_goal():
 	assert_ne(StepSchema.validate_step(s), [])
 	s.code = {"script_path": "res://player.gd", "goal": "muovi", "concepts": []}
 	assert_eq(StepSchema.validate_step(s), [])
+func test_code_step_precheck_fields_both_or_neither():
+	var s := _step("code", "ai_code")
+	s.code = {"script_path": "res://player.gd", "goal": "muovi", "concepts": []}
+	s.check.method = "_ready"
+	assert_true("ai_code needs both node_name and method, or neither" in StepSchema.validate_step(s))
+	s.check.method = ""
+	s.check.node_name = "Player"
+	assert_true("ai_code needs both node_name and method, or neither" in StepSchema.validate_step(s))
+	s.check.method = "_ready"
+	assert_eq(StepSchema.validate_step(s), [])
+	s.check.node_name = ""
+	s.check.method = ""
+	assert_eq(StepSchema.validate_step(s), [])
 func test_missing_keys_do_not_crash():
 	assert_ne(StepSchema.validate_step({}), [])
 	assert_ne(StepSchema.validate_outline({}), [])
@@ -185,3 +198,19 @@ func test_short_feedback_texts_are_capped():
 	assert_ne(StepSchema.validate_solution(notes), [])
 	assert_ne(StepSchema.validate_solution({"files": [{"path": 1}], "notes": ""}), [])
 	assert_ne(StepSchema.validate_solution({"files": "x"}), [])
+
+
+func test_step_schema_accepts_new_checks():
+	var fields := {"signal_connected": ["node_name", "signal", "target_name"],
+		"node_in_group": ["node_name", "group"], "node_child_of": ["node_name", "parent_name"],
+		"property_set": ["node_name", "property"]}
+	for type in fields:
+		var s := _step("action", type)
+		s.check.node_type = ""
+		for f in fields[type]:
+			s.check[f] = "x"
+		assert_eq(StepSchema.validate_step(s), [], type)
+		for f in fields[type]:
+			var bad := s.duplicate(true)
+			bad.check[f] = ""
+			assert_eq(StepSchema.validate_step(bad), ["check.%s must be a non-empty string for check.type '%s'" % [f, type]])

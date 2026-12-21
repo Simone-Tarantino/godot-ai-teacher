@@ -127,6 +127,9 @@ func _build_tutor() -> void:
 	_runner.finished.connect(_highlights.finished)
 
 	_dock.create_requested.connect(_flow.create)
+	_dock.cancel_requested.connect(_engine.cancel)
+	_engine.cancelled.connect(_dock.show_cancelled)
+	_engine.attempt_started.connect(_dock.wait_row.set_attempt)
 	_dock.verify_requested.connect(_flow.request.bind(_engine.verify))
 	_dock.observed_requested.connect(_flow.request.bind(_engine.observed))
 	_dock.skip_requested.connect(_flow.request.bind(_engine.skip))
@@ -201,7 +204,11 @@ func _build_question() -> void:
 	_file_dialog.transient_to_focused = true  # Sopra la finestra di «Chiedi al tutor», da cui parte.
 	_file_dialog.file_selected.connect(_capture.add_file)
 	EditorInterface.get_base_control().add_child(_file_dialog)
-	box.ask_requested.connect(func(text: String, attachments: Array) -> void: _question.send(text, attachments))
+	box.ask_requested.connect(func(text: String, attachments: Array, effort: String) -> void:
+		_question.send(text, attachments, effort))
+	_ask_window.cancel_requested.connect(_question.cancel)
+	_question.cancelled.connect(_ask_window.show_cancelled)
+	_question.attempt_started.connect(box.wait_row.set_attempt)
 	box.attach_requested.connect(_on_attach_requested)
 	box.stop_requested.connect(_capture.stop_recording)
 	_dock.stop_recording_requested.connect(_capture.stop_recording)
@@ -231,6 +238,7 @@ func _build_question() -> void:
 	_esc_watcher.escape_pressed.connect(_highlights.escape_link)
 	add_child(_esc_watcher)
 	_refresh_vision()
+	_refresh_effort()
 	# Le chat si salvano nel progetto; all'apertura dell'editor si ritrova l'ultima.
 	_question.store_dir = ChatStore.DEFAULT_DIR
 	_question.restore_last()
@@ -266,6 +274,13 @@ func _on_attach_requested(kind: String) -> void:
 func _refresh_vision() -> void:
 	var model := _active_model()
 	_ask_window.ask_box.set_vision(TutorProviders.reads_images(TutorSettings.provider(), model), model)
+
+
+## Il menu dell'effort segue il fornitore attivo (TutorProviders.supports_effort).
+func _refresh_effort() -> void:
+	var on := TutorProviders.supports_effort(TutorSettings.provider())
+	_dock.effort_picker.set_supported(on)
+	_ask_window.ask_box.effort_picker.set_supported(on)
 
 
 static func _active_model() -> String:
@@ -415,6 +430,7 @@ func _on_settings_saved(values: Dictionary) -> void:
 	if TutorLang.use(TutorSettings.language()):
 		_retranslate()
 	_refresh_vision()
+	_refresh_effort()
 	_flow.settings_saved()
 
 
@@ -455,6 +471,7 @@ func _on_outline_changed(state: TutorialState) -> void:
 	if state == null:
 		_highlights.clear()
 	_dock.show_outline(state)
+	_dock.show_effort(state.effort if state != null else "")
 
 
 func _on_step_ready(step: Dictionary) -> void:
@@ -472,6 +489,7 @@ func _on_step_closed(_status: String) -> void:
 func _on_finished() -> void:
 	_highlights.clear()
 	_dock.show_finished()
+	_dock.show_effort("")
 
 
 ## Godot non espone la schermata principale corrente: la si ricava dalla barra

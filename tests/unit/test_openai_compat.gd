@@ -112,3 +112,12 @@ func test_history_goes_between_the_system_prompt_and_the_new_message() -> void:
 	assert_eq(b.messages[3], {"role": "user", "content": "NUOVA"})
 	var plain := OpenAICompat.build_request(p, "k", "gpt-x", "SYS", "NUOVA", SCHEMA)
 	assert_eq(JSON.parse_string(plain.body).messages.size(), 2, "without history: as before")
+
+
+func test_openai_compat_effort():
+	for id in ["openai", "gemini"]:
+		var b: Dictionary = JSON.parse_string(OpenAICompat.build_request(TutorProviders.entry(id), "k", "m", "S", "U", SCHEMA, [], [], "low").body)
+		assert_eq(b.reasoning_effort, "low", id)
+	for id in ["deepseek", "zai"]:
+		var b: Dictionary = JSON.parse_string(OpenAICompat.build_request(TutorProviders.entry(id), "k", "m", "S", "U", SCHEMA, [], [], "low").body)
+		assert_false(b.has("reasoning_effort"), id)

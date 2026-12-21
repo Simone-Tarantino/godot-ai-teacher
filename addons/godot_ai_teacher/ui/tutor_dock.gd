@@ -11,7 +11,10 @@ extends VBoxContainer
 ## persona come segnali e il plugin chiama i metodi `show_*` a partire dai segnali
 ## del motore. Nessun pulsante copia o inserisce la soluzione: la si ricopia a mano.
 
-signal create_requested(text: String)
+## `effort`: "low", "medium" o "high" (TutorEffortPicker).
+signal create_requested(text: String, effort: String)
+## Annulla della riga d'attesa: il plugin ferma la richiesta in volo.
+signal cancel_requested()
 signal verify_requested()
 signal observed_requested()
 signal different_requested(description: String)
@@ -54,7 +57,9 @@ const FINISHED_MEANWHILE := " Il tutorial è completato."
 const EXPORTED := "Esportato «%s» in %s"
 ## Quanto resta a schermo un'esportazione riuscita; un errore resta.
 const EXPORTED_SECONDS := 12.0
-const BUSY := "Attendi la risposta…"
+const BUSY := TutorWaitRow.WAITING
+const CANCELLED := "Richiesta annullata."
+const EFFORT := "Effort: %s"
 const EXPLORE_TEXT := "Cos'è questo?"
 const RECORD_STOP_TEXT := "Ferma la registrazione"
 ## Pulsanti creati qui, per id.
@@ -114,7 +119,13 @@ var error_label := Label.new()
 ## L'esito di un'esportazione: a parte, perché *Riprova* riguarda il motore, e in una riga
 ## fissa sotto l'area che scorre: si vede sempre e non sposta ciò che si sta leggendo.
 var export_label := Label.new()
-var busy_label := Label.new()
+## L'attesa di una richiesta: il tempo trascorso e *Annulla*.
+var wait_row := TutorWaitRow.new()
+## La scritta della riga d'attesa (è wait_row.label).
+var busy_label: Label = wait_row.label
+var effort_picker := TutorEffortPicker.new()
+## «Effort: Alto» sopra il tutorial; nascosto se non ce n'è uno.
+var effort_label := Label.new()
 ## "Cos'è questo?": un pulsante a interruttore (icona del punto di domanda, premuto quando è attivo).
 var explore_switch := Button.new()
 ## Interruttore dell'evidenziazione del passo (barra in alto); disattivato se non c'è nulla da evidenziare.
@@ -209,10 +220,13 @@ func _init() -> void:
 	var create_box := VBoxContainer.new()
 	create_box.add_child(create_heading)
 	request_field.text_submitted.connect(func(_t: String) -> void: _on_create_pressed())
-	create_box.add_child(TutorStyle.field_row(request_field, [_button("create", _on_create_pressed)]))
+	create_box.add_child(TutorStyle.field_row(request_field, [effort_picker, _button("create", _on_create_pressed)]))
 	_content.add_child(create_box)
 	_content.add_child(HSeparator.new())
 
+	_wrap(effort_label)
+	effort_label.visible = false
+	_content.add_child(effort_label)
 	outline_box = TutorOutlineView.new(palette)
 	outline_title = outline_box.title
 	progress_label = outline_box.progress_label
@@ -226,9 +240,11 @@ func _init() -> void:
 	_content.add_child(card)
 	_content.add_child(review_card)
 
-	for w in [message_label, error_label, busy_label]:
+	for w in [message_label, error_label]:
 		_wrap(w)
 		_content.add_child(w)
+	_content.add_child(wait_row)
+	wait_row.cancel_pressed.connect(cancel_requested.emit)
 	_content.add_child(_button("retry", retry_requested.emit))
 	_build_dialogs()
 	_set_texts()
@@ -248,7 +264,8 @@ func _set_texts() -> void:
 	language_warning.text = TutorLang.t(LANGUAGE_WARNING)
 	create_heading.text = TutorLang.t(CREATE_HEADING)
 	request_field.placeholder_text = TutorLang.t(REQUEST_PLACEHOLDER)
-	busy_label.text = TutorLang.t(BUSY)
+	wait_row.retranslate()
+	effort_picker.retranslate()
 	replace_dialog.title = TutorLang.t("Nuovo tutorial")
 	replace_dialog.dialog_text = TutorLang.t(REPLACE_CONFIRM)
 	solution_dialog.title = TutorLang.t("Mostra soluzione")
@@ -269,7 +286,7 @@ func retranslate() -> void:
 	if tabs != null:
 		tabs.set_tab_title(tabs.get_tab_idx_from_control(self), name)
 	_set_texts()
-	for l in [message_label, error_label, export_label]:
+	for l in [message_label, error_label, export_label, effort_label]:
 		l.text = TutorLang.again(l.text)
 	export_label.tooltip_text = export_label.text
 	_apply_style()
@@ -313,7 +330,8 @@ func _apply_style() -> void:
 	for w in [version_warning, language_warning]:
 		w.add_theme_color_override("font_color", palette.warning)
 	error_label.add_theme_color_override("font_color", palette.error)
-	TutorStyle.label(busy_label, palette, "dim")
+	wait_row.apply_style(palette)
+	TutorStyle.label(effort_label, palette, "dim")
 	for id in TOOLBAR_ICONS:
 		TutorStyle.icon_button(_buttons[id], TOOLBAR_ICONS[id])
 	TutorStyle.icon_button(explore_switch, ["Help"], TutorLang.t(EXPLORE_TOOLTIP))
@@ -475,7 +493,10 @@ func set_busy(busy: bool) -> void:
 		_buttons.retry.visible = false
 	else:
 		_keep_feedback = false
-	busy_label.visible = busy
+	if busy:
+		wait_row.start(BUSY)
+	else:
+		wait_row.stop()
 	_refresh_undetailed()
 	_apply_busy()
 
@@ -495,6 +516,27 @@ func show_feedback(text: String, passed := false) -> void:
 
 func show_notice(text: String) -> void:
 	_set_message(message_label, text)
+
+
+## La richiesta è stata annullata. Con `retry` (c'era un tutorial da portare avanti) lo
+## dice con un messaggio normale, non d'errore, e offre *Riprova*; senza, non cambia nulla:
+## un errore già in vista resta.
+func show_cancelled(retry: bool) -> void:
+	if not retry:
+		return
+	_set_message(error_label, "")
+	_set_message(message_label, TutorLang.t(CANCELLED))
+	_buttons.retry.visible = true
+
+
+## L'effort del tutorial in corso ("low", "medium", "high"); vuoto: nessun tutorial.
+func show_effort(effort: String) -> void:
+	var label := ""
+	for level in TutorEffortPicker.LEVELS:
+		if level[1] == effort:
+			label = level[0]
+	effort_label.text = TutorLang.message(EFFORT, [TutorLang.t(label)])
+	effort_label.visible = label != ""
 
 
 func show_error(message: String) -> void:
@@ -693,7 +735,7 @@ func _on_create_pressed() -> void:
 func _emit_create() -> void:
 	var text := request_field.text.strip_edges()
 	if text != "":
-		create_requested.emit(text)
+		create_requested.emit(text, effort_picker.effort())
 
 
 func _on_different_pressed() -> void:
@@ -832,4 +874,4 @@ func _reset_view() -> void:
 	_set_message(error_label, "")
 	_set_export_message("")
 	_buttons.retry.visible = false
-	busy_label.visible = _busy
+	effort_label.visible = false

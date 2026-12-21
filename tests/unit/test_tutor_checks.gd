@@ -4,7 +4,8 @@ func _snap(root = null) -> Dictionary:
 		"main_screen": "2D", "selected": [], "game_ran": false}
 func _chk(type: String, o := {}) -> Dictionary:
 	var c := {"type": type, "node_type": "", "node_name": "", "parent_type": "",
-		"action": "", "property": "", "value": "", "path": ""}
+		"action": "", "property": "", "value": "", "path": "", "signal": "", "target_name": "",
+		"method": "", "group": "", "parent_name": "", "value_type": ""}
 	c.merge(o, true)
 	return c
 func _run(c, s, rp := func(_n, _p): return null) -> bool:
@@ -118,3 +119,105 @@ func test_input_map_named_in_english():
 	var r := TutorChecks.run(_chk("input_action_exists", {"action": "jump"}), _snap(), Callable())
 	assert_string_contains(r.message, "Input Map")
 	assert_false(r.message.contains("Mappa input"))
+
+
+func _tree2() -> Dictionary:
+	return {"name": "Main", "type": "Node2D", "script": "", "children": [
+		{"name": "Area", "type": "Area2D", "script": "", "groups": ["enemies"], "children": [],
+			"connections": [{"signal": "body_entered", "target": "Player", "method": "_on_area_body_entered"}]},
+		{"name": "Player", "type": "Node2D", "script": "res://player.gd", "children": [
+			{"name": "Main", "type": "Node2D", "script": "", "children": []}]}]}
+
+
+func _msg(c: Dictionary) -> String:
+	return TutorChecks.run(c, _snap(_tree2()), func(_n, _p): return null).message
+
+
+func test_signal_connected():
+	var base := {"node_name": "Area", "signal": "body_entered", "target_name": "Player"}
+	assert_true(_run(_chk("signal_connected", base), _snap(_tree2())))
+	var m := base.duplicate()
+	m["method"] = "_on_area_body_entered"
+	assert_true(_run(_chk("signal_connected", m), _snap(_tree2())))
+	m["method"] = "_other"
+	assert_false(_run(_chk("signal_connected", m), _snap(_tree2())))
+	assert_false(_run(_chk("signal_connected", {"node_name": "Area", "signal": "body_entered", "target_name": "Main"}), _snap(_tree2())))
+	assert_false(_run(_chk("signal_connected", {"node_name": "Area", "signal": "area_entered", "target_name": "Player"}), _snap(_tree2())))
+	var msg := _msg(_chk("signal_connected", {"node_name": "Ghost", "signal": "x", "target_name": "Player"}))
+	assert_string_contains(msg, "Ghost")
+
+
+func test_node_in_group():
+	assert_true(_run(_chk("node_in_group", {"node_name": "Area", "group": "enemies"}), _snap(_tree2())))
+	assert_false(_run(_chk("node_in_group", {"node_name": "Area", "group": "players"}), _snap(_tree2())))
+	assert_false(_run(_chk("node_in_group", {"node_name": "Ghost", "group": "enemies"}), _snap(_tree2())))
+	assert_string_contains(_msg(_chk("node_in_group", {"node_name": "Ghost", "group": "enemies"})), "Ghost")
+
+
+func test_node_child_of():
+	assert_true(_run(_chk("node_child_of", {"node_name": "Area", "parent_name": "Main"}), _snap(_tree2())))
+	assert_false(_run(_chk("node_child_of", {"node_name": "Player", "parent_name": "Area"}), _snap(_tree2())))
+	assert_true(_run(_chk("node_child_of", {"node_name": "Main", "parent_name": "Player"}), _snap(_tree2())))
+	assert_false(_run(_chk("node_child_of", {"node_name": "Player", "parent_name": "Player"}), _snap(_tree2())))
+	assert_string_contains(_msg(_chk("node_child_of", {"node_name": "Ghost", "parent_name": "Main"})), "Ghost")
+
+
+func test_property_set():
+	var shape := func(_n, _p): return RectangleShape2D.new()
+	var base := {"node_name": "Area", "property": "shape"}
+	assert_true(_run(_chk("property_set", base), _snap(_tree2()), shape))
+	var t := base.duplicate()
+	t["value_type"] = "Shape2D"
+	assert_true(_run(_chk("property_set", t), _snap(_tree2()), shape))
+	t["value_type"] = "CircleShape2D"
+	assert_false(_run(_chk("property_set", t), _snap(_tree2()), shape))
+	assert_false(_run(_chk("property_set", base), _snap(_tree2()), func(_n, _p): return null))
+	var n := {"node_name": "Player", "property": "speed", "value_type": "int"}
+	assert_true(_run(_chk("property_set", n), _snap(_tree2()), func(_n, _p): return 300))
+	n["value_type"] = "float"
+	assert_false(_run(_chk("property_set", n), _snap(_tree2()), func(_n, _p): return 300))
+	assert_false(_run(_chk("property_set", base), _snap(_tree2()), Callable()))
+	assert_eq(TutorChecks.run(_chk("property_set", base), _snap(_tree2()), Callable()).passed, false)
+
+
+func test_property_set_non_object_without_value_type_fails_safe():
+	# A value-type property is never null: without value_type the check could not tell "set" from default.
+	var n := {"node_name": "Player", "property": "speed"}
+	var r := TutorChecks.run(_chk("property_set", n), _snap(_tree2()), func(_n, _p): return 300)
+	assert_false(r.passed)
+	assert_eq(r.message, TutorChecks.MSG_INVALID_CHECK)
+
+
+func test_property_set_missing_node_message():
+	var c := _chk("property_set", {"node_name": "Ghost", "property": "shape"})
+	assert_eq(_msg(c), "Nella scena non c'è nessun nodo chiamato «Ghost».")
+	var c2 := _chk("property_set", {"node_name": "Area", "property": "shape"})
+	assert_string_contains(_msg(c2), "non è ancora impostata")
+
+func test_defines_method():
+	assert_true(TutorChecks.defines_method("func _ready():", "_ready"))
+	assert_true(TutorChecks.defines_method("static func make() -> X:", "make"))
+	assert_true(TutorChecks.defines_method("extends Node\n\tfunc _process(delta):\n\tpass", "_process"))
+	assert_false(TutorChecks.defines_method("# func _ready():", "_ready"))
+	assert_false(TutorChecks.defines_method("func _ready_extra():", "_ready"))
+	assert_false(TutorChecks.defines_method("var func_ready", "_ready"))
+	assert_false(TutorChecks.defines_method("func _ready():", "_re(ady"))
+
+func test_code_precheck():
+	var c := {"type": "ai_code", "node_name": "Player", "method": "_physics_process"}
+	var has := func(_n): return "func _physics_process(delta):\n\tpass"
+	assert_true(TutorChecks.code_precheck(c, has).passed)
+	var lacks := func(_n): return "func _ready():\n\tpass"
+	var r := TutorChecks.code_precheck(c, lacks)
+	assert_false(r.passed)
+	assert_eq(r.message, "Nello script di Player non trovo la funzione _physics_process: scrivila e salva lo script, poi premi Verifica.")
+	r = TutorChecks.code_precheck(c, func(_n): return null)
+	assert_false(r.passed)
+	assert_eq(r.message, "Non trovo lo script di Player: allegalo e salvalo, poi premi Verifica.")
+	var called := [0]
+	var spy := func(_n):
+		called[0] += 1
+		return null
+	assert_true(TutorChecks.code_precheck({"type": "ai_code", "node_name": "", "method": ""}, spy).passed)
+	assert_true(TutorChecks.code_precheck({"type": "ai_code"}, spy).passed)
+	assert_eq(called[0], 0)

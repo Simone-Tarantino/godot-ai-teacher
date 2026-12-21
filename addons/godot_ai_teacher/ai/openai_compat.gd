@@ -15,9 +15,9 @@ const OVERLOAD_REASONS := ["insufficient_system_resource"]
 ## `provider`: an entry of TutorProviders with kind "openai_compat". `images` ({"media_type", "data"}
 ## in base64) go before the text as `image_url` parts with a data URL; without images the user content
 ## stays a plain string. `history`: the earlier turns of a chat (see ClaudeClient.build_request), between
-## the system message and the new user message.
+## the system message and the new user message. `effort` goes in the provider's effort parameter, if it has one.
 static func build_request(provider: Dictionary, api_key: String, model: String, system: String, user: String,
-		schema: Dictionary, images: Array = [], history: Array = []) -> Dictionary:
+		schema: Dictionary, images: Array = [], history: Array = [], effort := "medium") -> Dictionary:
 	var headers := PackedStringArray([
 		"Content-Type: application/json",
 		"Authorization: Bearer " + api_key,
@@ -35,6 +35,9 @@ static func build_request(provider: Dictionary, api_key: String, model: String, 
 		"response_format": format,
 	}
 	body[str(provider.get("max_tokens_param", "max_tokens"))] = int(provider.get("max_tokens", 16000))
+	var effort_param := str(provider.get("effort", ""))
+	if not effort_param.is_empty():
+		body[effort_param] = TutorProviders.normalize_effort(effort)
 	return {"url": str(provider.url), "headers": headers, "body": JSON.stringify(body)}
 
 

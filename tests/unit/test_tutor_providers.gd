@@ -69,3 +69,13 @@ func test_settings_defaults_outside_the_editor():
 		assert_false(TutorSettings.consent_of(id), id)
 	TutorSettings.set_provider("openai")
 	assert_eq(TutorSettings.provider(), "anthropic")
+
+
+func test_effort_params():
+	assert_eq(TutorProviders.EFFORTS, ["low", "medium", "high"])
+	assert_eq(TutorProviders.effort_param("anthropic"), "output_config.effort")
+	assert_eq(TutorProviders.effort_param("openai"), "reasoning_effort")
+	assert_eq(TutorProviders.effort_param("gemini"), "reasoning_effort")
+	assert_eq(TutorProviders.effort_param("deepseek"), "")
+	assert_eq(TutorProviders.effort_param("zai"), "")
+	assert_true(TutorProviders.supports_effort("openai")); assert_false(TutorProviders.supports_effort("zai"))

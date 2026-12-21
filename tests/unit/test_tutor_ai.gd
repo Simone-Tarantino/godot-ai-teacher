@@ -1,7 +1,8 @@
 extends GutTest
 class FakeClient:
 	var queue := []; var calls := []; var forgotten := []
-	func ask(system, user, schema, use_cache := true): calls.append({"system": system, "user": user, "use_cache": use_cache}); return queue.pop_front()
+	func ask(system, user, schema, use_cache := true, _images := [], _history := [], effort := "medium", _handle = null):
+		calls.append({"system": system, "user": user, "use_cache": use_cache, "effort": effort}); return queue.pop_front()
 	func forget(key): forgotten.append(key)
 func _good_step() -> Dictionary:  # come _step() del Task 2
 	return {"explanation": "x", "instructions": ["Clicca +."], "kind": "action", "highlights": [{"target": "scene_dock.add_node_button", "arg": "", "text": "t"}],
@@ -47,7 +48,7 @@ class SchemaClient:
 	var reply: Dictionary
 	var schemas := []
 	var systems := []
-	func ask(system, _user, schema, _use_cache := true):
+	func ask(system, _user, schema, _use_cache := true, _images := [], _history := [], _effort := "medium", _handle = null):
 		systems.append(system); schemas.append(schema); return reply
 
 
@@ -321,7 +322,7 @@ func test_real_client_rejected_step_is_asked_again_next_time():
 	var client := ClaudeClient.new()
 	add_child_autofree(client)
 	client.settings_reader = func(): return {"api_key": "k", "model": "claude-opus-5-5", "consent": true}
-	client.transport = func(req: Dictionary) -> Array:
+	client.transport = func(req: Dictionary, _handle = null) -> Array:
 		sent.append(req)
 		var body := JSON.stringify({"stop_reason": "end_turn", "content": [{"type": "text", "text": JSON.stringify(replies.pop_front())}]})
 		return [HTTPRequest.RESULT_SUCCESS, 200, body]
@@ -427,7 +428,7 @@ func _regen_client(sent: Array, replies: Array, path: String) -> ClaudeClient:
 	var client := ClaudeClient.new()
 	add_child_autofree(client)
 	client.settings_reader = func(): return {"api_key": "k", "model": "claude-opus-5-5", "consent": true}
-	client.transport = func(req: Dictionary) -> Array:
+	client.transport = func(req: Dictionary, _handle = null) -> Array:
 		sent.append(req)
 		if replies.is_empty():
 			return [HTTPRequest.RESULT_CANT_CONNECT, 0, ""]
@@ -518,7 +519,8 @@ func test_catalog_description_override_is_kept_per_id_and_level_and_cleared_with
 	assert_eq(ai.explanation_override(id), _ex("Il pulsante + aggiunge un nodo, detto meglio."))
 	assert_eq(ai.explanation_override("scene_dock"), {})
 	var key := TutorAI.explain_override_key(id, TutorSettings.level())
-	assert_eq(key, ("explain-override|%s|%s|%d" % [id, TutorSettings.level(), ClaudeClient.CACHE_VERSION]).sha256_text())
+	# Frozen at version 1: saved overrides must survive CACHE_VERSION bumps.
+	assert_eq(key, ("explain-override|%s|%s|%d" % [id, TutorSettings.level(), 1]).sha256_text())
 	assert_ne(key, TutorAI.explain_override_key(id, "programmer" if TutorSettings.level() != "programmer" else "beginner"))
 	client.cache.clear()
 	assert_eq(ai.explanation_override(id), {}, "Svuota la cache restores the built-in description")
@@ -602,3 +604,170 @@ func test_feedback_with_too_many_bullets_is_retried():
 func test_system_prompt_names_the_running_godot_version():
 	var v := Engine.get_version_info()
 	assert_string_contains(TutorPrompts.system_prompt("beginner"), "Godot %d.%d:" % [v.major, v.minor])
+
+
+# --- Effort, cancel, attempt_started ---
+
+class SlowClient:
+	var queue := []; var calls := []; var cancelled_handles := []; var key_args := []
+	func ask(_system, user, _schema, use_cache := true, _images := [], _history := [], effort := "medium", handle = null):
+		calls.append({"user": user, "use_cache": use_cache, "effort": effort, "handle": handle})
+		await Engine.get_main_loop().process_frame
+		if handle != null and handle.cancelled:
+			return {"ok": false, "data": {}, "error": "Richiesta annullata.", "cancelled": true}
+		return queue.pop_front()
+	func cancel(handle):
+		cancelled_handles.append(handle)
+		handle.cancelled = true
+	func key_for(_s, _u, _sc, effort := "medium"):
+		key_args.append(effort); return "k"
+	func remember(_k, _d): pass
+
+
+func test_effort_reaches_the_client_for_each_family():
+	var c := SlowClient.new()
+	var ai := TutorAI.new(c)
+	c.queue = [{"ok": true, "data": _outline_data(), "error": ""}]
+	await ai.outline("req", {}, "low")
+	c.queue = [{"ok": true, "data": _good_step(), "error": ""}]
+	await ai.step_detail(_outline_data(), "s1", {}, {}, "high")
+	c.queue = [{"ok": false, "data": {}, "error": "E"}]
+	await ai.question("q", {}, {}, [], [], "low")
+	await ai.explain({}, false, "high")
+	assert_eq(c.calls.map(func(x): return x.effort), ["low", "high", "low", "high"])
+	assert_not_null(c.calls[0].handle)
+
+
+func test_default_effort_is_medium():
+	var c := SlowClient.new()
+	c.queue = [{"ok": false, "data": {}, "error": "E"}]
+	await TutorAI.new(c).hint(_good_step(), 1, {})
+	assert_eq(c.calls[0].effort, "medium")
+
+
+func test_retry_uses_the_same_effort_and_announces_attempts_1_2():
+	var bad := _good_step(); bad.check.type = "bogus"
+	var c := SlowClient.new()
+	c.queue = [{"ok": true, "data": bad, "error": ""}, {"ok": true, "data": _good_step(), "error": ""}]
+	var ai := TutorAI.new(c)
+	var seen := []
+	ai.attempt_started.connect(func(n: int) -> void: seen.append(n))
+	var r = await ai.step_detail({}, "s1", {}, {}, "high")
+	assert_true(r.ok)
+	assert_eq(c.calls.map(func(x): return x.effort), ["high", "high"])
+	assert_eq(seen, [1, 2])
+
+
+func test_valid_first_answer_announces_only_attempt_1():
+	var c := SlowClient.new()
+	c.queue = [{"ok": true, "data": _good_step(), "error": ""}]
+	var ai := TutorAI.new(c)
+	var seen := []
+	ai.attempt_started.connect(func(n: int) -> void: seen.append(n))
+	await ai.step_detail({}, "s1", {}, {})
+	assert_eq(seen, [1])
+
+
+func test_client_second_send_is_announced_once_even_with_a_validation_retry():
+	var bad := _good_step(); bad.check.type = "bogus"
+	var c := SlowClient.new()
+	c.queue = [{"ok": true, "data": bad, "error": ""}, {"ok": true, "data": _good_step(), "error": ""}]
+	var ai := TutorAI.new(c)
+	var seen := []
+	ai.attempt_started.connect(func(n: int) -> void: seen.append(n))
+	var run := func() -> void: await ai.step_detail({}, "s1", {}, {})
+	run.call()
+	await get_tree().process_frame
+	c.calls[0].handle.attempt_started.emit(2)  # the client's own second send
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_eq(seen, [1, 2])
+
+
+func test_cancel_returns_cancelled_without_a_second_ask():
+	var c := SlowClient.new()
+	c.queue = [{"ok": true, "data": _good_step(), "error": ""}]
+	var ai := TutorAI.new(c)
+	var pending := [{}]
+	var run := func() -> void: pending[0] = await ai.step_detail({}, "s1", {}, {})
+	run.call()
+	ai.cancel()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_true(pending[0].get("cancelled", false))
+	assert_eq(c.calls.size(), 1)
+
+
+func test_cancel_without_a_request_is_a_noop_and_does_not_poison_the_next_call():
+	var c := SlowClient.new()
+	var ai := TutorAI.new(c)
+	ai.cancel()
+	c.queue = [{"ok": true, "data": _good_step(), "error": ""}]
+	var r = await ai.step_detail({}, "s1", {}, {})
+	assert_true(r.ok)
+	assert_true(c.cancelled_handles.is_empty())
+
+
+func test_cancel_of_one_instance_leaves_the_other_untouched():
+	var c := SlowClient.new()
+	c.queue = [{"ok": true, "data": _good_step(), "error": ""}]
+	var a := TutorAI.new(c)
+	var b := TutorAI.new(c)
+	var res := [{}, {}]
+	var run_a := func() -> void: res[0] = await a.step_detail({}, "s1", {}, {})
+	var run_b := func() -> void: res[1] = await b.step_detail({}, "s1", {}, {})
+	run_a.call()
+	run_b.call()
+	a.cancel()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_true(res[0].get("cancelled", false))
+	assert_true(res[1].ok, "the other instance's request still completes")
+	assert_eq(c.cancelled_handles.size(), 1)
+	assert_same(c.cancelled_handles[0], c.calls[0].handle)
+
+
+func test_remembered_key_uses_the_effort_of_the_explanation():
+	var c := SlowClient.new()
+	var good := {"title": "T", "summary": "s", "points": ["a", "b"], "try_it": "x"}
+	c.queue = [{"ok": true, "data": good, "error": ""}]
+	var r = await TutorAI.new(c).regenerate_explanation({"label": "x"}, true, "prev", "meglio", "high")
+	assert_true(r.ok)
+	assert_eq(c.key_args, ["high"])
+
+
+class DeafClient:
+	var queue := []; var asks := 0
+	func ask(_system, _user, _schema, _use_cache := true, _images := [], _history := [], _effort := "medium", _handle = null):
+		asks += 1
+		await Engine.get_main_loop().process_frame
+		return queue.pop_front()
+	func cancel(_h): pass
+
+
+func test_cancel_during_first_call_stops_the_retry_path():
+	var bad := _good_step(); bad.check.type = "bogus"
+	var c := DeafClient.new()
+	c.queue = [{"ok": true, "data": bad, "error": ""}, {"ok": true, "data": _good_step(), "error": ""}]
+	var ai := TutorAI.new(c)
+	var pending := [{}]
+	var run := func() -> void: pending[0] = await ai.step_detail({}, "s1", {}, {})
+	run.call()
+	ai.cancel()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_true(pending[0].get("cancelled", false))
+	assert_eq(c.asks, 1, "no second ask after the cancel")
+
+
+func test_cancel_from_attempt_started_1_is_honoured():
+	var c := DeafClient.new()
+	c.queue = [{"ok": true, "data": _good_step(), "error": ""}]
+	var ai := TutorAI.new(c)
+	var cancel_on_first := func(n: int) -> void:
+		if n == 1: ai.cancel()
+	ai.attempt_started.connect(cancel_on_first)
+	var r = await ai.step_detail({}, "s1", {}, {})
+	ai.attempt_started.disconnect(cancel_on_first)  # The lambda captures ai: a cycle otherwise.
+	assert_true(r.get("cancelled", false))
+	assert_eq(c.asks, 0)

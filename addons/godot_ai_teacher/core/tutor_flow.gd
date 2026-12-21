@@ -37,7 +37,7 @@ var _pending_refused := Callable()
 
 
 ## engine: TutorialEngine o simile (busy, state, start, resume, verify, tick).
-## dock: oggetto con show_notice(text) e show_outline(state).
+## dock: oggetto con show_notice(text), show_outline(state) e show_effort(effort).
 ## read_settings() -> {"api_key", "consent"}; write_consent(bool);
 ## open_consent() e open_settings() aprono le finestre, che rispondono con
 ## consent_answered / settings_saved / settings_canceled;
@@ -53,8 +53,8 @@ func setup(engine, dock, read_settings: Callable, write_consent: Callable, open_
 	_load_saved = load_saved
 
 
-func create(text: String) -> void:
-	await _gate(_engine.start.bind(text), true)
+func create(text: String, effort := "medium") -> void:
+	await _gate(_engine.start.bind(text, effort), true)
 
 
 func request(intent: Callable) -> void:
@@ -100,6 +100,7 @@ func resume() -> void:
 	_last_intent = _engine.resume
 	_last_was_start = false
 	_dock.show_outline(saved)
+	_dock.show_effort(saved.effort)
 	_dock.show_notice(TutorLang.t(MSG_RESUME_WAITING))
 
 

@@ -20,7 +20,7 @@ const NOT_TEXT := ["EditorDock", "api key", "arg ", "in dialog", " id=\"%s\"", "
 	"title must be a string", "step %d needs string title and learn", "code must be an object"]
 ## Come iniziano altri letterali tecnici: HTML, BBCode, intestazioni HTTP, stampe del doctor, riquadri dell'editor.
 const NOT_TEXT_PREFIXES := ["<", "\nbody {", "[b]— ", "[color=", "[url=", "[doctor]", "content-type:", "Content-Type:",
-	"Authorization:", "x-api-key:", "anthropic-", "DockSlot"]
+	"(?m)^", "Authorization:", "x-api-key:", "anthropic-", "DockSlot"]
 ## File con testi solo per il modello (istruzioni ed errori di convalida): lì contano solo
 ## `t`, `message`, `count` e i segnaposto `⟦...⟧`. target_catalog ha solo classi e icone di Godot.
 const MODEL_FILES := ["ai/tutor_prompts.gd", "ai/step_schema.gd", "core/step_schema.gd", "core/tutor_lang.gd",
@@ -376,7 +376,7 @@ func _client(sent: Array, answers: Array, path: String) -> ClaudeClient:
 	c.settings_reader = func() -> Dictionary: return {"api_key": "k", "model": "claude-opus-5-5", "consent": true}
 	c.cache = ResponseCache.new(path)
 	c.cache.clear()
-	c.transport = func(req: Dictionary) -> Array:
+	c.transport = func(req: Dictionary, _handle = null) -> Array:
 		sent.append(req)
 		await get_tree().process_frame
 		return [HTTPRequest.RESULT_SUCCESS, 200, JSON.stringify({"stop_reason": "end_turn",
@@ -446,5 +446,5 @@ func test_client_errors_in_english():
 	assert_eq((await ai.explain({}, false)).error, "The API key is missing. Add it in Settings, in the Teacher dock.")
 	client.settings_reader = func() -> Dictionary: return {"api_key": "k", "model": "claude-opus-5-5", "consent": true}
 	for pair in [[401, "The API key is invalid or lacks permissions."], [429, "Too many requests or no credit left. Try again shortly."]]:
-		client.transport = func(_r: Dictionary) -> Array: return [HTTPRequest.RESULT_SUCCESS, pair[0], "{}"]
+		client.transport = func(_r: Dictionary, _handle = null) -> Array: return [HTTPRequest.RESULT_SUCCESS, pair[0], "{}"]
 		assert_eq((await ai.explain({}, false)).error, pair[1])

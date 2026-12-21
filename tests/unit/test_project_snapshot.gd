@@ -67,6 +67,35 @@ func test_node_to_dict_shape_and_ownership():
 	root.free()
 
 
+func test_node_to_dict_lists_persistent_groups_and_connections():
+	var root := Node2D.new()
+	root.name = "Main"
+	var area := Area2D.new()
+	area.name = "Area"
+	root.add_child(area)
+	area.owner = root
+	var player := Node2D.new()
+	player.name = "Player"
+	var scr := GDScript.new()
+	scr.source_code = "extends Node2D\nfunc _on_area_body_entered(_b): pass\nfunc _other(_b): pass\n"
+	scr.reload()
+	player.set_script(scr)
+	root.add_child(player)
+	player.owner = root
+	area.add_to_group("enemies", true)
+	area.add_to_group("_internal", true)
+	area.body_entered.connect(Callable(player, "_on_area_body_entered"), CONNECT_PERSIST)
+	area.body_exited.connect(Callable(player, "_other"))
+	var d := ProjectSnapshot.node_to_dict(root, root)
+	var area_dict: Dictionary = d.children[0]
+	var player_dict: Dictionary = d.children[1]
+	assert_eq(area_dict.groups, ["enemies"])
+	assert_eq(area_dict.connections, [{"signal": "body_entered", "target": "Player", "method": "_on_area_body_entered"}])
+	assert_false(player_dict.has("groups"))
+	assert_false(player_dict.has("connections"))
+	root.free()
+
+
 func test_light_outside_editor_is_valid():
 	var s := ProjectSnapshot.new()
 	var l := s.light()

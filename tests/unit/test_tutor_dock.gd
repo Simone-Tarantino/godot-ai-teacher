@@ -77,7 +77,7 @@ func test_warnings_shown_only_when_needed() -> void:
 func test_create_emits_request_text() -> void:
 	dock.request_field.text = "  un personaggio 2D che muovo con le frecce "
 	_press("create")
-	assert_signal_emitted_with_parameters(dock, "create_requested", ["un personaggio 2D che muovo con le frecce"])
+	assert_signal_emitted_with_parameters(dock, "create_requested", ["un personaggio 2D che muovo con le frecce", "medium"])
 
 
 func test_create_with_empty_text_does_nothing() -> void:
@@ -96,7 +96,7 @@ func test_create_with_tutorial_in_progress_asks_confirmation() -> void:
 	assert_signal_not_emitted(dock, "create_requested")
 	_press("create")
 	dock.replace_dialog.confirmed.emit()
-	assert_signal_emitted_with_parameters(dock, "create_requested", ["altro"])
+	assert_signal_emitted_with_parameters(dock, "create_requested", ["altro", "medium"])
 
 
 func test_create_after_finished_needs_no_confirmation() -> void:
@@ -104,7 +104,7 @@ func test_create_after_finished_needs_no_confirmation() -> void:
 	dock.show_finished()
 	dock.request_field.text = "altro"
 	_press("create")
-	assert_signal_emitted_with_parameters(dock, "create_requested", ["altro"])
+	assert_signal_emitted_with_parameters(dock, "create_requested", ["altro", "medium"])
 
 
 # --- Outline ---
@@ -241,7 +241,7 @@ func test_outline_null_returns_to_empty_state() -> void:
 	assert_false(dock.explanation.is_visible_in_tree())
 	dock.request_field.text = "nuovo"
 	_press("create")
-	assert_signal_emitted_with_parameters(dock, "create_requested", ["nuovo"])
+	assert_signal_emitted_with_parameters(dock, "create_requested", ["nuovo", "medium"])
 
 
 # --- Step buttons per kind ---
@@ -390,11 +390,11 @@ func test_outline_with_undetailed_current_step_shows_retry() -> void:
 func test_buttons_disabled_while_busy() -> void:
 	dock.show_step(_step("code"))
 	dock.set_busy(true)
-	assert_true(dock.busy_label.is_visible_in_tree())
+	assert_true(dock.wait_row.is_visible_in_tree())
 	for id in ["verify", "different", "skip", "hint", "solution", "create", "retry", "detail_retry"]:
 		assert_true(dock.get_button(id).disabled, id + " disabled while busy")
 	dock.set_busy(false)
-	assert_false(dock.busy_label.is_visible_in_tree())
+	assert_false(dock.wait_row.is_visible_in_tree())
 	for id in ["verify", "different", "skip", "hint", "solution", "create"]:
 		assert_false(dock.get_button(id).disabled, id + " enabled when idle")
 
@@ -782,7 +782,7 @@ func test_enter_in_request_field_while_busy_does_nothing() -> void:
 	assert_signal_not_emitted(dock, "create_requested")
 	dock.set_busy(false)
 	dock.request_field.text_submitted.emit("personaggio")
-	assert_signal_emitted_with_parameters(dock, "create_requested", ["personaggio"])
+	assert_signal_emitted_with_parameters(dock, "create_requested", ["personaggio", "medium"])
 
 
 func test_step_change_closes_stale_different_dialog() -> void:
@@ -1241,3 +1241,62 @@ func test_settings_and_consent_open_above_the_focused_window() -> void:
 		assert_true(d.transient, d.get_class())
 		assert_true(d.transient_to_focused, "opened from the ask window, it goes above it")
 		d.free()
+
+
+# --- Effort, attesa e annullamento ---
+
+
+func after_each() -> void:
+	TutorEffortPicker._last = "medium"
+
+
+func test_create_carries_the_chosen_effort() -> void:
+	dock.effort_picker.select(0)
+	dock.effort_picker.item_selected.emit(0)
+	dock.request_field.text = "un tutorial"
+	_press("create")
+	assert_signal_emitted_with_parameters(dock, "create_requested", ["un tutorial", "low"])
+
+
+func test_waiting_row_shows_seconds_and_cancel() -> void:
+	dock.set_busy(true)
+	assert_true(dock.wait_row.cancel_button.is_visible_in_tree())
+	dock.wait_row._tick()
+	assert_eq(dock.busy_label.text, "Attendi la risposta… 1 s")
+	dock.wait_row.cancel_button.pressed.emit()
+	assert_signal_emitted(dock, "cancel_requested")
+
+
+func test_show_cancelled_with_retry_shows_a_plain_message_and_retry() -> void:
+	dock.show_cancelled(true)
+	assert_eq(dock.message_label.text, "Richiesta annullata.")
+	assert_true(dock.message_label.is_visible_in_tree())
+	assert_false(dock.error_label.visible)
+	assert_true(dock.get_button("retry").is_visible_in_tree())
+
+
+func test_show_cancelled_without_retry_shows_nothing_and_keeps_an_error() -> void:
+	dock.show_error("Qualcosa è andato storto")
+	dock.show_cancelled(false)
+	assert_false(dock.message_label.visible)
+	assert_eq(dock.error_label.text, "Qualcosa è andato storto")
+	assert_true(dock.error_label.is_visible_in_tree())
+
+
+func test_a_cancelled_creation_keeps_the_request_text() -> void:
+	dock.request_field.text = "un tutorial"
+	_press("create")
+	dock.set_busy(true)
+	dock.set_busy(false)
+	dock.show_cancelled(false)
+	assert_eq(dock.request_field.text, "un tutorial")
+
+
+func test_effort_header_follows_the_tutorial() -> void:
+	assert_false(dock.effort_label.visible)
+	dock.show_outline(_state(["pending"], 0))
+	dock.show_effort("high")
+	assert_eq(dock.effort_label.text, "Effort: Alto")
+	assert_true(dock.effort_label.visible)
+	dock.show_outline(null)
+	assert_false(dock.effort_label.visible)

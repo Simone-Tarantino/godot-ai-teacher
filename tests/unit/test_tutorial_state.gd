@@ -166,3 +166,15 @@ func test_clear_removes_the_temp_too():
 	ProgressStore.clear(P)
 	assert_false(FileAccess.file_exists(P))
 	assert_false(FileAccess.file_exists(P + ".tmp"))
+
+
+func test_effort_round_trips_and_defaults_to_medium():
+	var st := TutorialState.from_outline("r", {"title": "t", "steps": []}, "high")
+	assert_eq(st.effort, "high")
+	assert_eq(TutorialState.from_dict(st.to_dict()).effort, "high")
+	var d := st.to_dict()
+	d.erase("effort")
+	assert_eq(TutorialState.from_dict(d).effort, "medium")
+	d["effort"] = "max"
+	assert_eq(TutorialState.from_dict(d).effort, "medium")
+	assert_eq(TutorialState.from_outline("r", {"steps": []}, "max").effort, "medium")

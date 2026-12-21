@@ -149,6 +149,24 @@ spesso: se un modello suggerito non esiste più, scrivine un altro nel campo
 | Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` | `gemini-3.8-flash`, `gemini-4-hydrogen`, `gemini-3.1-pro-preview` | `json_schema` (strict) | `max_tokens` 32000 |
 | Z.ai | `https://api.z.ai/api/paas/v4/chat/completions` | `glm-5.4`, `glm-5.3`, `glm-5.3-flash` | `json_object` + schema nel prompt | `max_tokens` 32000 |
 
+**Effort per richiesta.** Il livello scelto (*Basso*, *Medio*, *Alto*) va al
+fornitore in questi parametri:
+
+| Fornitore | Parametro dell'effort |
+|---|---|
+| Anthropic | `output_config.effort` |
+| OpenAI | `reasoning_effort` |
+| Google Gemini | `reasoning_effort` |
+| DeepSeek | nessuno: il menu *Effort* resta visibile ma disattivato, con il tooltip «Questo fornitore non permette di scegliere l'effort.» |
+| Z.ai | nessuno: come DeepSeek |
+
+Il valore scelto viene comunque salvato nel tutorial: se poi cambi fornitore,
+vale. Se scrivi a mano il nome di un modello che rifiuta il parametro (risposta
+HTTP 400), il plugin rifà la richiesta una volta senza l'effort, in silenzio.
+Il parametro `reasoning_effort` di OpenAI e Gemini va ancora provato con chiavi
+vere (vedi `docs/manual-test.md`). Una richiesta annullata con *Annulla* può essere
+addebitata comunque dal fornitore.
+
 Note e verifiche:
 
 - **OpenAI**: `max_tokens` è deprecato e non è accettato dai modelli di
@@ -218,7 +236,8 @@ sono tutte le richieste che il plugin fa:
 - **Creare il tutorial, preparare un passo, rivedere la scaletta.** La tua richiesta
   (solo alla creazione), poi la scaletta (titolo, e di ogni passo titolo e cosa si
   impara) e lo stato di ogni passo, più una *fotografia leggera* del progetto: la scena
-  aperta (il percorso e l'albero, con nome, tipo e script di ogni nodo), le azioni di
+  aperta (il percorso e l'albero, con nome, tipo, script, gruppi e collegamenti dei
+  segnali di ogni nodo), le azioni di
   input che hai definito (non quelle `ui_*`; solo il nome e quanti tasti hanno), l'elenco
   dei percorsi di tutti i file del progetto, l'area di lavoro attiva, i nodi selezionati
   e se hai già avviato il gioco. Di quei file non viene inviato il contenuto. Queste
@@ -338,6 +357,13 @@ pagata due volte:
   passo saltato o fatto diversamente e la riformulazione di un passo. Nemmeno gli
   errori, i rifiuti e le risposte non valide restano in cache: dopo uno di questi
   *Riprova* chiede di nuovo al modello.
+
+**L'effort fa parte della chiave.** La stessa domanda fatta con *Basso* e con
+*Alto* ha due risposte distinte: una risposta data con *Basso* non viene mai
+servita a chi ha scelto *Alto*. Con l'effort la chiave è cambiata (versione 2
+della cache): **le risposte salvate prima di questo aggiornamento non vengono
+più riusate** e restano nel file finché non vengono tolte dal limite o con
+*Svuota la cache*.
 
 La cache è **condivisa tra fornitori e modelli**: la chiave con cui una
 risposta viene ritrovata non contiene né l'uno né l'altro. Una risposta avuta
@@ -476,6 +502,17 @@ TUTOR», titolo, una frase, alcuni punti e «Prova:» in un riquadro unico con i
 bordo d'accento). Non cambia il tutorial e non fa il lavoro al posto tuo: se
 chiedi il codice di un passo ti rimanda a *Suggerimento* e *Mostra soluzione*.
 
+**Effort e Annulla.** Accanto a *Chiedi* c'è il menu *Effort* (*Basso*,
+*Medio*, *Alto*): vale per il messaggio che invii. Parte da *Medio* a ogni
+avvio dell'editor e ricorda l'ultima scelta solo per la sessione. Mentre il
+tutor pensa, la finestra mostra «Attendi la risposta… 23 s» (anche «·
+secondo tentativo») e *Annulla*: il messaggio non entra nella conversazione e
+testo e allegati tornano nel campo, pronti per essere reinviati. Lo stesso per
+la compattazione, che usa sempre *Basso*; se la annulli la chat resta com'era.
+Il fornitore può addebitare comunque una richiesta annullata. In «Cos'è
+questo?» non c'è il menu: la spiegazione breve usa *Basso*, *Approfondisci*
+*Alto*; il fumetto mostra il tempo trascorso ma non *Annulla* (basta chiuderlo).
+
 **Le chat.** Nell'intestazione della finestra, dopo il titolo della chat in
 corso (preso dalla prima risposta, «Nuova chat» finché non c'è), ci sono:
 *Compatta* (una parola: nessuna icona lo dice chiaramente), *Nuova chat*
@@ -609,12 +646,29 @@ arrivati.
    - **`action`**: un'azione sull'editor (creare un nodo, collegare uno
      script, definire un'azione di input...). Il plugin lo controlla da solo,
      circa ogni secondo, e quando è fatto il passo si chiude (✓) e arriva il
-     successivo. *Verifica* serve per controllare subito.
+     successivo. *Verifica* serve per controllare subito. Le verifiche
+     guardano la scena aperta, senza chiamare il modello: oltre a nodo
+     presente, script allegato, azione di input, proprietà con un valore
+     preciso, file, scena salvata e gioco avviato, il plugin sa controllare che
+     **un segnale sia collegato** a un metodo di un altro nodo (dal pannello
+     *Node* o con `CONNECT_PERSIST`), che **un nodo sia in un gruppo**, che
+     **un nodo sia figlio diretto di un altro** e che **una proprietà sia
+     impostata** (per esempio una *Shape* o una *Texture* scelta
+     nell'*Inspector*, facoltativamente di un certo tipo). Se non riesce, dice
+     cosa manca, per esempio «Il segnale body_entered di «Area2D» non è
+     collegato a «Player».». I gruppi e i collegamenti sono quelli salvati con la
+     scena: un gruppo o un collegamento fatto da codice solo a runtime non
+     conta.
    - **`code`**: scrivi tu uno script. Il passo dice cosa deve fare il codice,
      in quale script e quali funzioni o concetti servono, senza il codice.
      Quando hai finito e salvato, premi *Verifica*: il modello legge lo script e
      dice se raggiunge lo scopo; se no, spiega cosa non va senza darti la
-     soluzione.
+     soluzione. Se il passo chiede una funzione con un nome preciso (per
+     esempio `_physics_process`), prima di chiamare il modello il plugin
+     controlla che lo script del nodo indicato la definisca: se manca, il passo
+     resta aperto con «Nello script di Player non trovo la funzione
+     _physics_process: scrivila e salva lo script, poi premi Verifica.», senza
+     spendere una richiesta. Salva lo script prima di premere *Verifica*.
    - **`observe`**: da guardare (per esempio il pannello Output). Ha solo *Ho
      visto* e *Salta passo*. Il passo è segnato «(visto)».
 4. Pulsanti del passo:
@@ -660,6 +714,31 @@ arrivati.
 8. Alla fine: «Tutorial completato! Puoi scrivere una nuova richiesta.» Se
    premi *Crea tutorial* con un tutorial in corso, il plugin chiede prima se
    sostituirlo.
+
+**Effort.** Accanto a *Crea tutorial* c'è il menu *Effort*: *Basso*, *Medio*
+(predefinito) o *Alto*. Vale per tutte le richieste di quel tutorial (scaletta,
+dettaglio dei passi, revisione del codice, suggerimenti, soluzione...) e viene
+salvato con il tutorial: un tutorial ripreso usa il suo valore, e un
+`progress.json` vecchio, senza effort, vale *Medio*. Mentre il tutorial è in
+corso, sopra la scheda compare «Effort: Alto» (sola lettura). Il menu riparte
+da *Medio* a ogni avvio dell'editor e ricorda la scelta solo finché l'editor
+resta aperto. *Basso* è più veloce ed economico, *Alto* dà più qualità sui
+tutorial difficili. Non tutti i fornitori lo permettono: vedi
+[Fornitori](#fornitori).
+
+**Attesa e Annulla.** Mentre il tutor aspetta il modello, il pannello mostra
+«Attendi la risposta… 23 s» con il tempo trascorso, che si aggiorna ogni
+secondo, e il pulsante *Annulla*. Se la prima risposta non era valida e il
+plugin la richiede una volta, compare anche «· secondo tentativo». *Annulla*
+ferma solo la richiesta di quel pannello (la chat e il tutorial hanno ciascuno
+la propria) e ferma anche la catena: nessuna richiesta successiva parte da
+sola. Se stavi creando il tutorial, il pannello torna com'era con il tuo testo
+ancora nel campo; se era il dettaglio di un passo, il passo mostra «Richiesta
+annullata.» con *Riprova*; se era la revisione del codice, un aiuto, la
+soluzione o «L'ho fatto diversamente», il passo resta com'era. Non è un errore
+(niente rosso) e non cambia `progress.json`. **Il fornitore può addebitare
+comunque una richiesta annullata**: *Annulla* smette di aspettare, non
+garantisce di non pagare.
 
 Se una richiesta fallisce (rete, chiave non valida, credito esaurito...) il
 pannello mostra l'errore in rosso con *Riprova*. Se il plugin non riesce a

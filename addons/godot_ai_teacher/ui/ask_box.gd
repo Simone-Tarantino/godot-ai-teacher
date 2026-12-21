@@ -15,7 +15,10 @@ extends VBoxContainer
 ## sono link (TutorText): cliccati emettono `link_clicked` e il plugin li
 ## evidenzia, anche nelle chat ricaricate da disco.
 
-signal ask_requested(text: String, attachments: Array)
+## `effort`: "low", "medium" o "high" (TutorEffortPicker).
+signal ask_requested(text: String, attachments: Array, effort: String)
+## Annulla della riga d'attesa: la domanda in volo va fermata.
+signal cancel_requested()
 ## Un riferimento di una risposta cliccato: `id` è un id di TutorPrompts.link_targets.
 signal link_clicked(id: String)
 ## Le risposte mostrate cambiano (risposta nuova, domanda nuova, altra chat):
@@ -139,7 +142,10 @@ var recording_label := Label.new()
 var stop_button := Button.new()
 var status_label := Label.new()
 var notice_label := Label.new()
-var busy_label := Label.new()
+var wait_row := TutorWaitRow.new()
+## La scritta della riga d'attesa (è wait_row.label).
+var busy_label: Label = wait_row.label
+var effort_picker := TutorEffortPicker.new()
 ## Gli allegati della domanda in preparazione (solo in memoria).
 var attachments := TutorAttachments.new()
 
@@ -178,12 +184,13 @@ func _init(p := {}) -> void:
 	conversation.add_child(_content)
 	conversation.get_v_scroll_bar().changed.connect(_on_scroll_range)
 	conversation.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void: _at_bottom = _is_at_bottom())
-	for l in [empty_label, status_label, notice_label, busy_label]:
+	for l in [empty_label, status_label, notice_label]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = 1
 	add_child(empty_label)
 	add_child(conversation)
-	_content.add_child(busy_label)
+	_content.add_child(wait_row)
+	wait_row.cancel_pressed.connect(cancel_requested.emit)
 	for l in [status_label, notice_label]:
 		add_child(l)
 	recording_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -213,7 +220,6 @@ func _init(p := {}) -> void:
 	_set_texts()
 	apply_style(p if not p.is_empty() else TutorStyle.palette())
 	recording_row.visible = false
-	busy_label.visible = false
 	_set_status("")
 	show_notice("")
 	_refresh()
@@ -223,7 +229,8 @@ func _init(p := {}) -> void:
 func _set_texts() -> void:
 	heading.text = TutorLang.t(HEADING)
 	empty_label.text = TutorLang.t(EMPTY)
-	busy_label.text = TutorLang.t(COMPACTING if _compacting else BUSY)
+	wait_row.retranslate()
+	effort_picker.retranslate()
 	field.placeholder_text = TutorLang.t(PLACEHOLDER)
 	send_button.text = TutorLang.t(SEND)
 	TutorStyle.set_text(stop_button, TutorLang.t(STOP))
@@ -244,6 +251,7 @@ func _build_frame() -> void:
 	var row := HBoxContainer.new()
 	row.add_child(attach_button)
 	row.add_spacer(false)
+	row.add_child(effort_picker)
 	row.add_child(send_button)
 	col.add_child(row)
 	frame.add_child(col)
@@ -261,7 +269,7 @@ func apply_style(p: Dictionary) -> void:
 	_p = p
 	TutorStyle.label(heading, p, "section")
 	TutorStyle.label(counter, p, "caption")
-	TutorStyle.label(busy_label, p, "dim")
+	wait_row.apply_style(p)
 	TutorStyle.label(empty_label, p, "dim")
 	TutorStyle.label(recording_label, p, "body")
 	TutorStyle.label(notice_label, p, "caption")
@@ -362,8 +370,10 @@ func set_recording(kind: String, seconds: float) -> void:
 
 func set_busy(busy: bool) -> void:
 	_busy = busy
-	busy_label.text = TutorLang.t(COMPACTING if _compacting else BUSY)
-	busy_label.visible = busy
+	if busy:
+		wait_row.start(COMPACTING if _compacting else BUSY)
+	else:
+		wait_row.stop()
 	if busy:
 		_set_status("")
 		_on_scroll_range()
@@ -373,7 +383,7 @@ func set_busy(busy: bool) -> void:
 ## La richiesta in volo è una compattazione (cambia la scritta dell'attesa).
 func set_compacting(on: bool) -> void:
 	_compacting = on
-	busy_label.text = TutorLang.t(COMPACTING if on else BUSY)
+	wait_row.set_text(COMPACTING if on else BUSY)
 
 
 ## La risposta (forma di StepSchema.question_schema) entra nella conversazione sotto la
@@ -605,7 +615,7 @@ func _on_send() -> void:
 	for a in _in_flight:
 		attachments.remove_same(a)
 	_rebuild_thumbs()
-	ask_requested.emit(_in_flight_text, _in_flight.duplicate())
+	ask_requested.emit(_in_flight_text, _in_flight.duplicate(), effort_picker.effort())
 
 
 func _on_menu(id: int) -> void:

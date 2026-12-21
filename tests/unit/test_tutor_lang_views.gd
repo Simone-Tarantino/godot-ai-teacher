@@ -377,3 +377,27 @@ func test_engine_messages_follow_the_language():
 	dock.retranslate()
 	assert_eq(dock.message_label.text, "Your saved progress couldn't be read: starting over.")
 	assert_eq(dock.error_label.text, "Request rejected: bad model")
+
+
+# --- Attesa ed effort ---
+
+
+func test_wait_row_effort_and_cancelled_follow_the_language():
+	var dock: TutorDock = add_child_autofree(TutorDock.new())
+	dock.set_busy(true)
+	dock.wait_row.set_attempt(2)
+	dock.show_effort("high")
+	assert_eq(dock.wait_row.elapsed_text(), "Attendi la risposta… 0 s · secondo tentativo")
+	TutorLang.use("en")
+	dock.retranslate()
+	assert_eq(dock.wait_row.elapsed_text(), "Waiting for the answer… 0 s · second attempt")
+	assert_eq(dock.wait_row.cancel_button.text, "Cancel")
+	assert_eq(dock.effort_label.text, "Effort: High")
+	assert_eq(dock.effort_picker.get_item_text(1), "Medium")
+	dock.set_busy(false)
+	dock.show_cancelled(true)
+	assert_eq(dock.message_label.text, "Request canceled.")
+	TutorLang.use("it")
+	dock.retranslate()
+	assert_eq(dock.message_label.text, "Richiesta annullata.")
+	assert_eq(dock.effort_label.text, "Effort: Alto")
