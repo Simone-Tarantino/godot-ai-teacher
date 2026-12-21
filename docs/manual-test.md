@@ -1214,6 +1214,17 @@ rete (attesa, Annulla, effort) richiedono chiavi vere.
   poi con *Alto* chiama il modello due volte; ripetuta con *Basso* arriva
   subito. Le risposte salvate prima dell'aggiornamento non vengono riusate.
 
+## Consumi
+
+- [ ] Crea un tutorial: sotto il percorso compare «Questo tutorial: … token» e il numero
+      cresce a ogni passo preparato, suggerimento o revisione del codice.
+- [ ] Confronta il totale con la console del fornitore (Anthropic, e se puoi Gemini: il
+      suo ragionamento si ricava dal totale e non è mai stato provato con una chiave vera).
+- [ ] Premi *Annulla* durante una richiesta: il testo diventa «almeno …».
+- [ ] Chiudi e riapri Godot a metà tutorial: il totale riparte da dov'era.
+- [ ] *Chiedi al tutor*: «Questa chat: … token» sotto il campo; una chat nuova non lo mostra,
+      una chat riaperta mostra il suo.
+
 ## Pulsanti a icona
 
 - [ ] **Icone riconoscibili.** Barra del pannello (libro «DOC», punto di

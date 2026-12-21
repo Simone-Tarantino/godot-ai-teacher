@@ -667,9 +667,24 @@ only the request of that dock or window (the chat and the tutorial each have the
 the chain: no further request starts by itself. If you were creating the tutorial, the dock goes
 back to how it was, with your text still in the field; if it was a step's details, the step shows
 "Request canceled." with *Retry*; if it was the code review, a hint, the solution or "I did it
-differently", the step stays as it was. It isn't an error (nothing in red) and doesn't change
-`progress.json`. **The provider may still charge for a canceled request**: *Cancel* stops
+differently", the step stays as it was. It isn't an error (nothing in red) and your progress in
+`progress.json` doesn't change (only the token count is updated). **The provider may still charge for a canceled request**: *Cancel* stops
 waiting, it doesn't guarantee you won't pay.
+
+**Usage.** Below the outline you see "This tutorial: 42,000 tokens (38,000 sent, 4,000
+received)"; *Ask the teacher* shows the total for the open chat. The numbers are the ones the
+provider reports:
+
+- *sent* includes instructions, project and question, even the part the provider reads back
+  from its own cache at a lower price; *received* includes reasoning;
+- second attempts and answers discarded as invalid count too; answers taken from the
+  [plugin's cache](#answer-cache) count as zero;
+- it becomes "at least 42,000" when a request's usage isn't known: canceled, timed out, not
+  reported, or made before the plugin counted tokens;
+- "What's this?" and a tutorial that couldn't be created are not included.
+
+The total is saved with the tutorial and with the chat. The plugin shows no prices, because they
+vary by model and over time: for what you spent, trust your provider's bill.
 
 If a request fails (network, invalid key, no credit left...) the dock shows the error in red
 with *Retry*. If the plugin can't save your progress (read-only folder, locked file) it says so

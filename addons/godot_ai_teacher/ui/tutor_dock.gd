@@ -60,6 +60,8 @@ const EXPORTED_SECONDS := 12.0
 const BUSY := TutorWaitRow.WAITING
 const CANCELLED := "Richiesta annullata."
 const EFFORT := "Effort: %s"
+const USAGE := "Questo tutorial: %s token (%s inviati, %s ricevuti)"
+const USAGE_PARTIAL := "Questo tutorial: almeno %s token (%s inviati, %s ricevuti)"
 const EXPLORE_TEXT := "Cos'è questo?"
 const RECORD_STOP_TEXT := "Ferma la registrazione"
 ## Pulsanti creati qui, per id.
@@ -126,6 +128,9 @@ var busy_label: Label = wait_row.label
 var effort_picker := TutorEffortPicker.new()
 ## «Effort: Alto» sopra il tutorial; nascosto se non ce n'è uno.
 var effort_label := Label.new()
+## I token spesi per il tutorial, anche dopo la fine; nascosta finché non ce ne sono.
+var usage_label := Label.new()
+var _usage: TokenUsage = null
 ## "Cos'è questo?": un pulsante a interruttore (icona del punto di domanda, premuto quando è attivo).
 var explore_switch := Button.new()
 ## Interruttore dell'evidenziazione del passo (barra in alto); disattivato se non c'è nulla da evidenziare.
@@ -234,6 +239,8 @@ func _init() -> void:
 	outline_list = outline_box.list
 	_buttons["outline_toggle"] = outline_box.toggle
 	_content.add_child(outline_box)
+	_wrap(usage_label)
+	_content.add_child(usage_label)
 	outline_box.step_selected.connect(func(i: int) -> void: open_review(i, review_card.back_button))
 	outline_box.export_requested.connect(_on_export.bind(-1))
 	_build_card()
@@ -289,6 +296,7 @@ func retranslate() -> void:
 	for l in [message_label, error_label, export_label, effort_label]:
 		l.text = TutorLang.again(l.text)
 	export_label.tooltip_text = export_label.text
+	show_usage(_usage)
 	_apply_style()
 	outline_box.retranslate()
 	card.retranslate()
@@ -332,6 +340,7 @@ func _apply_style() -> void:
 	error_label.add_theme_color_override("font_color", palette.error)
 	wait_row.apply_style(palette)
 	TutorStyle.label(effort_label, palette, "dim")
+	TutorStyle.label(usage_label, palette, "caption")
 	for id in TOOLBAR_ICONS:
 		TutorStyle.icon_button(_buttons[id], TOOLBAR_ICONS[id])
 	TutorStyle.icon_button(explore_switch, ["Help"], TutorLang.t(EXPLORE_TOOLTIP))
@@ -450,6 +459,7 @@ func show_outline(state) -> void:
 	_has_tutorial = not state.is_finished()
 	outline_box.show_state(state)
 	outline_box.visible = true
+	show_usage(state.usage)
 	if _has_tutorial:
 		var current: Dictionary = state.current_step()
 		if not has_detail(current):
@@ -537,6 +547,13 @@ func show_effort(effort: String) -> void:
 			label = level[0]
 	effort_label.text = TutorLang.message(EFFORT, [TutorLang.t(label)])
 	effort_label.visible = label != ""
+
+
+## `usage`: i token spesi per il tutorial mostrato (null: nessun tutorial).
+func show_usage(usage: TokenUsage) -> void:
+	_usage = usage
+	usage_label.visible = usage != null and not usage.is_empty()
+	usage_label.text = usage.text(USAGE, USAGE_PARTIAL) if usage_label.visible else ""
 
 
 func show_error(message: String) -> void:
@@ -875,3 +892,4 @@ func _reset_view() -> void:
 	_set_export_message("")
 	_buttons.retry.visible = false
 	effort_label.visible = false
+	show_usage(null)

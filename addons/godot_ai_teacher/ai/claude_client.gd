@@ -221,8 +221,10 @@ func _ask(system: String, user: String, schema: Dictionary, use_cache: bool, ima
 			res = await transport.call(req, handle)
 		else:
 			res = await _send(req, handle)
-		if handle != null and handle.cancelled:
-			return _cancelled()
+		if handle != null:
+			_report_usage(handle, res)
+			if handle.cancelled:
+				return _cancelled()
 		if int(res[0]) != HTTPRequest.RESULT_SUCCESS:
 			return _fail(ERR_NETWORK)
 		if int(res[1]) == 400 and effort_sent:
@@ -240,6 +242,15 @@ func _ask(system: String, user: String, schema: Dictionary, use_cache: bool, ima
 		if use_cache and cache != null:
 			cache.put(ckey, r.data)
 	return r
+
+
+## Tells the caller what a send cost. A refused request (HTTP error) and one that never got through
+## cost nothing; a cancelled or timed-out one may have been charged, nobody says how much.
+static func _report_usage(handle: ClaudeRequest, res: Array) -> void:
+	if handle.cancelled or int(res[0]) == HTTPRequest.RESULT_TIMEOUT:
+		handle.used.emit({})
+	elif int(res[0]) == HTTPRequest.RESULT_SUCCESS and int(res[1]) == 200:
+		handle.used.emit(TokenUsage.read(_json(str(res[2]))))
 
 
 ## `req` with the effort parameter removed from its body (`param`: "a.b" is a nested key).

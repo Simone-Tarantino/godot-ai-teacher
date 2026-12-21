@@ -34,6 +34,8 @@ var updated := 0
 ## Riepilogo dei messaggi da 0 a `compacted` (escluso); "" se mai compattata.
 var summary := ""
 var compacted := 0
+## I token spesi per questa chat, compattazioni comprese.
+var usage := TokenUsage.new()
 ## {"role": "user", "text", "attachments": [tipi], "_images", "_note", "_thumbs"} oppure
 ## {"role": "assistant", "data": risposta nella forma di StepSchema.question_schema}.
 var messages: Array[Dictionary] = []
@@ -177,7 +179,7 @@ func to_dict() -> Dictionary:
 				copy[k] = m[k]
 		out.append(copy)
 	return {"version": VERSION, "id": id, "title": title, "created": created, "updated": updated,
-		"summary": summary, "compacted": compacted, "messages": out}
+		"summary": summary, "compacted": compacted, "usage": usage.to_dict(), "messages": out}
 
 
 ## null se `d` non è una chat di questa versione o i messaggi non si alternano come devono.
@@ -210,6 +212,7 @@ static func from_dict(d: Variant) -> TutorChat:
 	c.created = int(d.get("created", 0)) if d.get("created") is float or d.get("created") is int else 0
 	c.updated = int(d.get("updated", 0)) if d.get("updated") is float or d.get("updated") is int else c.created
 	c.summary = str(d.get("summary", "")) if d.get("summary") is String else ""
+	c.usage = TokenUsage.from_dict(d.get("usage"), not c.messages.is_empty())
 	var n: Variant = d.get("compacted", 0)
 	c.compacted = clampi(int(n), 0, c.compactable_until(KEEP_MANUAL)) if n is float or n is int else 0
 	c.compacted -= c.compacted % 2  # Un riepilogo copre scambi interi.

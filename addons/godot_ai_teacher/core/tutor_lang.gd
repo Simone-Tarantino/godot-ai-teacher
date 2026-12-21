@@ -114,6 +114,16 @@ static func decimal(value: float) -> String:
 	return out.replace(".", ",") if current == "it" else out
 
 
+## Un intero con le migliaia separate: «42.000» in italiano, «42,000» in inglese.
+static func integer(value: int) -> String:
+	var digits := str(absi(value))
+	var out := ""
+	while digits.length() > 3:
+		out = ("." if current == "it" else ",") + digits.right(3) + out
+		digits = digits.left(-3)
+	return ("-" if value < 0 else "") + digits + out
+
+
 ## Giorno e ora (da Time.get_datetime_dict_*): «11/12/2026 15:30» in italiano; altrove
 ## «2026-12-11 15:30», che nessuno legge scambiando il giorno con il mese.
 static func date(d: Dictionary) -> String:

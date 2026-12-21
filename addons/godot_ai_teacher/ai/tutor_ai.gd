@@ -18,6 +18,9 @@ var _second_announced := false
 ## 1 at the start of every public call, 2 when the second attempt starts (the one that reports the
 ## validation errors, or the client's second json_object send); at most once per call.
 signal attempt_started(n: int)
+## Tokens of each send of the call in flight, rejected answers and second attempts included
+## (see ClaudeRequest.used).
+signal used(tokens: Dictionary)
 
 
 ## client: any object with an awaitable ask(system, user, schema, use_cache) -> {"ok", "data", "error"}
@@ -169,6 +172,7 @@ func _ask(system: String, user: String, schema: Dictionary, use_cache: bool, eff
 		return _cancelled()
 	var handle := ClaudeRequest.new()
 	handle.attempt_started.connect(_on_handle_attempt)
+	handle.used.connect(_on_handle_used)
 	_current = handle
 	var r: Variant = await _client.ask(system, user, schema, use_cache and images.is_empty() and history.is_empty(),
 		images, history, effort, handle)
@@ -186,6 +190,10 @@ func _ask(system: String, user: String, schema: Dictionary, use_cache: bool, eff
 func _on_handle_attempt(n: int) -> void:
 	if n >= 2:
 		_announce_second()
+
+
+func _on_handle_used(tokens: Dictionary) -> void:
+	used.emit(tokens)
 
 
 static func _cancelled() -> Dictionary:

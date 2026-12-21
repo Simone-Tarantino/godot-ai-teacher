@@ -13,6 +13,9 @@ var _pending_cancel := false
 var _waiting := false
 
 signal attempt_started(n: int)
+signal used(tokens: Dictionary)
+## What every call reports as used; null: nothing is reported.
+var tokens: Variant = null
 
 
 func _next(method: String, effort := "medium") -> Dictionary:
@@ -23,6 +26,10 @@ func _next(method: String, effort := "medium") -> Dictionary:
 	attempt_started.emit(1)
 	await Engine.get_main_loop().process_frame
 	_waiting = false
+	if _pending_cancel and tokens != null:
+		used.emit({})
+	elif tokens != null:
+		used.emit(tokens)
 	if _pending_cancel:
 		return {"ok": false, "data": {}, "error": "Richiesta annullata.", "cancelled": true}
 	var queue: Variant = responses.get(method, [])

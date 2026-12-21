@@ -32,6 +32,8 @@ signal notice(text: String)
 signal cancelled(retry: bool)
 ## Forwarded from the AI: a (re)attempt of the request in flight began.
 signal attempt_started(n: int)
+## The tokens spent on the tutorial in `state` changed.
+signal usage_changed(usage: TokenUsage)
 
 var state: TutorialState
 var busy := false
@@ -41,6 +43,9 @@ var _snap
 var _store_path := ProgressStore.DEFAULT_PATH
 # A failed save is reported once, until a save succeeds again.
 var _save_failure_reported := false
+# Where the request in flight counts its tokens: the state's usage, or a new tutorial's until its outline arrives.
+var _counting: TokenUsage = null
+var _usage_unsaved := false
 
 
 ## ai: TutorAI or anything with the same awaitable methods.
@@ -52,6 +57,8 @@ func setup(ai, snapshot, store_path := ProgressStore.DEFAULT_PATH) -> void:
 	_store_path = store_path
 	if _ai.has_signal("attempt_started") and not _ai.is_connected("attempt_started", _on_attempt_started):
 		_ai.connect("attempt_started", _on_attempt_started)
+	if _ai.has_signal("used") and not _ai.is_connected("used", _on_used):
+		_ai.connect("used", _on_used)
 
 
 # --- Public actions ---
@@ -145,10 +152,15 @@ func rephrase(comment: String) -> void:
 
 
 func _do_start(request: String, effort: String) -> void:
-	var data: Variant = _unwrap(await _ai.outline(request, _snap.light(), TutorProviders.normalize_effort(effort)), false)
+	var spent := TokenUsage.new()
+	_counting = spent
+	var result: Variant = await _ai.outline(request, _snap.light(), TutorProviders.normalize_effort(effort))
+	_counting = null
+	var data: Variant = _unwrap(result, false)
 	if data == null:
 		return
 	state = TutorialState.from_outline(request, data, effort)
+	state.usage = spent
 	_save()
 	outline_changed.emit(state)
 	await _advance()
@@ -257,6 +269,8 @@ func _report_omitted(snap: Dictionary) -> void:
 func _run(body: Callable) -> void:
 	_set_busy(true)
 	await body.call()
+	if _usage_unsaved and _active():
+		_save()
 	_set_busy(false)
 
 
@@ -335,6 +349,7 @@ func _finish() -> void:
 
 ## Saving never blocks the tutorial: a failure becomes one notice.
 func _save() -> void:
+	_usage_unsaved = false
 	var err := ProgressStore.save(state, _store_path)
 	if err == OK:
 		_save_failure_reported = false
@@ -345,6 +360,15 @@ func _save() -> void:
 
 func _on_attempt_started(n: int) -> void:
 	attempt_started.emit(n)
+
+
+func _on_used(tokens: Dictionary) -> void:
+	if _counting != null:
+		_counting.add(tokens)
+	elif state != null:
+		state.usage.add(tokens)
+		_usage_unsaved = true
+		usage_changed.emit(state.usage)
 
 
 func _active() -> bool:
