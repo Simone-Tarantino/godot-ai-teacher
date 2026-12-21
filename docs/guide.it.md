@@ -736,9 +736,25 @@ sola. Se stavi creando il tutorial, il pannello torna com'era con il tuo testo
 ancora nel campo; se era il dettaglio di un passo, il passo mostra «Richiesta
 annullata.» con *Riprova*; se era la revisione del codice, un aiuto, la
 soluzione o «L'ho fatto diversamente», il passo resta com'era. Non è un errore
-(niente rosso) e non cambia `progress.json`. **Il fornitore può addebitare
+(niente rosso) e l'avanzamento in `progress.json` non cambia (si aggiorna solo il
+conteggio dei token). **Il fornitore può addebitare
 comunque una richiesta annullata**: *Annulla* smette di aspettare, non
 garantisce di non pagare.
+
+**Consumi.** Sotto il percorso compare «Questo tutorial: 42.000 token (38.000 inviati,
+4.000 ricevuti)»; in *Chiedi al tutor* c'è il totale della chat aperta. I numeri sono
+quelli dichiarati dal fornitore:
+
+- *inviati* comprende istruzioni, progetto e domanda, anche la parte che il fornitore
+  rilegge dalla sua cache a prezzo ridotto; *ricevuti* comprende il ragionamento;
+- contano anche i secondi tentativi e le risposte scartate perché non valide; le risposte
+  prese dalla [cache del plugin](#cache-delle-risposte) valgono zero;
+- diventa «almeno 42.000» quando di una richiesta il consumo non si sa: annullata,
+  scaduta, senza conteggio, o fatta prima che il plugin contasse i token;
+- restano fuori «Cos'è questo?» e la creazione di un tutorial che non riesce.
+
+Il totale si salva con il tutorial e con la chat. Il plugin non mostra prezzi, perché
+cambiano per modello e nel tempo: per la spesa vale il conto del tuo fornitore.
 
 Se una richiesta fallisce (rete, chiave non valida, credito esaurito...) il
 pannello mostra l'errore in rosso con *Riprova*. Se il plugin non riesce a

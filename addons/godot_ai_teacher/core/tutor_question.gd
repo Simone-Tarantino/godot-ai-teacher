@@ -35,6 +35,8 @@ signal notice(message: String)
 signal cancelled()
 ## Inoltrato dall'AI: parte un (nuovo) tentativo della richiesta in volo.
 signal attempt_started(n: int)
+## I token spesi per la chat corrente sono cambiati.
+signal usage_changed(usage: TokenUsage)
 
 const COMPACT_FAILED := "Non sono riuscito a compattare la conversazione: continuo con la cronologia intera."
 const NOTHING_TO_COMPACT := "La conversazione è ancora corta: non c'è niente da compattare."
@@ -67,6 +69,8 @@ func setup(ai, gate: Callable, snapshot: Callable, current_step: Callable) -> vo
 	_step = current_step
 	if ai != null and ai.has_signal("attempt_started") and not ai.is_connected("attempt_started", _on_attempt_started):
 		ai.connect("attempt_started", _on_attempt_started)
+	if ai != null and ai.has_signal("used") and not ai.is_connected("used", _on_used):
+		ai.connect("used", _on_used)
 
 
 ## false se non parte niente: già occupata, oppure né testo né allegati.
@@ -178,8 +182,10 @@ func _run(q: String, attachments: Array, effort := "medium") -> void:
 		if c == chat and c.needs_compaction():
 			await _compact(TutorChat.KEEP_EXCHANGES)
 	elif _was_cancelled(r):
+		_save_usage(c)
 		cancelled.emit()
 	else:
+		_save_usage(c)
 		var e: Variant = r.get("error") if r is Dictionary else null
 		failed.emit(e if e is String and e != "" else TutorLang.t(ClaudeClient.ERR_UNREADABLE))
 
@@ -205,8 +211,10 @@ func _compact(keep: int) -> void:
 		if c == chat:
 			compacted.emit()
 	elif _was_cancelled(r):
+		_save_usage(c)
 		cancelled.emit()
 	else:
+		_save_usage(c)
 		notice.emit(TutorLang.t(COMPACT_FAILED))
 
 
@@ -216,6 +224,18 @@ static func _was_cancelled(r: Variant) -> bool:
 
 func _on_attempt_started(n: int) -> void:
 	attempt_started.emit(n)
+
+
+## Le richieste passano una alla volta e la chat non cambia mentre se ne aspetta una.
+func _on_used(tokens: Dictionary) -> void:
+	chat.usage.add(tokens)
+	usage_changed.emit(chat.usage)
+
+
+## Dopo un turno non riuscito: si salva solo il consumo. Una chat ancora vuota non va su disco.
+func _save_usage(c: TutorChat) -> void:
+	if not c.is_empty():
+		_save(c)
 
 
 func _save(c: TutorChat) -> void:

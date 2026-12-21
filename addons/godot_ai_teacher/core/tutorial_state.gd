@@ -15,6 +15,8 @@ var current: int = 0
 var hint_level: int = 0
 ## Impegno di ragionamento scelto per questo tutorial (uno di TutorProviders.EFFORTS).
 var effort: String = "medium"
+## I token spesi per questo tutorial.
+var usage := TokenUsage.new()
 
 
 static func _make_step(s: Dictionary) -> Dictionary:
@@ -120,6 +122,7 @@ func to_dict() -> Dictionary:
 		"current": current,
 		"hint_level": hint_level,
 		"effort": effort,
+		"usage": usage.to_dict(),
 	}
 
 
@@ -170,4 +173,5 @@ static func from_dict(d: Variant) -> TutorialState:
 	st.current = cur
 	st.hint_level = hint
 	st.effort = TutorProviders.normalize_effort(str(d.get("effort", "medium")))
+	st.usage = TokenUsage.from_dict(d.get("usage"), true)  # Un tutorial salvato ha già fatto richieste.
 	return st

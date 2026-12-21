@@ -32,6 +32,8 @@ signal preview_requested(attachment: Dictionary, what: String)
 ## L'elenco degli allegati da inviare è cambiato (aggiunto, tolto, inviato).
 signal attachments_changed()
 
+const USAGE := "Questa chat: %s token (%s inviati, %s ricevuti)"
+const USAGE_PARTIAL := "Questa chat: almeno %s token (%s inviati, %s ricevuti)"
 const HEADING := "Chiedi al tutor"
 const PLACEHOLDER := "Fai una domanda su Godot o su quello che vedi (Maiusc+Invio per andare a capo)"
 const EMPTY := "Chiedi quello che vuoi su Godot o su ciò che vedi nell'editor: il tutor risponde qui e si ricorda della conversazione."
@@ -146,6 +148,9 @@ var wait_row := TutorWaitRow.new()
 ## La scritta della riga d'attesa (è wait_row.label).
 var busy_label: Label = wait_row.label
 var effort_picker := TutorEffortPicker.new()
+## I token spesi per la chat; nascosta finché non ce ne sono.
+var usage_label := Label.new()
+var _usage: TokenUsage = null
 ## Gli allegati della domanda in preparazione (solo in memoria).
 var attachments := TutorAttachments.new()
 
@@ -187,6 +192,8 @@ func _init(p := {}) -> void:
 	for l in [empty_label, status_label, notice_label]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = 1
+	usage_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	usage_label.custom_minimum_size.x = 1
 	add_child(empty_label)
 	add_child(conversation)
 	_content.add_child(wait_row)
@@ -216,6 +223,7 @@ func _init(p := {}) -> void:
 	popup.id_pressed.connect(_on_menu)
 	send_button.pressed.connect(_on_send)
 	_build_frame()
+	add_child(usage_label)
 	auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED  # Testi già nella lingua scelta.
 	_set_texts()
 	apply_style(p if not p.is_empty() else TutorStyle.palette())
@@ -231,6 +239,7 @@ func _set_texts() -> void:
 	empty_label.text = TutorLang.t(EMPTY)
 	wait_row.retranslate()
 	effort_picker.retranslate()
+	show_usage(_usage)
 	field.placeholder_text = TutorLang.t(PLACEHOLDER)
 	send_button.text = TutorLang.t(SEND)
 	TutorStyle.set_text(stop_button, TutorLang.t(STOP))
@@ -269,6 +278,7 @@ func apply_style(p: Dictionary) -> void:
 	_p = p
 	TutorStyle.label(heading, p, "section")
 	TutorStyle.label(counter, p, "caption")
+	TutorStyle.label(usage_label, p, "caption")
 	wait_row.apply_style(p)
 	TutorStyle.label(empty_label, p, "dim")
 	TutorStyle.label(recording_label, p, "body")
@@ -439,6 +449,14 @@ func show_chat(chat: TutorChat, drop_links := true) -> void:
 		else:
 			_add_card(m.get("data", {}))
 	empty_label.visible = chat.is_empty()
+	show_usage(chat.usage)
+
+
+## `usage`: i token spesi per la chat mostrata.
+func show_usage(usage: TokenUsage) -> void:
+	_usage = usage
+	usage_label.visible = usage != null and not usage.is_empty()
+	usage_label.text = usage.text(USAGE, USAGE_PARTIAL) if usage_label.visible else ""
 
 
 ## Quanti messaggi (domande e risposte) ci sono nella conversazione.

@@ -374,4 +374,8 @@ const TABLE := {
 	"Questo fornitore non permette di scegliere l'effort.": "This provider doesn't let you choose the effort.",
 	"Effort: %s": "Effort: %s",
 	" · secondo tentativo": " · second attempt",
+	"Questo tutorial: %s token (%s inviati, %s ricevuti)": "This tutorial: %s tokens (%s sent, %s received)",
+	"Questo tutorial: almeno %s token (%s inviati, %s ricevuti)": "This tutorial: at least %s tokens (%s sent, %s received)",
+	"Questa chat: %s token (%s inviati, %s ricevuti)": "This chat: %s tokens (%s sent, %s received)",
+	"Questa chat: almeno %s token (%s inviati, %s ricevuti)": "This chat: at least %s tokens (%s sent, %s received)",
 }
